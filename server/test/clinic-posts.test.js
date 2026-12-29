@@ -5,7 +5,7 @@ import { setup, cli, tokenFrom, Authenticator, Client, openAlways } from './help
 import { POSTS, POST_RIGHTS } from '../src/clinic-posts.js';
 
 let app, db, hk, clinic, other, heart, surg, cardioN, dH, dS, main, north;
-const SHARED = ['chats', 'notices', 'profile.edit', 'goods'], own = (post) => POST_RIGHTS[post].filter((p) => !SHARED.includes(p)).sort();
+const SHARED = ['notices', 'profile.edit', 'goods'], own = (post) => POST_RIGHTS[post].filter((p) => !SHARED.includes(p)).sort();
 const C = {}, ID = {};   // вход и номер сотрудника по должности
 const A = '/clinic/api/app/clinic', T = 'Asia/Yerevan';
 const good = (r) => { assert.equal(r.status, 200, JSON.stringify(r.json)); return r.json; };
@@ -44,7 +44,7 @@ after(async () => { await app.close(); await db.end(); });
 test('центр с одним филиалом: управляющему и главврачу открыто всё, что положено по должности, новый филиал сам им не открывается', async () => {
   const o = other.c, m = good(await add(o, { name: 'Управляющий Б', post: 'manager' })).id, b = good(await o.get(A + '/branches'))[0].id;
   assert.deepEqual((await row(m)).branch_ids, [b]); assert.deepEqual([...(await row(m)).permissions].sort(), [...POST_RIGHTS.manager].sort());
-  const c = await enter(good(await o.post(`${A}/members/${m}/key`)).code, 'Бета'), a = good(await add(c, { name: 'Админ Б', post: 'admin' })).id; assert.ok((await row(a)).permissions.includes('chats'));
+  const c = await enter(good(await o.post(`${A}/members/${m}/key`)).code, 'Бета'), a = good(await add(c, { name: 'Админ Б', post: 'admin' })).id; assert.ok((await row(a)).permissions.includes('notices') && !(await row(a)).permissions.includes('chats'), 'звонки и сообщения включает владелец');
   assert.equal(good(await c.get(A + '/me')).member.bounded, false); good(await c.get('/clinic/api/app/schedule/calendar'));
   await db.query(`INSERT INTO clinic_patients(clinic_id, name) VALUES($1,'Без записей')`, [other.id]); assert.equal(good(await c.get(A + '/patients')).length, 1);
   good(await o.post(A + '/branches', { name: 'Второй', tz: T })); assert.equal(good(await c.get(A + '/me')).member.bounded, true); assert.equal(good(await c.get(A + '/branches')).length, 1); assert.equal(good(await c.get(A + '/patients')).length, 0);
@@ -94,8 +94,8 @@ test('больше своих прав никто не даёт, общее дл
   const R = POST_RIGHTS.reception.filter((p) => p !== 'notices');
   for (const p of ['posts', 'goods', 'schedule.edit']) good(await C.admin.patch(`${A}/members/${ID.reception}`, { permissions: R })) && p !== 'schedule.edit' && bad(await C.admin.patch(`${A}/members/${ID.reception}`, { permissions: [...R, p] }), 403, 'rights_exceed');
   bad(await C.admin.patch(`${A}/members/${ID.reception}`, { permissions: [...R, 'chats'] }), 403, 'rights_exceed'); good(await C.owner.patch(`${A}/members/${ID.admin}`, { permissions: [...own('admin'), 'chats'] }));
-  bad(await C.admin.patch(`${A}/members/${ID.reception}`, { permissions: [...R, 'chats'] }), 403, 'rights_exceed'); good(await C.admin.get('/clinic/api/app/chats')); good(await C.manager.patch(`${A}/members/${ID.admin}`, { name: 'Администратор', permissions: [...own('admin'), 'chats'] }));
-  assert.equal((await card(C.owner, ID.admin)).rightsChanged, true); good(await C.owner.patch(`${A}/members/${ID.admin}`, { permissions: own('admin') })); bad(await C.admin.get('/clinic/api/app/chats'), 403);
+  bad(await C.admin.patch(`${A}/members/${ID.reception}`, { permissions: [...R, 'chats'] }), 403, 'rights_exceed'); good(await C.admin.get('/clinic/api/app/chats')); good(await C.manager.patch(`${A}/members/${ID.admin}`, { name: 'Администратор', permissions: own('admin') })); good(await C.admin.get('/clinic/api/app/chats'));
+  assert.equal((await card(C.owner, ID.admin)).rightsChanged, false, 'включённые звонки не меняют права должности'); good(await C.owner.patch(`${A}/members/${ID.admin}`, { permissions: own('admin') })); bad(await C.admin.get('/clinic/api/app/chats'), 403);
   // Руководящие права регистратору и заведующему не достаются, даже если попали в базу.
   await db.query('UPDATE clinic_members SET permissions = $2 WHERE id = ANY($1)', [[ID.reception, ID.head], [...own('head'), 'staff.manage', 'departments.manage']]);
   bad(await C.reception.get(A + '/members'), 403, 'missing_permission'); bad(await C.head.post(A + '/departments', { name: 'Своё' }), 403, 'missing_permission'); bad(await add(C.head, { post: 'reception' }), 403, 'missing_permission');

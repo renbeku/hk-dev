@@ -65,7 +65,7 @@ export default async function (el, { me, can, go, arg, alive, refreshCounts }) {
     if (m.type === 'voice') return html`<audio controls preload="metadata" src="${src}" data-voice="${m.me ? '' : m.id}"></audio>`;
     return html`<a class="file" href="${src}" download="${name}">${icon('page')}<span><b>${name}</b><small>${size(m.file?.size || m.media.size)}</small></span></a>`;
   }
-  const callText = (m) => (m.call?.video ? tr('Видеозвонок') : tr('Звонок')) + (m.duration ? ', ' + Math.floor(m.duration / 60) + ':' + String(m.duration % 60).padStart(2, '0') : m.me ? '' : tr(', пропущен'));
+  const callText = (m) => (m.call?.video ? tr('Видеозвонок') : tr('Звонок')) + (m.duration ? ', ' + Math.floor(m.duration / 60) + ':' + String(m.duration % 60).padStart(2, '0') : m.me ? '' : tr(', пропущен')) + (m.answeredBy !== undefined ? ', ' + tr`принял сотрудник: ${m.answeredBy || tr('общий вход')}` : '');
   function bubble(m) {
     if (m.type === 'call') return html`<div class="sys">${callText(m)}, ${clock(m.created_at)}</div>`;
     const body = m.locked ? html`<em>${LOCKED[m.locked] || ((E2.linkNow()?.all ?? null) !== null && tr('Сообщение ещё загружается с другого компьютера')) || tr('Зашифрованное сообщение. На этом компьютере нет ключа к нему')}</em>`

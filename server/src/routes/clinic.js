@@ -5,7 +5,7 @@ import { hmac, sha256, newToken } from '../crypto.js';
 import { tx, HttpError, keyId, PHONE_PATTERN, validateReason } from '../lib.js';
 import { sealStr, openStr } from '../filekey.js';
 import { rotateDue } from './e2ee.js';
-import { CLINIC_COOKIE, CLINIC_PERMISSIONS, DEVICE_COOKIE, OPEN_STATUS, branchScope, clinicAudit, createClinicSession, viewScope, WHOLE_ONLY, doctorScope, endSessions, fitPost, forRight, needStepup, permsOf, rightsOf } from '../clinic.js';
+import { CLINIC_COOKIE, CLINIC_PERMISSIONS, DEVICE_COOKIE, OPEN_STATUS, branchScope, BY_OWNER, clinicAudit, createClinicSession, viewScope, withoutChats, WHOLE_ONLY, doctorScope, endSessions, fitPost, forRight, needStepup, permsOf, rightsOf } from '../clinic.js';
 import { BY_POST, DEPTS, POSTS, POST_REACH, SHARED, WIDE, acting, actions, bossOf, hires, isClinic, over, postNow, postOk, single, stands, under, ENTRY } from '../clinic-posts.js';
 import { checkKey, issueKey, takeKey, revokeKeys } from '../clinic-keys.js';
 import { endActing, keepActing, staffOf } from '../clinic-acting.js';
@@ -38,7 +38,7 @@ const contact = (cfg, m, f) => { if (!m[f + '_enc'] || !cfg.fileKey) return ''; 
 const same = (a, b) => a.length === b.length && a.every((x) => b.includes(x));
 /** all: все сотрудники медцентра, по ним находится руководитель. rightsChanged: права отличаются от прав должности. */
 export const memberOut = (cfg, m, all) => ({ id: m.id, name: m.full_name, photo: photoUrl(m.id, m.photo_v), position: m.position, role: m.role, post: m.post, roleId: m.role_id, roleName: m.role_name ?? null, branchIds: m.branch_ids, wide: m.wide, reach: m.reach, departmentIds: m.dept_ids, departments: m.dept_names, doctorId: m.doctor_id, boss: bossOf(m, all),
-  permissions: permsOf(m), rightsChanged: m.role !== 'owner' && m.post !== 'other' && !same(permsOf(m), rightsOf(m.post, m.reach, m.wide, m.kind)), status: m.status, phone: contact(cfg, m, 'phone'), email: contact(cfg, m, 'email'),
+  permissions: permsOf(m), rightsChanged: m.role !== 'owner' && m.post !== 'other' && !same(withoutChats(permsOf(m)), rightsOf(m.post, m.reach, m.wide, m.kind)), status: m.status, phone: contact(cfg, m, 'phone'), email: contact(cfg, m, 'email'),
   startedOn: m.started, accessUntil: m.until_day, createdAt: m.created_at, lastSeenAt: m.last_seen ?? null, keyUntil: m.key_until ?? null,
   acting: m.act_for ? { name: m.act_for, post: m.act_post, until: m.act_until } : null, substitute: m.sub_name ? { name: m.sub_name, until: m.sub_until } : null });
 export const MEMBERS = `SELECT m.*, c.kind, m.dept_list AS dept_ids, ARRAY(SELECT d.name FROM clinic_departments d WHERE d.id = ANY(m.dept_list) ORDER BY lower(d.name)) AS dept_names, r.name AS role_name, (SELECT ${PHOTO_V('p.updated_at')} FROM clinic_photos p WHERE p.member_id = m.id) AS photo_v, to_char(m.started_on, 'YYYY-MM-DD') AS started, to_char(m.ended_on, 'YYYY-MM-DD') AS ended, to_char(CASE WHEN EXISTS (SELECT 1 FROM clinic_acting x WHERE x.member_id = m.id AND x.temp) THEN m.access_until AT TIME ZONE c.timezone ELSE m.access_until::timestamp END - interval '1 day', 'YYYY-MM-DD') AS until_day, (SELECT max(last_seen_at) FROM clinic_devices d WHERE d.member_id = m.id) AS last_seen,
@@ -320,10 +320,12 @@ export default async function (app) {
       base = r.permissions;
     }
     // Общее для всех филиалов (переписка и подобное) тому, кому открыты не все, даёт только владелец.
-    const had = cur.permissions || [], may = (p) => owner || had.includes(p) || BY_POST.includes(p) || (me.permissions.includes(p) && (place.wide || !SHARED.includes(p)));
+    const had = cur.permissions || [], may = (p) => owner || had.includes(p) || p !== BY_OWNER && (BY_POST.includes(p) || (me.permissions.includes(p) && (place.wide || !SHARED.includes(p))));
     if (b.permissions && !b.permissions.every(may)) throw new HttpError(403, 'rights_exceed');
     const changed = post !== cur.post || roleId !== (cur.role_id ?? null);
-    return { role: post === 'admin' ? 'admin' : 'custom', roleId, post, reach, ...place, permissions: fitPost(b.permissions ?? (changed ? base.filter(may) : had), post, reach, me.kind) };
+    // Звонки и сообщения меняет только владелец и только сам: с новой должностью или набором они не появляются и не пропадают.
+    const chats = owner && b.permissions ? b.permissions.includes(BY_OWNER) : had.includes(BY_OWNER), list = b.permissions ?? (changed ? base.filter(may) : had);
+    return { role: post === 'admin' ? 'admin' : 'custom', roleId, post, reach, ...place, permissions: fitPost([...withoutChats(list), ...(chats ? [BY_OWNER] : [])], post, reach, me.kind) };
   }
   /** Филиалы и отделения сотрудника. Пустой список филиалов означает все, такое бывает у «другой должности» и у прежних сотрудников:
    * остальным филиал назначают всегда, чтобы новый филиал не открылся им сам. Администратору владелец может открыть все филиалы вместе с будущими,
@@ -483,18 +485,19 @@ export default async function (app) {
   const roleBody = obj({ name: line(60, 2), permissions: perms }, ['name', 'permissions']);
   app.get('/roles', staff(), async (req) => (await db.query(`SELECT r.id, r.name, r.permissions, (SELECT count(*)::int FROM clinic_members m WHERE m.role_id = r.id AND m.status <> 'dismissed') AS members FROM clinic_roles r WHERE clinic_id = $1 ORDER BY name`, [mid(req)])).rows);
   app.post('/roles', critical({ schema: { body: roleBody } }), (req) => tx(db, async (q) => {
-    const id = (await q.query('INSERT INTO clinic_roles(clinic_id, name, permissions) VALUES($1,$2,$3) RETURNING id', [mid(req), req.body.name.trim(), req.body.permissions])).rows[0].id;
-    await clinicAudit(q, { req, action: 'role.create', target: req.body.name, after: { permissions: req.body.permissions } });
+    const permissions = withoutChats(req.body.permissions);
+    const id = (await q.query('INSERT INTO clinic_roles(clinic_id, name, permissions) VALUES($1,$2,$3) RETURNING id', [mid(req), req.body.name.trim(), permissions])).rows[0].id;
+    await clinicAudit(q, { req, action: 'role.create', target: req.body.name, after: { permissions } });
     return { id };
   }));
   // Новый состав набора сразу действует для всех, кому он назначен.
   app.put('/roles/:id', critical({ schema: { ...byId, body: roleBody } }), (req) => tx(db, async (q) => {
+    const permissions = withoutChats(req.body.permissions);
     const r = (await q.query('SELECT * FROM clinic_roles WHERE id = $1 AND clinic_id = $2 FOR UPDATE', [req.params.id, mid(req)])).rows[0];
     if (!r) throw new HttpError(404, 'not_found');
-    await q.query('UPDATE clinic_roles SET name = $2, permissions = $3 WHERE id = $1', [r.id, req.body.name.trim(), req.body.permissions]);
-    if (!req.body.permissions.includes('chats')) for (const m of (await q.query(`SELECT id FROM clinic_members WHERE role_id = $1 AND status <> 'dismissed' AND 'chats' = ANY(permissions) FOR UPDATE`, [r.id])).rows) await rotateDue(q, mid(req), { member: m.id });
-    await q.query(`UPDATE clinic_members SET permissions = CASE reach WHEN 'clinic' THEN $2::text[] ELSE ARRAY(SELECT p FROM unnest($2::text[]) p WHERE p <> ALL($3)) END, updated_at = now() WHERE role_id = $1`, [r.id, req.body.permissions, WHOLE_ONLY]);
-    await clinicAudit(q, { req, action: 'role.edit', target: req.body.name, before: { permissions: r.permissions }, after: { permissions: req.body.permissions } });
+    await q.query('UPDATE clinic_roles SET name = $2, permissions = $3 WHERE id = $1', [r.id, req.body.name.trim(), permissions]);
+    await q.query(`UPDATE clinic_members SET permissions = CASE reach WHEN 'clinic' THEN $2::text[] ELSE ARRAY(SELECT p FROM unnest($2::text[]) p WHERE p <> ALL($3)) END || CASE WHEN $4 = ANY(permissions) THEN ARRAY[$4::text] ELSE '{}' END, updated_at = now() WHERE role_id = $1`, [r.id, permissions, WHOLE_ONLY, BY_OWNER]);
+    await clinicAudit(q, { req, action: 'role.edit', target: req.body.name, before: { permissions: r.permissions }, after: { permissions } });
     return { ok: true };
   }));
   app.delete('/roles/:id', critical({ schema: byId }), (req) => tx(db, async (q) => {
@@ -527,15 +530,15 @@ export default async function (app) {
 
   // ---- История действий: только чтение. С границей видно действия о своих врачах и филиалах, своих подчинённых и собственные. ----
   // С выбранным филиалом скрыты действия других филиалов; общие, без филиала, остаются.
-  app.get('/audit', staff({ schema: { querystring: obj({ before: { type: 'integer', minimum: 1 }, member: uuid, branch: uuid }) } }), async (req) => {
+  app.get('/audit', staff({ schema: { querystring: obj({ before: { type: 'integer', minimum: 1 }, member: uuid, branch: uuid, calls: { type: 'boolean' } }) } }), async (req) => {
     const me = req.auth.member, team = me.wide ? [] : (await db.query(`${MEMBERS} WHERE m.clinic_id = $1`, [mid(req)])).rows.filter((m) => over(me, m)).map((m) => m.id);
     return (await db.query(
-    `SELECT id, ts, member_name AS name, role, device_name AS device, ip, action, target, before, after - '{branches,lead}'::text[] AS after, result,
+    `SELECT id, ts, member_name AS name, role, device_name AS device, ip, action, target, before, after - '{branches,lead,patient}'::text[] AS after, result, CASE WHEN action LIKE 'call.%' THEN (SELECT hk_care_name(u.display_name, u.role) FROM users u WHERE u.id = (a.after->>'patient')::uuid) END AS patient,
         (SELECT array_agg(b.name ORDER BY b.main DESC, b.number) FROM clinic_branches b WHERE b.clinic_id = $1 AND a.action LIKE 'absence.%' AND (b.id = a.branch_id OR a.after->'branches' ? b.id::text) AND ($6::uuid[] IS NULL OR b.id = ANY($6))) AS branches
       FROM clinic_audit a
-      WHERE clinic_id = $1 AND (action NOT LIKE 'pay.%' OR $9 OR ($10 AND (after->'lead') IS NULL)) AND ($2::bigint IS NULL OR id < $2) AND ($3::uuid IS NULL OR member_id = $3) AND (member_id = $5 OR (($4::uuid[] IS NULL OR doctor_id = ANY($4)) AND ($6::uuid[] IS NULL OR branch_id = ANY($6) OR (branch_id IS NULL AND (member_id = ANY($7) OR after->'branches' ?| $6::text[])))))
+      WHERE clinic_id = $1 AND (action NOT LIKE 'call.%' OR $9) AND (NOT $11 OR action LIKE 'call.%') AND (action NOT LIKE 'pay.%' OR $9 OR ($10 AND (after->'lead') IS NULL)) AND ($2::bigint IS NULL OR id < $2) AND ($3::uuid IS NULL OR member_id = $3) AND (member_id = $5 OR (($4::uuid[] IS NULL OR doctor_id = ANY($4)) AND ($6::uuid[] IS NULL OR branch_id = ANY($6) OR (branch_id IS NULL AND (member_id = ANY($7) OR after->'branches' ?| $6::text[])))))
         AND ($8::uuid IS NULL OR branch_id = $8 OR (branch_id IS NULL AND (NOT coalesce(after, '{}') ? 'branches' OR after->'branches' ? $8::text))) ORDER BY id DESC LIMIT 50`,
-      [mid(req), req.query.before ?? null, req.query.member ?? null, doctorScope(req), me.id, branchScope(req), team, viewScope(req) && (req.query.branch ?? null), me.role === 'owner', me.permissions.includes('pay')])).rows;
+      [mid(req), req.query.before ?? null, req.query.member ?? null, doctorScope(req), me.id, branchScope(req), team, viewScope(req) && (req.query.branch ?? null), me.role === 'owner', me.permissions.includes('pay'), !!req.query.calls])).rows;
   });
 
   // ---- Безопасность организации ----

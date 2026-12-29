@@ -312,13 +312,15 @@ test('срок доступа истёк: ключ меняется, когда 
   assert.equal(await W.owner.rotateIfDue(), null);
 });
 
-test('право убрали из набора: ключ сменился один раз для всех, кому набор назначен', async () => {
+test('набор прав переписку не трогает: ключ меняется, только когда её выключил владелец у самого сотрудника', async () => {
   await sure(); const c = M['Анна'].c, put = (permissions) => c.put('/clinic/api/app/clinic/roles/' + role, { name: 'Регистратор', permissions });
   const role = (await c.post('/clinic/api/app/clinic/roles', { name: 'Регистратор', permissions: ['chats'] })).json.id;
   for (const n of ['Зоя', 'Яна']) { await staff(n, 'custom', 'pc-' + n); await db.query('UPDATE clinic_members SET role_id = $2 WHERE id = $1', [M[n].id, role]); W[n] = place('C', M[n].c, true); await link(W.owner, W[n]); }
   assert.equal((await put(['chats', 'orders'])).status, 200); assert.equal((await keyRow()).rotate_at, null);
   const ids = [W['Зоя'].deviceId(), W['Яна'].deviceId()];
-  assert.equal((await put(['orders'])).status, 200); await done();
+  assert.equal((await put(['orders'])).status, 200); assert.equal((await keyRow()).rotate_at, null);
+  for (const n of ['Зоя', 'Яна']) assert.equal((await c.req('PATCH', '/clinic/api/app/clinic/members/' + M[n].id, { permissions: ['orders'] })).status, 200);
+  await done();
   for (const d of ids) assert.equal(await alive({ deviceId: () => d }), false);
   assert.equal(await alive(W.owner), true);
   assert.equal((await put([])).status, 200); assert.equal((await keyRow()).rotate_at, null);
