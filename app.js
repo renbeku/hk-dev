@@ -377,7 +377,7 @@ $id('doctorList').addEventListener('click', e => {
   else hkChatWithUser(nickHit.id, '', nickHit.avatar, nickHit.nick);
 });
 renderChips(); renderDoctors();
-input.addEventListener('input', renderDoctors);
+input.addEventListener('input', () => { renderDoctors(); $id('searchScroll').scrollTop = 0; });   // новый поиск виден с начала
 const revWord = n => n % 10 === 1 && n % 100 !== 11 ? 'отзыв' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? 'отзыва' : 'отзывов';
 
 /* Справочник с сервера: одобренные врачи и медцентры. Индекс в DOCS — id в интерфейсе, uid — id на сервере. */
@@ -804,7 +804,7 @@ function marketList() {
   return marketSort === 'new' ? list : list.sort((a, b) => !!a.demo - !!b.demo || String(a.currency).localeCompare(String(b.currency)) || (a.price - b.price) * dir);
 }
 function resetMarket() { marketInput.value = ''; activeCat = 'Все'; marketSort = 'new'; renderMarket(); }
-marketInput.addEventListener('input', () => { renderMarket(); });
+marketInput.addEventListener('input', () => { renderMarket(); $id('marketScroll').scrollTop = 0; });
 marketInput.addEventListener('keydown', e => { if (e.key === 'Enter') marketInput.blur(); });
 $id('marketClear').addEventListener('click', e => { e.preventDefault(); marketInput.value = ''; renderMarket(); marketInput.focus(); });
 $id('products').addEventListener('click', e => { if (e.target.closest('[data-market-reset]')) resetMarket(); });
@@ -1029,10 +1029,11 @@ document.querySelectorAll('.scroll > .topbar').forEach(tb => {
     const wrap = sc.querySelector(':scope > .fixhead'); if (!wrap) return;
     const under = document.createElement('div'), copy = document.createElement('div');
     under.className = 'ft-under'; copy.className = 'bg'; under.setAttribute('aria-hidden', 'true'); under.appendChild(copy); wrap.prepend(under);
-    const fit = () => {
-      const s = sc.getBoundingClientRect(), w = wrap.getBoundingClientRect(), b = bg.getBoundingClientRect(), top = bg.parentElement.getBoundingClientRect().top; if (!w.width || !b.width) return;
+    // Место экрана (scr, sc) берём без сдвига, через offset: fit работает и пока экран ещё въезжает сбоку.
+    const scr = sc.parentElement, fit = () => {
+      const s = sc.getBoundingClientRect(), w = wrap.getBoundingClientRect(), b = bg.getBoundingClientRect(), p = bg.parentElement.getBoundingClientRect(); if (!w.width || !b.width) return;
       Object.assign(under.style, { left: s.left - w.left + 'px', width: s.width + 'px' });
-      Object.assign(copy.style, { left: b.left - s.left + 'px', top: b.top - top + 'px', width: b.width + 'px', height: b.height + 'px' });
+      Object.assign(copy.style, { left: b.left - p.left - scr.offsetLeft - scr.clientLeft - sc.offsetLeft + 'px', top: b.top - p.top - scr.offsetTop - scr.clientTop - sc.offsetTop + 'px', width: b.width + 'px', height: b.height + 'px' });
     };
     const upd = () => { if (sc.scrollLeft) sc.scrollLeft = 0; wrap.classList.toggle('hk-under', sc.scrollTop > 0); };   // экран не уезжает вбок
     sc.addEventListener('scroll', upd, { passive: true });
