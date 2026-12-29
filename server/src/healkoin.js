@@ -37,7 +37,7 @@ export async function recordInvite(q, inviteeId, code) {
   const r = code ? await coinRules(q) : null;
   if (!r?.enabled) return;
   // На одну почту бывает и пациент, и врач: сам себя человек не приглашает.
-  const by = (await q.query(`SELECT u.id FROM healkoin_codes c JOIN users u ON u.id = c.user_id WHERE c.code = $1 AND u.status = 'active' AND u.role IN ('patient','doctor')
+  const by = (await q.query(`SELECT u.id FROM healkoin_codes c JOIN users u ON u.id = c.user_id WHERE c.code = $1 AND u.status = 'active' AND u.is_open AND u.role IN ('patient','doctor')
     AND NOT EXISTS (SELECT 1 FROM users e WHERE e.id = $2 AND e.email_hash = u.email_hash)`, [code.trim().toUpperCase(), inviteeId])).rows[0]?.id;
   if (!by) return;
   const n = (await q.query(`SELECT count(*) FILTER (WHERE created_at > now() - interval '1 day')::int AS day, count(*)::int AS month
@@ -47,11 +47,11 @@ export async function recordInvite(q, inviteeId, code) {
     VALUES($1,$2,$3,$4,$5, now() + make_interval(hours => $6), CASE WHEN $5 = 'over_limit' THEN now() END)`, [by, inviteeId, r.inviter, r.invitee, over ? 'over_limit' : 'waiting', r.holdHours]);
 }
 
-/** Срок проверки вышел: начисляем обоим. Аккаунт на проверке или заблокирован: ждём, удалён: приглашение отклоняется. */
+/** Срок проверки вышел: начисляем обоим. Он считается от открытия аккаунта (read-only.js), иначе приглашения можно набрать пустыми аккаунтами. Аккаунт на проверке или заблокирован: ждём, удалён: приглашение отклоняется. */
 export async function coinsTick(app) {
   if (!(await coinRules(app.db)).enabled) return 0;
   const ids = (await app.db.query(`SELECT i.id FROM healkoin_invites i JOIN users e ON e.id = i.invitee_id LEFT JOIN users r ON r.id = i.inviter_id
-    WHERE i.status = 'waiting' AND i.due_at <= now() AND (e.status IN ('deleted','rejected') OR (e.status = 'active' AND (r.id IS NULL OR r.status IN ('active','deleted'))))
+    WHERE i.status = 'waiting' AND i.due_at <= now() AND (e.status IN ('deleted','rejected') OR (e.status = 'active' AND e.is_open AND e.opened_at + (i.due_at - i.created_at) <= now() AND (r.id IS NULL OR r.status IN ('active','deleted'))))
     ORDER BY i.due_at LIMIT 200`)).rows.map((x) => x.id);
   let paid = 0;
   for (const id of ids) {

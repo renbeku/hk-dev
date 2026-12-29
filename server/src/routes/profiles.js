@@ -143,7 +143,7 @@ export default async function (app) {
               (SELECT round(avg(rating)::numeric, 1) FROM reviews r WHERE r.profile_id = p.user_id AND r.status = 'published') AS rating,
               (SELECT count(*)::int FROM reviews r WHERE r.profile_id = p.user_id AND r.status = 'published') AS reviews,
               p.education || ${diplomaEdu('p', '/api/public/diplomas/')} AS edu_all
-         FROM profiles p JOIN users u ON u.id = p.user_id WHERE lower(p.nick) = lower($1) AND p.published AND u.status = 'active'`, [req.params.nick])).rows[0];
+         FROM profiles p JOIN users u ON u.id = p.user_id WHERE lower(p.nick) = lower($1) AND p.published AND u.status = 'active' AND u.is_open`, [req.params.nick])).rows[0];
     if (!p) throw new HttpError(404, 'not_found');
     const m = await media(db, p.user_id);
     const staff = p.kind === 'clinic' ? (await db.query(
@@ -152,7 +152,7 @@ export default async function (app) {
               (SELECT round(avg(rating)::numeric, 1) FROM reviews r WHERE r.profile_id = dp.user_id AND r.status = 'published') AS rating,
               (SELECT id FROM profile_media m WHERE m.profile_id = dp.user_id AND m.kind = 'avatar' ORDER BY pos, created_at LIMIT 1) AS avatar_id
          FROM clinic_staff s JOIN profiles dp ON dp.user_id = s.doctor_id JOIN users u ON u.id = dp.user_id
-        WHERE s.clinic_id = $1 AND dp.published AND u.status = 'active' ORDER BY u.display_name`, [p.user_id])).rows.map(({ id, avatar_id, rating, ...r }) => ({ ...r, rating: rating ? Number(rating) : null, avatar: avatar_id ? `/api/public/profile-media/${avatar_id}` : null })) : [];
+        WHERE s.clinic_id = $1 AND dp.published AND u.status = 'active' AND u.is_open ORDER BY u.display_name`, [p.user_id])).rows.map(({ id, avatar_id, rating, ...r }) => ({ ...r, rating: rating ? Number(rating) : null, avatar: avatar_id ? `/api/public/profile-media/${avatar_id}` : null })) : [];
     // Врач видит медцентры, которые добавили его в свой список: они показываются как место работы.
     const clinics = p.kind === 'doctor' ? (await db.query(
       `SELECT cp.nick, u.display_name AS name, u.city, cp.address
@@ -177,7 +177,7 @@ export default async function (app) {
       `SELECT p.kind, ${ORG('u')} AS org, p.nick, p.specialty, p.bio, u.id AS uid, u.display_name, u.city, u.demo,
               (SELECT id FROM profile_media m WHERE m.profile_id = p.user_id AND m.kind = 'avatar' ORDER BY pos, created_at LIMIT 1) AS avatar_id,
               (SELECT extract(epoch FROM ua.updated_at)::bigint FROM user_avatars ua WHERE ua.user_id = p.user_id) AS ua_v
-         FROM profiles p JOIN users u ON u.id = p.user_id WHERE lower(p.nick) = lower($1) AND p.published AND u.status = 'active'`, [nick])).rows[0];
+         FROM profiles p JOIN users u ON u.id = p.user_id WHERE lower(p.nick) = lower($1) AND p.published AND u.status = 'active' AND u.is_open`, [nick])).rows[0];
     if (!p) return html;
     const name = p.display_name || 'HealKap';
     const what = [p.kind === 'clinic' ? orgName(p.org) : p.specialty || 'Врач', p.city].filter(Boolean).join(', ');
@@ -201,12 +201,12 @@ export default async function (app) {
   // Фото из приложения у врача или медцентра с опубликованной страницей — открыто, как и сама страница (нужно для превью ссылки).
   app.get('/public/user-avatar/:id', { config: { rateLimit: { max: 300, timeWindow: '1 minute' } }, ...params }, async (req, reply) => {
     const r = (await db.query(`SELECT a.mime, a.data FROM user_avatars a JOIN profiles p ON p.user_id = a.user_id JOIN users u ON u.id = a.user_id
-      WHERE a.user_id = $1 AND p.published AND p.nick IS NOT NULL AND u.status = 'active'`, [req.params.id])).rows[0];
+      WHERE a.user_id = $1 AND p.published AND p.nick IS NOT NULL AND u.status = 'active' AND u.is_open`, [req.params.id])).rows[0];
     if (!r) throw new HttpError(404, 'not_found');
     return reply.header('Content-Type', r.mime).header('X-Content-Type-Options', 'nosniff').header('Content-Security-Policy', "default-src 'none'; sandbox").header('Cache-Control', 'public, max-age=3600').send(r.data);
   });
   app.get('/public/profile-media/:id', { config: { rateLimit: { max: 300, timeWindow: '1 minute' } }, ...params }, async (req, reply) => {
-    const m = (await db.query(`SELECT m.mime, m.data FROM profile_media m JOIN profiles p ON p.user_id = m.profile_id JOIN users u ON u.id = p.user_id WHERE m.id = $1 AND p.published AND u.status = 'active'`, [req.params.id])).rows[0];
+    const m = (await db.query(`SELECT m.mime, m.data FROM profile_media m JOIN profiles p ON p.user_id = m.profile_id JOIN users u ON u.id = p.user_id WHERE m.id = $1 AND p.published AND u.status = 'active' AND u.is_open`, [req.params.id])).rows[0];
     if (!m) throw new HttpError(404, 'not_found');
     return reply.header('Content-Type', m.mime).header('X-Content-Type-Options', 'nosniff').header('Content-Security-Policy', "default-src 'none'; sandbox").header('Cache-Control', 'public, max-age=3600').send(m.data);
   });
@@ -220,13 +220,13 @@ export default async function (app) {
               p.verified, p.celebrity, coalesce(cur.plan_id, 'free') AS plan, coalesce(rv.n, 0) AS reviews, coalesce(rv.avg, 0) AS rating,
               ${AVATAR_URL('u')} AS avatar, jsonb_array_length(p.services) > 0 AS has_services,
               EXISTS (SELECT 1 FROM profile_media m WHERE m.profile_id = p.user_id AND m.kind = 'gallery') AS has_gallery,
-              CASE WHEN p.kind = 'clinic' THEN (SELECT coalesce(array_agg(s.doctor_id ORDER BY s.doctor_id), '{}') FROM clinic_staff s JOIN users du ON du.id = s.doctor_id AND du.status = 'active' WHERE s.clinic_id = p.user_id) END AS staff,
+              CASE WHEN p.kind = 'clinic' THEN (SELECT coalesce(array_agg(s.doctor_id ORDER BY s.doctor_id), '{}') FROM clinic_staff s JOIN users du ON du.id = s.doctor_id AND du.status = 'active' AND du.is_open WHERE s.clinic_id = p.user_id) END AS staff,
               EXISTS (SELECT 1 FROM clinics k WHERE k.user_id = p.user_id) AS cabinet,
               EXISTS (SELECT 1 FROM hk_posts h WHERE h.author_id = p.user_id AND NOT EXISTS (SELECT 1 FROM hk_post_hidden x WHERE x.post_id = h.id)) AS has_posts
          FROM profiles p JOIN users u ON u.id = p.user_id
          LEFT JOIN cur ON cur.user_id = p.user_id LEFT JOIN rv ON rv.profile_id = p.user_id
          LEFT JOIN plans pl ON pl.id = coalesce(cur.plan_id, 'free')
-        WHERE u.status = 'active' AND u.role IN ('doctor', 'clinic')
+        WHERE u.status = 'active' AND (u.is_open OR u.id = $1) AND u.role IN ('doctor', 'clinic')
           AND NOT EXISTS (SELECT 1 FROM clinics hc WHERE hc.user_id = u.id AND hc.status <> 'active')   -- новый медцентр виден после подтверждения HealKap
         -- Порядок в поиске: сам врач (медцентр) — всегда первым у себя; дальше — логика платформы:
         -- настоящие раньше демо, выше тариф, отметка «Проверено», «Знаменитость», рейтинг, число отзывов; при равенстве — по имени.
@@ -240,7 +240,7 @@ export default async function (app) {
   });
   // Услуги с ценами и галерея одной страницы: в справочнике только отметки, что они есть, само содержимое грузится при открытии профиля.
   app.get('/app/profiles/:id/page', { preHandler: app.appAuth(), config: { rateLimit: { max: 120, timeWindow: '1 minute' } }, ...params }, async (req, reply) => {
-    const p = (await db.query(`SELECT p.user_id, p.services FROM profiles p JOIN users u ON u.id = p.user_id WHERE p.user_id = $1 AND u.status = 'active' AND u.role IN ('doctor', 'clinic')`, [req.params.id])).rows[0];
+    const p = (await db.query(`SELECT p.user_id, p.services FROM profiles p JOIN users u ON u.id = p.user_id WHERE p.user_id = $1 AND u.status = 'active' AND u.is_open AND u.role IN ('doctor', 'clinic')`, [req.params.id])).rows[0];
     if (!p) throw new HttpError(404, 'not_found');
     const gallery = (await media(db, p.user_id)).filter((m) => m.kind === 'gallery').map((m) => `/api/app/profile-media/${m.id}`);
     reply.header('Cache-Control', 'no-store');

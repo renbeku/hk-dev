@@ -75,7 +75,7 @@ export async function softDeleteUser(q, app, req, userId, reason) {
   await lockUserAppts(q, userId);
   const r = (await q.query(`UPDATE users u SET status_before_delete = u.status, status = 'deleted', deleted_at = now(), purge_at = now() + interval '30 days'
     FROM (SELECT id, status AS old FROM users WHERE id = $1 FOR UPDATE) o
-    WHERE u.id = o.id AND u.role IN ('patient','doctor','clinic') AND u.status IN ('active','suspended','invited') RETURNING o.old, u.purge_at`, [userId])).rows[0];
+    WHERE u.id = o.id AND u.role IN ('patient','doctor','clinic') AND u.status IN ('active','suspended','invited','pending','rejected') RETURNING o.old, u.purge_at`, [userId])).rows[0];
   if (!r) return null;
   await dropAppts(q, app, userId, req);
   await revokeUserSessions(q, userId);

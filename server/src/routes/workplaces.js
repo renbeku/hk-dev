@@ -5,7 +5,7 @@
 import { audit, tx, HttpError, nameHas, nameWords, validateReason } from '../lib.js';
 import { notify } from '../notify.js';
 import { leaveClinic } from '../appt-care.js';
-import { AWAY_SQL } from '../clinic-book.js';
+import { AWAY } from '../clinic-book.js';
 import { branchScope, seesDoctor } from '../clinic.js';
 import { withoutDoctors } from '../catalog.js';
 import { AVATAR_URL } from './app-avatar.js';
@@ -37,7 +37,7 @@ export default async function (app) {
     const role = pro(req), want = role === 'doctor' ? 'clinic' : 'doctor', q = String(req.query.q || '').trim();
     if (q.length < 2) return { items: [] };
     return { items: (await db.query(`SELECT u.id, hk_pub_name(u.display_name, u.role) AS name, u.city, p.specialty, ${AVATAR_URL('u')} AS avatar FROM users u JOIN profiles p ON p.user_id = u.id
-      WHERE u.role = $1 AND u.status = 'active' AND NOT u.demo AND NOT ${NO_DOCTORS('u.id')} AND u.id <> $2 AND (${nameHas('u.display_name', '$4')} OR p.nick ILIKE $3 || '%' OR u.login ILIKE $3 || '%')
+      WHERE u.role = $1 AND u.status = 'active' AND u.is_open AND NOT u.demo AND NOT ${NO_DOCTORS('u.id')} AND u.id <> $2 AND (${nameHas('u.display_name', '$4')} OR p.nick ILIKE $3 || '%' OR u.login ILIKE $3 || '%')
       ORDER BY u.display_name LIMIT 20`, [want, req.auth.user.id, q.replace(/^@/, '').replace(/[%_\\]/g, ''), nameWords(q)])).rows };
   });
 
@@ -45,7 +45,7 @@ export default async function (app) {
   app.post('/app/workplaces', { preHandler: auth(), config: { rateLimit: { max: 20, timeWindow: '1 minute' } }, schema: { body: { type: 'object', required: ['peerId'], additionalProperties: false, properties: { peerId: uuid } } } }, async (req) => {
     const role = pro(req), me = req.auth.user.id, peer = req.body.peerId;
     return tx(db, async (q) => {
-      const p = (await q.query(`SELECT u.role FROM users u JOIN profiles p ON p.user_id = u.id WHERE u.id = $1 AND u.status = 'active' AND NOT ${NO_DOCTORS('u.id')} AND NOT ${NO_DOCTORS('$2')}`, [peer, me])).rows[0];
+      const p = (await q.query(`SELECT u.role FROM users u JOIN profiles p ON p.user_id = u.id WHERE u.id = $1 AND u.status = 'active' AND u.is_open AND NOT ${NO_DOCTORS('u.id')} AND NOT ${NO_DOCTORS('$2')}`, [peer, me])).rows[0];
       if (!p || p.role === role || !['doctor', 'clinic'].includes(p.role)) throw new HttpError(400, 'bad_peer');
       await notDemo(q, peer);
       const clinic = role === 'clinic' ? me : peer, doctor = role === 'doctor' ? me : peer;
@@ -127,7 +127,7 @@ export default async function (app) {
       const l = (await q.query(`SELECT * FROM clinic_links WHERE id = $1 AND status = 'moderation' FOR UPDATE`, [req.params.id])).rows[0];
       if (!l) throw new HttpError(409, 'not_pending');
       // Пока заявка ждала, аккаунт могли заблокировать или удалить. Отклонить такую заявку можно, одобрить нет.
-      const off = ok && (await q.query(`SELECT id FROM users WHERE id IN ($1, $2) AND status IN ${AWAY_SQL}`, [l.doctor_id, l.clinic_id])).rows[0];
+      const off = ok && (await q.query(`SELECT u.id FROM users u WHERE u.id IN ($1, $2) AND ${AWAY('u')}`, [l.doctor_id, l.clinic_id])).rows[0];
       if (off) throw new HttpError(409, off.id === l.doctor_id ? 'workplace_doctor_off' : 'workplace_clinic_off');
       await q.query(`UPDATE clinic_links SET status = $2, note = $3, decided_at = now(), decided_by = $4 WHERE id = $1`, [l.id, ok ? 'approved' : 'rejected', reason, req.auth.user.id]);
       if (ok) await q.query('INSERT INTO clinic_staff(clinic_id, doctor_id) VALUES($1,$2) ON CONFLICT DO NOTHING', [l.clinic_id, l.doctor_id]);

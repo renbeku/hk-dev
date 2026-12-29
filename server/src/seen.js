@@ -8,6 +8,7 @@ export const SEEN = {
   // Снятие с продажи самим продавцом содержимого не меняет.
   products: (p) => hash(`(to_jsonb(${p}) - '{hidden,updated_at}'::text[])::text || coalesce((SELECT string_agg(f.id::text || f.live, ',' ORDER BY f.pos, f.id) FROM product_photos f WHERE f.product_id = ${p}.id), '')`),
   user_posts: (p) => hash(`to_jsonb(${p})::text || coalesce((SELECT string_agg(f.id::text, ',' ORDER BY f.pos, f.id) FROM user_post_photos f WHERE f.post_id = ${p}.id), '')`),
+  registration_requests: (r) => hash(`to_jsonb(${r})::text`),
   profile_change_requests: (r) => hash(`(to_jsonb(${r}) - 'photo')::text || coalesce(encode(sha256(${r}.photo), 'hex'), '')`),
 };
 /** Поле версии в теле решения. Прежняя открытая панель его не пришлёт, тогда ответ тот же: посмотреть заново. */

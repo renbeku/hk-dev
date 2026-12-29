@@ -2,7 +2,7 @@
 // Меняют их владелец, управляющий, главврач и заведующий, каждый для своих врачей и филиалов. Сами правила в ../clinic-hours.js.
 import { tx, HttpError } from '../lib.js';
 import { branchScope, clinicAudit, seesDoctor, viewScope } from '../clinic.js';
-import { ACTIVE_SQL, AWAY_SQL, CONSULT, stranded } from '../clinic-book.js';
+import { ACTIVE_SQL, AWAY, CONSULT, notAway, stranded } from '../clinic-book.js';
 import { rulesOf } from '../booking.js';
 import { HORIZON, applyHours, branchOf, clash, branchHours, cut, insertShifts, needRoom, pin, refuse, taken, text, within } from '../clinic-hours.js';
 import { AVATAR_URL } from './app-avatar.js';
@@ -42,7 +42,7 @@ export default async function (app) {
 
   // Врачи сотрудника. here: врач работает в этих филиалах: там его отделение, часы или смены. days: на сколько из ближайших 14 дней стоят часы приёма; ноль значит, что записаться к врачу нельзя.
   app.get('/doctors', staff({ schema: { querystring: obj({ branch: uuid }) } }), async (req) => (await db.query(`SELECT u.id, hk_pub_name(u.display_name, u.role) AS name, u.display_name AS full, coalesce(p.specialty, '') AS specialty, coalesce(nullif(p.nick, ''), u.login, '') AS nick, ${AVATAR_URL('u')} AS avatar,
-      u.status IN ${AWAY_SQL} AS off, (SELECT count(DISTINCT s.day)::int FROM clinic_shifts s WHERE s.clinic_id = x.clinic_id AND s.doctor_id = u.id AND s.day >= current_date AND s.day < current_date + 14 AND ($2::uuid[] IS NULL OR s.branch_id = ANY($2))) AS days,
+      ${AWAY('u')} AS off, (SELECT count(DISTINCT s.day)::int FROM clinic_shifts s WHERE s.clinic_id = x.clinic_id AND s.doctor_id = u.id AND s.day >= current_date AND s.day < current_date + 14 AND ($2::uuid[] IS NULL OR s.branch_id = ANY($2))) AS days,
       ($2::uuid[] IS NULL OR EXISTS (SELECT 1 FROM clinic_staff_departments s WHERE s.clinic_id = x.clinic_id AND s.doctor_id = u.id AND s.branch_id = ANY($2)) OR EXISTS (SELECT 1 FROM clinic_doctor_hours s WHERE s.clinic_id = x.clinic_id AND s.doctor_id = u.id AND s.branch_id = ANY($2) AND s.week::text LIKE '%from%')
         OR EXISTS (SELECT 1 FROM clinic_shifts s WHERE s.clinic_id = x.clinic_id AND s.doctor_id = u.id AND s.branch_id = ANY($2) AND s.day >= current_date)) AS here
     FROM clinic_staff x JOIN users u ON u.id = x.doctor_id LEFT JOIN profiles p ON p.user_id = u.id WHERE x.clinic_id = $1 ORDER BY u.display_name, u.id`, [cid(req), viewScope(req)])).rows.filter((d) => seesDoctor(req, d.id)));
@@ -75,6 +75,7 @@ export default async function (app) {
     await lock(q, cid(req));
     const d = await doctorOf(q, req), br = await place(q, req, b.branchId), today = localDay(new Date(), br.tz), to = addDays(today, HORIZON), hours = await branchHours(q, br, today, to);
     const week = Object.fromEntries(WD.map((k) => [k, ranges(br, b.week[k] || [])]));
+    if (WD.some((k) => week[k].length)) await notAway(q, d.id);   // убрать часы можно всегда
     for (const k of WD) if (week[k].some((x) => !within(hours.week[k], x.from, x.to))) throw new HttpError(409, 'outside_hours', { dow: k });
     const was = (await q.query('SELECT week FROM clinic_doctor_hours WHERE clinic_id = $1 AND doctor_id = $2 AND branch_id = $3', [cid(req), d.id, br.id])).rows[0]?.week;
     const h = (await q.query(`INSERT INTO clinic_doctor_hours(clinic_id, doctor_id, branch_id, week, slot, notice, horizon, max_per_day, made_till) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)
@@ -105,6 +106,7 @@ export default async function (app) {
     const x = await dayOf(q, req), hours = await branchHours(q, x.br, x.day, x.day), want = ranges(x.br, req.body.ranges);
     // Прежние часы вне графика медцентра можно оставить как были, новые ставить нельзя.
     const old = (r) => x.old.some((s) => s.from_min === r.from && s.to_min === r.to);
+    if (want.some((r) => !old(r))) await notAway(q, x.d.id);
     if (want.some((r) => !old(r) && !within(hours.open(x.day), r.from, r.to))) throw new HttpError(409, 'outside_hours', { day: x.day });
     const list = want.flatMap((r) => (old(r) ? [r] : cut([r], hours.open(x.day), hours.breaks))), rows = list.map((r) => ({ doctor_id: x.d.id, branch_id: x.br.id, room_id: r.room, day: x.day, from_min: r.from, to_min: r.to, tz: x.br.tz }));
     const rest = (await taken(q, cid(req), x.day, x.day)).filter((s) => !x.old.some((o) => o.id === s.id)), hit = rows.map((s) => clash(s, rest)).find(Boolean); if (hit) await refuse(q, req, hit, { day: x.day });
