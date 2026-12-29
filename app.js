@@ -1072,43 +1072,72 @@ document.querySelectorAll('.scroll > .topbar').forEach(tb => {
   vv.addEventListener('resize', () => { apply(); if (isField(document.activeElement)) watch(); }); vv.addEventListener('scroll', apply);
 })();
 
-/* Бегущие капсулы: ряд едет сам и повторяется без шва. Медцентры и товары плывут влево, врачи вправо. */
+/* Бегущие капсулы: ряд едет сам и повторяется без шва. Медцентры и товары плывут влево, врачи вправо.
+   Скорость и плавность как в записи владельца от 29.12.2026. Ряд двигает transform через Web Animations: браузер
+   ведёт его сам, без пересчёта каждый кадр. scrollLeft для этого не годится: Safari округляет его до целой точки,
+   и медленный ряд идёт рывками. Пальцем ряд листается обычной прокруткой: при касании сдвиг переходит
+   в scrollLeft, после паузы обратно, капсулы при этом стоят на том же месте. */
 (function(){
-  const ids=['stories','storiesDoc','chips','chipsDoc','marketStories'];
-  const SPEED=36; // px/сек
+  const SPEED={stories:8,chips:8,storiesDoc:-20/3,chipsDoc:-20/3,marketStories:10};   // точек в секунду, минус это вправо
   const st=[];
-  ids.forEach(id=>{
-    const el=document.getElementById(id); if(!el) return;
-    const s={el,pos:0,dir:id.endsWith('Doc')?-1:1,paused:false,loop:0,busy:false};
-    st.push(s);
+  const calm=matchMedia('(prefers-reduced-motion: reduce)');   // «Уменьшение движения»: лента стоит, листают её пальцем
+  const at=x=>x?`translate3d(${-x}px,0,0)`:'';
+  for(const id in SPEED){
+    const el=document.getElementById(id); if(!el) continue;
+    const speed=Math.abs(SPEED[id]), left=SPEED[id]>0;
+    let track=null, anim=null, n=0, loop=0, width=0, rest=0, paused=false, seen=false, timer=0, until=0;
+    // Место ряда: сколько точек от начала уехало за левый край.
+    const place=()=>anim?el.scrollLeft+(anim.effect.getComputedTiming().progress||0)*loop:el.scrollLeft+rest;
+    const drop=()=>{if(anim){anim.cancel();anim=null}};
+    // Ряд стоит на месте x и листается пальцем. Остаток, который округлила прокрутка, держит transform.
+    function hold(x){
+      if(loop){ x=(x%loop+loop)%loop; if(x<1) x+=loop; }   // от самого начала ряд листается и вправо
+      drop(); el.scrollLeft=x; rest=loop?x-el.scrollLeft:0;
+      if(track) track.style.transform=at(rest);
+    }
+    function run(x){
+      x=(x%loop+loop)%loop; drop(); rest=0;
+      const time=loop/speed*1000;
+      track.style.transform=at(x);
+      anim=track.animate([{transform:'translate3d(0,0,0)'},{transform:at(loop)}],{duration:time,iterations:Infinity,direction:left?'normal':'reverse'});
+      anim.currentTime=(left?x:loop-x)/loop*time;
+      el.scrollLeft=0;
+    }
+    // Едет, только пока лента на экране и приложение открыто; ряд короче экрана стоит: одинаковых капсул рядом нет.
+    function sync(){
+      const go=loop&&!paused&&seen&&!document.hidden&&!calm.matches&&!!el.closest('.screen.active');
+      if(!go){ if(anim&&anim.playState==='running') anim.pause(); }
+      else if(!anim) run(place());
+      else if(anim.playState!=='running') anim.play();
+    }
     function build(){
-      s.busy=true;
-      el.querySelectorAll('[data-clone]').forEach(n=>n.remove());
-      const orig=[...el.children];
-      s.n=orig.length; s.loop=0;
-      if(orig.length>1){
-        orig.forEach(n=>{const c=n.cloneNode(true);c.setAttribute('data-clone','1');c.setAttribute('aria-hidden','true');el.appendChild(c)});
-        const gap=parseFloat(getComputedStyle(el).columnGap)||0;
-        const last=orig[orig.length-1];
-        s.loop=last.offsetLeft+last.offsetWidth+gap-orig[0].offsetLeft;
-        if(s.loop<=el.clientWidth){ // слишком короткий ряд — не зацикливаем
-          el.querySelectorAll('[data-clone]').forEach(n=>n.remove()); s.loop=0;
-        }
+      const x=place(), fresh=!track||track.parentNode!==el||el.children.length!==1;
+      if(fresh){
+        drop(); track=null; loop=0; rest=0; ro.disconnect(); ro.observe(el);
+        const kids=[...el.children]; if(!(n=kids.length)) return;
+        track=document.createElement('div'); track.className='s-track'; track.append(...kids); el.append(track);
+        kids.forEach(k=>ro.observe(k));
       }
-      orig.forEach(n=>ro.observe(n));
-      setTimeout(()=>{s.busy=false},0);
+      if(!el.clientWidth) return;   // экран скрыт, мерить нечего: размер придёт, когда его откроют
+      const orig=[...track.children].slice(0,n), last=orig[n-1];
+      let len=n>1?last.offsetLeft+last.offsetWidth+(parseFloat(getComputedStyle(el).columnGap)||0)-orig[0].offsetLeft:0;
+      if(len<=el.clientWidth) len=0;   // слишком короткий ряд не зацикливаем
+      if(!fresh&&len===loop&&width===el.clientWidth) return;
+      width=el.clientWidth;
+      track.querySelectorAll('[data-clone]').forEach(k=>k.remove());
+      if(len) track.append(...orig.map(k=>{const c=k.cloneNode(true);c.setAttribute('data-clone','1');c.setAttribute('aria-hidden','true');c.tabIndex=-1;return c}));
+      drop(); loop=len; hold(len?x:0); sync();
     }
     // Ширина у капсул разная: после перевода, загрузки шрифта и поворота экрана длину ряда меряем заново.
-    const ro=new ResizeObserver(()=>build());
-    ro.observe(el);
-    new MutationObserver(()=>{ if(!s.busy){ ro.disconnect(); ro.observe(el); build(); if(s.paused) go(900); } }).observe(el,{childList:true});
+    const ro=new ResizeObserver(build);
+    new MutationObserver(()=>{ if(el.children.length!==(track?1:0)||el.firstElementChild!==track) build(); }).observe(el,{childList:true});
     el.addEventListener('click',e=>{
-      const c=e.target.closest('[data-clone]'); if(!c||e.__fwd) return;
-      const idx=[...el.children].indexOf(c)%s.n, o=el.children[idx];
+      const c=e.target.closest('[data-clone]'); if(!c) return;
+      const o=track.children[[...track.children].indexOf(c)%n];
       if(o){e.stopPropagation(); o.click();}
     },true);
-    const stop=()=>{s.paused=true;clearTimeout(s.t)};
-    const go=(d)=>{clearTimeout(s.t);s.t=setTimeout(()=>{if(el.offsetParent)s.pos=el.scrollLeft;s.paused=false},d)};
+    const stop=()=>{clearTimeout(timer);timer=0;paused=true;if(anim)hold(place())};
+    const go=d=>{clearTimeout(timer);until=performance.now()+d;timer=setTimeout(()=>{timer=0;paused=false;sync()},d)};
     el.addEventListener('touchstart',stop,{passive:true});
     el.addEventListener('touchend',()=>go(900),{passive:true});
     el.addEventListener('touchcancel',()=>go(900),{passive:true});
@@ -1116,38 +1145,23 @@ document.querySelectorAll('.scroll > .topbar').forEach(tb => {
     // Только настоящая мышь: iPhone после касания тоже присылает mouseenter, а mouseleave нет, и ряд вставал навсегда.
     el.addEventListener('pointerenter',e=>{if(e.pointerType==='mouse')stop()});
     el.addEventListener('pointerleave',e=>{if(e.pointerType==='mouse')go(300)});
-    build();
-    // на случай, если рендер был позже
-    setTimeout(()=>{if(!el.querySelector('[data-clone]'))build()},800);
-  });
-  // Вернулись на экран: пауза от прошлого касания снята, ряд едет с того же места.
-  addEventListener('screen',()=>st.forEach(s=>{clearTimeout(s.t);s.paused=false}));
-  const calm=matchMedia('(prefers-reduced-motion: reduce)');   // «Уменьшение движения»: лента стоит, листают её пальцем
-  let last=performance.now();
-  function tick(now){
-    const dt=Math.min(.05,(now-last)/1000);last=now;
-    for(const s of st){
-      const el=s.el;
-      if(!el.offsetParent||s.busy||!el.closest('.screen.active')) continue;   // лента на скрытом экране стоит
-      if(s.paused){ // во время ручной прокрутки держим бесшовность
-        if(s.loop&&el.scrollLeft>=s.loop) el.scrollLeft-=s.loop;
-        else if(s.loop&&s.dir<0&&el.scrollLeft<=0) el.scrollLeft=s.loop;
-        continue;
-      }
-      if(!s.loop) continue;   // ряд короче экрана стоит: одинаковых капсул рядом нет
-      s.pos=(s.pos+dt*SPEED*s.dir+s.loop)%s.loop;
-      el.scrollLeft=s.pos;
-    }
-    // Цикл кадров крутится, только пока лента на экране и приложение открыто. Иначе он стоял бы всегда
-    // (60 раз в секунду на любом экране), съедая процессор и батарею. Проверяем раз в полсекунды без кадров.
-    if (document.hidden || calm.matches || !st.some(s => s.el.offsetParent && s.el.closest('.screen.active') && s.loop)) { running = false; idle(); return; }
-    requestAnimationFrame(tick);
+    el.addEventListener('scroll',()=>{
+      if(!loop) return;
+      if(anim){ if(!el.scrollLeft) return; stop(); go(900); return; }   // прокрутили без касания, например клавишей Tab
+      if(el.scrollLeft<1) el.scrollLeft+=loop; else if(el.scrollLeft>loop+4) el.scrollLeft-=loop;   // листают по кругу
+      if(timer) go(Math.max(250,until-performance.now()));   // после броска пальцем ждём, пока ряд остановится сам
+    },{passive:true});
+    new IntersectionObserver(es=>{seen=es[es.length-1].isIntersecting;sync()}).observe(el);
+    ro.observe(el); build();
+    // Вернулись на экран: пауза от прошлого касания снята, ряд едет с того же места.
+    st.push({sync, screen(){clearTimeout(timer);timer=0;paused=false;sync()},
+      // Раз в 10 секунд отдаём браузеру текущее место: по нему он готовит капсулы, которые скоро выедут.
+      mark(){if(anim&&anim.playState==='running')track.style.transform=at(place())}});
   }
-  let running = false, wait = 0;
-  function idle() { clearTimeout(wait); wait = setTimeout(start, 500); }
-  function start() { if (running) return; if (document.hidden || calm.matches) return idle(); running = true; last = performance.now(); requestAnimationFrame(tick); }
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) start(); });
-  start();
+  addEventListener('screen',()=>st.forEach(s=>s.screen()));
+  document.addEventListener('visibilitychange',()=>st.forEach(s=>s.sync()));
+  if(calm.addEventListener) calm.addEventListener('change',()=>st.forEach(s=>s.sync()));
+  setInterval(()=>{if(!document.hidden)st.forEach(s=>s.mark())},10000);
 })();
 
 /* ползунок переключателей теперь в slide.js (общий с панелью); здесь только запасная заглушка */
