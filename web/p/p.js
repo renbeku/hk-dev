@@ -50,17 +50,27 @@ function moveThumb(instant) {
 }
 window.addEventListener('resize', () => moveThumb(true));
 
+/** Неделя коротко: одинаковые дни подряд стоят вместе. */
+function weekText(week) {
+  const day = ['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'], out = [];
+  for (const i of [1, 2, 3, 4, 5, 6, 0]) {
+    const t = ((week || {})[i] || []).map(([a, z]) => `с ${a} до ${z}`).join(', ') || 'выходной', last = out.at(-1);
+    if (last && last.t === t) last.d.push(day[i]); else out.push({ t, d: [day[i]] });
+  }
+  return out.map((x) => `${x.d.join(', ')} ${x.t}`).join('; ');
+}
+
 function render(d) {
-  const org = d.kind === 'clinic';
+  const org = d.kind === 'clinic', other = { pharmacy: 'Аптека', lab: 'Лаборатория' }[d.org];   // у аптеки и лаборатории нет врачей и записи
   const [plan] = PLAN_UI[d.plan] || PLAN_UI.free;
   document.title = `${d.name} · HealKap`;
-  const sub = org ? [d.specialty, d.city && 'г. ' + d.city].filter(Boolean).join(', ')
+  const sub = org ? [other || d.specialty, d.city && 'г. ' + d.city].filter(Boolean).join(', ')
     : [d.specialty, d.experienceYears != null && `стаж ${d.experienceYears} ${yrs(d.experienceYears)}`].filter(Boolean).join(', ');
   const tabs = [];
   if (d.gallery.length) tabs.push(['gallery', 'Галерея']);
-  if (org) tabs.push(['staff', 'Врачи']);
+  if (org && !other) tabs.push(['staff', 'Врачи']);
   tabs.push(['about', org ? 'О нас' : 'О враче']);
-  if (d.services.length || org) tabs.push(['services', 'Услуги']);
+  if (d.services.length || (org && !other)) tabs.push(['services', d.org === 'lab' ? 'Анализы' : 'Услуги']);
   tabs.push(['reviews', 'Отзывы']);
 
   // «О враче» / «О нас»: о себе → контакты → место работы → образование. Город не повторяется, если он уже есть в адресе.
@@ -68,15 +78,21 @@ function render(d) {
   const about = [];
   if (d.bio) about.push(sec(org ? 'О нас' : 'О себе', `<p class="desc p-desc frost">${esc(d.bio).replace(/\n/g, '<br>')}</p>`));
   const contacts = [];
-  if (d.phone) contacts.push(grow('phone', 'Номер телефона', d.phone, 'tel:' + d.phone.replace(/[^\d+]/g, '')));
-  if (d.hours) contacts.push(grow('clock', 'График работы', d.hours));
-  if (addr) contacts.push(grow('pinf', 'Адрес', addr));
+  const places = other ? d.branches || [] : [];
+  if (d.phone && !places.length) contacts.push(grow('phone', 'Номер телефона', d.phone, 'tel:' + d.phone.replace(/[^\d+]/g, '')));
+  if (d.hours && !places.length) contacts.push(grow('clock', 'График работы', d.hours));
+  if (addr && !places.length) contacts.push(grow('pinf', 'Адрес', addr));
   if (d.languages.length) contacts.push(grow('globe', 'Языки', d.languages.join(', ')));
+  for (const b of places) {
+    contacts.push(grow('pinf', places.length > 1 ? b.name : 'Адрес', b.address || 'Не указан'));
+    contacts.push(grow('clock', 'График работы', [b.allDay ? 'Круглосуточно' : [b.openTill ? 'Открыто до ' + b.openTill : 'Закрыто', weekText(b.week)].join('. '), b.duty && 'Дежурная аптека'].filter(Boolean).join('. ')));
+    if (b.phone) contacts.push(grow('phone', 'Номер телефона', b.phone, 'tel:' + b.phone.replace(/[^\d+]/g, '')));
+  }
   if (contacts.length) about.push(sec('Контакты', grp(contacts)));
   if ((d.clinics || []).length) about.push(sec('Место работы', grp(d.clinics.map((c) => grow('pinf', c.name, [c.city, c.address].filter(Boolean).join(', ') || 'Медцентр', '/' + encodeURIComponent(c.nick))))));
   if (d.education.length) about.push(sec('Образование и сертификаты', grp(d.education.map((e) => /^\/api\/public\/diplomas\/[0-9a-f-]{36}$/.test(e.photo || '') ? `<a class="row dipl-row" href="${esc(e.photo)}" target="_blank" rel="noopener"><span class="row-ico dipl-ph">${e.pdf ? icon('docs') : `<img src="${esc(e.photo)}" alt="" loading="lazy">`}</span><span class="row-text"><b>${esc(e.title)}</b><small>${esc([e.place, e.year].filter(Boolean).join(', ') || 'Фото документа проверено HealKap')}</small></span>${icon('chev', 'row-chev')}</a>` : grow('docs', e.title, [e.place, e.year].filter(Boolean).join(', ') || ' ')))));
   if (!about.length) about.push('<div class="empty glass"><b>Информация пока не добавлена</b></div>');
-  const staff = org ? sec(`Врачи медцентра · ${d.staff.length}`, '') + (d.staff.length ? d.staff.map((s) => {
+  const staff = org && !other ? sec(`Врачи медцентра · ${d.staff.length}`, '') + (d.staff.length ? d.staff.map((s) => {
     const [sp] = PLAN_UI[s.plan] || PLAN_UI.free, tk = tickOf(s), sub2 = [s.specialty, s.experience_years != null && `стаж ${s.experience_years} ${yrs(s.experience_years)}`, s.city].filter(Boolean).join(', ');
     return `<article class="review cdoc glass"><a class="review-head" href="/${encodeURIComponent(s.nick)}">
         <span class="ava">${ava(s.name, s.avatar, false, sp)}</span>
@@ -87,7 +103,7 @@ function render(d) {
   const services = d.services.map((c) => `
     <section class="svc frost"><h3>${esc(c.title)}</h3>
       ${c.items.map((i) => `<div class="svc-item"><span><b>${esc(i.name)}</b>${i.note ? `<small>${esc(i.note)}</small>` : ''}</span>${i.price != null ? `<em>${i.old ? `<s>${rub(i.old, esc(i.cur))}</s> ` : ''}${i.price === 0 ? "Бесплатно" : (i.from ? 'Цена от ' : '') + rub(i.price, esc(i.cur))}</em>` : ''}</div>`).join('')}
-      ${d.demo ? '' : `<a class="svc-book glass" href="${APP}">Записаться</a>`}
+      ${d.demo || other ? '' : `<a class="svc-book glass" href="${APP}">Записаться</a>`}
     </section>`).join('') || '<div class="empty glass"><b>Услуги пока не добавлены</b></div>';
 
   const reviews = d.reviews.length ? d.reviews.map((r) => `
@@ -106,7 +122,7 @@ function render(d) {
       <p class="profile-sub">${esc(sub)}, ${d.rating != null ? `рейтинг <em class="rate">${d.rating} ${icon('star')}</em>` : '<em class="rate none">рейтинга пока нет</em>'}</p>
     </div>
     ${d.demo ? '' : `<div class="actions">
-      <a class="pill glass primary" data-action="book" href="${APP}">Запись на приём</a>
+      ${other ? '' : `<a class="pill glass primary" data-action="book" href="${APP}">Запись на приём</a>`}
       ${d.phone ? `<a class="round glass" data-action="call-profile" href="tel:${esc(d.phone.replace(/[^\d+]/g, ''))}" aria-label="Позвонить">${icon('phone')}</a>` : ''}
       <a class="round glass" data-action="chat-profile" href="${APP}" aria-label="Написать в приложении">${icon('chat')}</a>
     </div>`}
@@ -115,7 +131,7 @@ function render(d) {
     <div class="p-right">
     <nav class="tabs glass" id="pTabs" role="tablist">${tabs.map(([k, l]) => `<button class="tab" data-tab="${k}" role="tab" type="button">${l}</button>`).join('')}</nav>
     <div class="tab-panel" data-panel="gallery"><div class="gallery">${d.gallery.map(safeMedia).filter(Boolean).map((u) => `<div class="g-item"><img src="${u}" alt="" loading="lazy"></div>`).join('')}</div></div>
-    ${org ? `<div class="tab-panel" data-panel="staff">${staff}</div>` : ''}
+    ${org && !other ? `<div class="tab-panel" data-panel="staff">${staff}</div>` : ''}
     <div class="tab-panel" data-panel="about">${about.join('')}</div>
     <div class="tab-panel" data-panel="services">${services}</div>
     <div class="tab-panel" data-panel="reviews">
