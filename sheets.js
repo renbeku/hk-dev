@@ -551,7 +551,10 @@
     <button class="tg-row" ${attr}="${val}"><div><b>${title}</b>${sub ? `<small>${sub}</small>` : ''}</div>${on ? '<svg class="tg-check" viewBox="0 0 24 24"><path d="M4.5 12.8l4.6 4.6L19.5 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>' : ''}</button>`;
   const CAT_ICO = { 'Все': 'grid', 'Уход за зубами': 'shield', 'Отбеливание': 'star', 'Гигиена': 'shield', 'Уход за кожей': 'heart', 'Приборы': 'devices', 'Медтехника': 'devices', 'Витамины': 'heart', 'Ортопедия': 'user', 'Чекапы': 'calendar', 'Другое': 'grid' };
   const nTov = n => n + (n % 10 === 1 && n % 100 !== 11 ? ' товар' : n % 10 > 1 && n % 10 < 5 && (n % 100 < 10 || n % 100 > 20) ? ' товара' : ' товаров');
-  const filtHTML = () => `<h4 class="st-h">Категория товара</h4>
+  const filtHTML = () => `<h4 class="st-h">Сортировка</h4>
+    <div class="set-group glass filt-group">${Object.entries(SORTS).map(([k, t]) => `
+    <button class="set-row${marketSort === k ? ' on' : ''}" data-fsort="${k}" aria-pressed="${marketSort === k}"><b>${t}</b>${marketSort === k ? icon('check1', 'row-chev') : ''}</button>`).join('')}</div>
+    <h4 class="st-h">Категория товара</h4>
     <div class="set-group glass filt-group">${cats.map(c => `
     <button class="set-row${activeCat === c ? ' on' : ''}" data-fcat="${c}"><span class="set-ico">${icon(CAT_ICO[c] || 'grid')}</span><b>${c}</b><small>${nTov(c === 'Все' ? PRODUCTS.length : PRODUCTS.filter(p => p.category === c).length)}</small></button>`).join('')}</div>
     <button class="st-btn st-blue" data-fshow="1">Показать товары</button>`;
@@ -733,6 +736,8 @@
     }
     const fc = e.target.closest('[data-fcat]');
     if (fc && mode === 'filter') { activeCat = fc.dataset.fcat; renderMarket(); body.innerHTML = filtHTML(); return; }
+    const fs = e.target.closest('[data-fsort]');
+    if (fs && mode === 'filter') { marketSort = fs.dataset.fsort; renderMarket(); body.innerHTML = filtHTML(); return; }
     if (e.target.closest('[data-fshow]') && mode === 'filter') { close(); return; }
     if (e.target.closest('[data-key-show]')) {   // прокручиваем только лист: scrollIntoView сдвинул бы и страницу под ним
       const k = $('keyBox'); let b = k.parentElement; while (b && b.scrollHeight <= b.clientHeight + 2) b = b.parentElement;

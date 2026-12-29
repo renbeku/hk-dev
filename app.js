@@ -747,6 +747,22 @@ function renderPromo() {
 // Категории маркетплейса приходят с сервера (те же, что в форме товара).
 let cats = ['Все', 'Уход за зубами', 'Отбеливание', 'Гигиена', 'Уход за кожей', 'Витамины', 'Ортопедия', 'Приборы', 'Медтехника', 'Чекапы', 'Другое'];
 let activeCat = 'Все';
+// Порядок товаров. Сервер отдаёт новые первыми, демо товары последними; по цене сравниваем только внутри одной валюты.
+const SORTS = { new: 'Сначала новые', low: 'Сначала дешевле', high: 'Сначала дороже' };
+let marketSort = 'new';
+const marketInput = $id('marketInput');
+/** По чему находится товар: название, категория (по-русски и на языке интерфейса), продавец и его город. */
+const goodsWords = p => { const d = DOCS.find(x => x.uid === p.seller.uid); return [p.title, p.category, TR(p.category), p.kind === 'checkup' ? 'Чекап Checkup ' + TR('Чекап') : '', p.seller.name, '@' + (p.seller.login || ''), d ? d.city + ' ' + d.cityWords : ''].join(' '); };
+function marketList() {
+  const q = marketInput.value.trim(), dir = marketSort === 'high' ? -1 : 1;
+  const list = PRODUCTS.filter(p => (activeCat === 'Все' || p.category === activeCat) && (!q || matches(q, goodsWords(p))));
+  return marketSort === 'new' ? list : list.sort((a, b) => !!a.demo - !!b.demo || String(a.currency).localeCompare(String(b.currency)) || (a.price - b.price) * dir);
+}
+function resetMarket() { marketInput.value = ''; activeCat = 'Все'; marketSort = 'new'; renderMarket(); }
+marketInput.addEventListener('input', () => { renderMarket(); });
+marketInput.addEventListener('keydown', e => { if (e.key === 'Enter') marketInput.blur(); });
+$id('marketClear').addEventListener('click', e => { e.preventDefault(); marketInput.value = ''; renderMarket(); marketInput.focus(); });
+$id('products').addEventListener('click', e => { if (e.target.closest('[data-market-reset]')) resetMarket(); });
 const lsGet = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (_) { return d; } };
 /* Корзина (id товара -> количество) и избранные товары живут в аккаунте и одинаковы на всех устройствах.
    На устройстве лежит копия для каждого аккаунта (hk_market) и изменения, которые сервер ещё не получил: без сети ничего не теряется. */
@@ -880,8 +896,11 @@ function cartSync() {
 }
 function favSync() { SAVED.save(); const n = [...FAVP].filter(pById).length, c = $id('favCount'); c.textContent = n; c.classList.toggle('show', n > 0); }
 function renderMarket() {
-  { const d = $id('mFilterDot'); if (d) d.classList.toggle('show', activeCat !== 'Все'); }
-  document.getElementById('products').innerHTML = PRODUCTS.filter(p => activeCat === 'Все' || p.category === activeCat).map(p => {
+  { const d = $id('mFilterDot'); if (d) d.classList.toggle('show', activeCat !== 'Все' || marketSort !== 'new'); }
+  const q = marketInput.value.trim(), list = marketList();
+  $id('marketClear').style.visibility = marketInput.value ? 'visible' : 'hidden';
+  $id('marketCount').textContent = q && list.length ? `Найдено: ${list.length}` : '';
+  document.getElementById('products').innerHTML = list.map(p => {
     const s = sellerOf(p);
     return `
     <article class="product glass" data-product="${p.id}">
@@ -901,7 +920,7 @@ function renderMarket() {
         </div>
       </div>
     </article>`;
-  }).join('') || (activeCat === 'Все' ? `<div class="empty glass"><b>Пока нет товаров</b><small>Здесь появятся товары и чекапы медцентров. Каждый проверен HealKap</small></div>`
+  }).join('') || (q ? `<div class="empty glass"><b>Ничего не нашли</b><small>Попробуйте другое слово или сбросьте фильтры</small><button class="appt-btn glass blue" data-market-reset>Сбросить фильтры</button></div>` : activeCat === 'Все' ? `<div class="empty glass"><b>Пока нет товаров</b><small>Здесь появятся товары и чекапы медцентров. Каждый проверен HealKap</small></div>`
     : `<div class="empty glass"><b>В категории «${activeCat}» пока нет товаров</b><small>Выберите другую категорию в фильтрах</small></div>`);
   cartSync(); favSync();
 }
