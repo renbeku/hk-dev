@@ -14,6 +14,7 @@ import patients from './pages/patients.mjs';
 import branches from './pages/branches.mjs';
 import page from './pages/page.mjs';
 import orders from './pages/orders.mjs';
+import goods from './pages/goods.mjs';
 import posts from './pages/posts.mjs';
 import services from './pages/services.mjs';
 import waits from './pages/waits.mjs';
@@ -32,28 +33,31 @@ import { langLine, setSlim, slim } from './look.mjs';
 import { search } from './search.mjs';
 import './update.mjs';
 import { offerPin } from './pin.mjs';
+import { askAccess, hangUp, listen, talking } from './calls.mjs';
 import { linkResume, lostBackup, showAsks } from './secure.mjs';
 
 // «Запись» у сотрудника это записи по врачам; у общего входа, которому они закрыты, общий график медцентра.
-const PAGES = { home, rooms, board: (el, ctx) => (me.member ? board : calendar)(el, ctx), patients, hours, shifts, chats, doctors, branches, page, services, waits, greetings, posts, orders, reviews, notices, stats, staff, devices, history, healpay, settings };
+const PAGES = { home, rooms, board: (el, ctx) => (me.member ? board : calendar)(el, ctx), patients, hours, shifts, chats, doctors, branches, page, services, waits, greetings, posts, orders, goods, reviews, notices, stats, staff, devices, history, healpay, settings };
 // Раздел, значок, название, право, нужен ли вход сотрудника. staff и owner: раздел только для входа сотрудника или владельца.
-const NAV = [['home', 'home', tr('Главная')], ['board', 'board', tr('Запись'), 'appts.view'], ['rooms', 'door', tr('Кабинеты'), 'appts.view', true], ['patients', 'user', tr('Пациенты'), 'patients', true], ['waits', 'queue', tr('Лист ожидания'), 'appts.view', true], ['greetings', 'gift', tr('Поздравления'), 'greet', true], ['hours', 'clock', tr('График'), 'branch.hours'], ['shifts', 'plan', tr('Смены'), 'appts.view', true], ['chats', 'chat', tr('Сообщения'), 'chats'], ['doctors', 'doc', tr('Врачи'), 'doctors'], ['branches', 'pin', tr('Филиалы'), 'staff'], ['page', 'page', tr('Страница'), 'profile.edit'], ['services', 'price', tr('Услуги и цены'), 'profile.edit', true], ['posts', 'post', tr('Посты'), 'posts'], ['orders', 'bag', tr('Заказы'), 'orders'], ['reviews', 'star', tr('Отзывы')], ['notices', 'bell', tr('Уведомления'), 'notices'],
+const NAV = [['home', 'home', tr('Главная')], ['board', 'board', tr('Запись'), 'appts.view'], ['rooms', 'door', tr('Кабинеты'), 'appts.view', true], ['patients', 'user', tr('Пациенты'), 'patients', true], ['waits', 'queue', tr('Лист ожидания'), 'appts.view', true], ['greetings', 'gift', tr('Поздравления'), 'greet', true], ['hours', 'clock', tr('График'), 'branch.hours'], ['shifts', 'plan', tr('Смены'), 'appts.view', true], ['chats', 'chat', tr('Сообщения'), 'chats'], ['doctors', 'doc', tr('Врачи'), 'doctors'], ['branches', 'pin', tr('Филиалы'), 'staff'], ['page', 'page', tr('Страница'), 'profile.edit'], ['services', 'price', tr('Услуги и цены'), 'profile.edit', true], ['posts', 'post', tr('Посты'), 'posts'], ['orders', 'bag', tr('Заказы'), 'orders'], ['goods', 'bag', tr('Мои товары'), 'market'], ['reviews', 'star', tr('Отзывы')], ['notices', 'bell', tr('Уведомления'), 'notices'],
   ['stats', 'chart', tr('Статистика'), 'stats', true], ['staff', 'team', tr('Персонал'), 'staff.view'], ['devices', 'screen', tr('Устройства'), 'staff'], ['history', 'log', tr('История'), 'audit.view'], ['healpay', 'coin', 'HealPay'], ['settings', 'gear', tr('Настройки')]];
-/** Есть ли право. Общий вход медцентра может всё, кроме сотрудников, отделений и истории. general: записи в сам медцентр, у них нет ни филиала, ни отделения. branch.hours: часы своего филиала, заведующему они закрыты. */
-const can = (p) => !p || (p === 'general' ? has('booking') && can('appts.view') && !me.member?.bounded : p === 'branch.hours' ? can('schedule.edit') && me.member?.reach !== 'departments' : p === 'doctors' ? has('doctors') && ((!!me.member && can('appts.view')) || can('doctors.manage')) : p === 'staff' ? !!me.member : p === 'owner' ? me.member?.role === 'owner' : p === 'stats' ? me.member?.role === 'owner' || me.member?.post === 'manager' : p === 'rooms' ? has('booking') && (me.member?.role === 'owner' || ['manager', 'chief'].includes(me.member?.post)) : !me.member && /^(audit|staff|departments)\.|^pay$/.test(p) ? false : !me.member || me.member.permissions.includes(p));
+/** Есть ли право. Общий вход медцентра может всё, кроме сотрудников, отделений и истории. general: записи в сам медцентр, у них нет ни филиала, ни отделения. branch.hours: часы своего филиала, заведующему они закрыты. market: товары видят и те, кто ведёт только заказы, менять их может право goods. */
+const can = (p) => !p || (p === 'general' ? has('booking') && can('appts.view') && !me.member?.bounded : p === 'branch.hours' ? can('schedule.edit') && me.member?.reach !== 'departments' : p === 'doctors' ? has('doctors') && ((!!me.member && can('appts.view')) || can('doctors.manage')) : p === 'market' ? can('goods') || can('orders') : p === 'staff' ? !!me.member : p === 'owner' ? me.member?.role === 'owner' : p === 'stats' ? me.member?.role === 'owner' || me.member?.post === 'manager' : p === 'rooms' ? has('booking') && (me.member?.role === 'owner' || ['manager', 'chief'].includes(me.member?.post)) : !me.member && /^(audit|staff|departments)\.|^pay$/.test(p) ? false : !me.member || me.member.permissions.includes(p));
 const visible = (name) => { const n = NAV.find((x) => x[0] === name); return !!n && (!PAGE_NEEDS[name] || has(PAGE_NEEDS[name])) && can(n[3]) && (!n[4] || !!me.member); };
 // Разделы с вкладками: в меню один пункт, у каждой вкладки своё право.
-const TABS = { patients: ['patients', 'waits', 'greetings'], doctors: ['doctors', 'shifts'], branches: ['branches', 'hours'], page: ['page', 'posts', 'reviews'] };
+const TABS = { patients: ['patients', 'waits', 'greetings'], doctors: ['doctors', 'shifts'], branches: ['branches', 'hours'], page: ['page', 'posts', 'reviews'], orders: ['orders', 'goods'] };
+const GROUP = { orders: 'HealMarket' };   // у раздела своё название, даже если открыта одна вкладка
 const titleOf = (name) => NAV.find((x) => x[0] === name)[2];
 const groupOf = (name) => Object.keys(TABS).find((g) => TABS[g].includes(name)) || name;
 /** Вкладки раздела, открытые этому человеку. У раздела без вкладок он сам. */
 const tabsOf = (name) => (TABS[groupOf(name)] || [name]).filter(visible);
 /** Чей пункт меню: если открыта одна вкладка, пункт называется как она. */
 const itemOf = (name) => (tabsOf(name).length > 1 ? groupOf(name) : name);
+const itemTitle = (name) => GROUP[groupOf(name)] || titleOf(itemOf(name));
 /** Меню: [первая открытая вкладка, значок, название]. */
-const menuOf = () => NAV.filter(([k]) => tabsOf(k)[0] === k).map(([k]) => [k, NAV.find((x) => x[0] === itemOf(k))[1], titleOf(itemOf(k))]);
+const menuOf = () => NAV.filter(([k]) => tabsOf(k)[0] === k).map(([k]) => [k, NAV.find((x) => x[0] === itemOf(k))[1], itemTitle(k)]);
 // Разделы, на которые ссылаются уведомления сервера.
-const OPEN = { board: 'board', schedule: 'board', appointments: 'board', sales: 'orders', myproducts: 'orders', myposts: 'posts', services: 'services', waits: 'waits', mypage: 'page', chats: 'chats', profile: 'page', reviews: 'reviews', devices: 'devices', staff: 'staff' };
+const OPEN = { board: 'board', schedule: 'board', appointments: 'board', sales: 'orders', myproducts: 'goods', myposts: 'posts', services: 'services', waits: 'waits', mypage: 'page', chats: 'chats', profile: 'page', reviews: 'reviews', devices: 'devices', staff: 'staff' };
 
 const root = $('#root');
 let me = null, cur = null, leave = null, turn = 0, timer = 0, seen = null;
@@ -79,7 +83,7 @@ async function go(name, arg) {
   cur = name;
   const my = ++turn, view = $('#view'), tabs = tabsOf(name);
   $$('#nav button').forEach((b) => { const on = b.dataset.go === tabs[0]; b.classList.toggle('on', on); on ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'); });
-  $('#title').textContent = titleOf(itemOf(name));
+  $('#title').textContent = itemTitle(name);
   const el = document.createElement('section');
   el.className = 'page page-' + name;
   const bar = document.createElement('div');
@@ -96,6 +100,7 @@ async function go(name, arg) {
 }
 function openNotice(open) {
   const o = String(open || '');
+  if (o === 'call') return;   // нажали на уведомление о звонке: окно звонка уже на экране
   if (o.startsWith('chat:')) return go('chats', o.slice(5));
   go(OPEN[o] || 'notices');
 }
@@ -115,7 +120,7 @@ function shell() {
       <div class="now-at" title="Время медцентра"><b id="time"></b><small id="date"></small></div><div class="net" id="net" role="status"></div>
       ${visible('notices') && html`<button class="round" data-go="notices" aria-label="Уведомления" title="Уведомления">${icon('bell')}<i class="cnt" data-cnt="notices" hidden></i></button>`}${visible('chats') && html`<button class="round" data-go="chats" aria-label="Непрочитанные сообщения" title="Непрочитанные сообщения">${icon('chat')}<i class="cnt" data-cnt="chats" hidden></i></button>`}
       <button class="me" data-go="settings" title="${m ? [m.name, jobOf(m), me.device.name].join(', ') : me.name}">${m ? avatar(m.name, m.photo) : avatar(me.name, me.photo)}<span><b>${m ? m.name : me.name}</b><small>${m ? jobOf(m) : html`Общий вход`}</small><small>${m ? me.device.name : '@' + me.login}</small></span></button>
-      ${m && html`<button class="round" data-lock aria-label="Закрыть экран" title="Закрыть экран">${icon('lock')}</button>`}</header><div id="asks" role="status"></div>
+      ${m && html`<button class="round" data-lock aria-label="Закрыть экран" title="Закрыть экран">${icon('lock')}</button>`}</header><div><div id="asks" role="status"></div><div id="callask"></div></div>
     <main id="view" tabindex="-1"></main></div><button class="shade" tabindex="-1" aria-label="Закрыть меню"></button></div>`);
   // Меню на телефоне: открывается кнопкой, закрывается выбором раздела, нажатием рядом, клавишей Esc или свайпом влево.
   const menu = (on) => { $('.shell').classList.toggle('menu', on); $('[data-menu]').setAttribute('aria-expanded', on); if (on) $('#nav .on')?.scrollIntoView({ block: 'nearest' }); };
@@ -134,7 +139,7 @@ function shell() {
     if ('lock' in b.dataset) run(b, lock);
   };
   find = search($('#find'), { can, go, nav: NAV.filter(([k]) => visible(k)) });
-  tick(); showNet(online); showCounts(); asks();
+  tick(); showNet(online); showCounts(); asks(); if (can('chats')) askAccess($('#callask')).catch(() => {});
 }
 const asks = () => { const who = me, el = $('#asks'); if (el && can('chats') && !locked) showAsks(el, () => me === who && !locked); };
 // Часы идут в поясе медцентра, как и график.
@@ -156,7 +161,7 @@ const ACTIVE = 'hk_clinic_active', whoAmI = () => String(me?.member?.id || me?.l
 function touch() { active = Date.now(); if (me && active - marked > 3000) { marked = active; localStorage.setItem(ACTIVE, whoAmI() + '|' + active); } }
 function last() { const [who, at] = (localStorage.getItem(ACTIVE) || '').split('|'); return me && who === whoAmI() && +at <= Date.now() ? Math.max(active, +at) : active; }
 /** Время без действий вышло: закрываем. Проверяем и по часам, и при первом движении: после сна компьютера часы страницы отстают. */
-const idle = () => { if (!me?.lockMinutes || locked || Date.now() - last() <= me.lockMinutes * 60000) return false; (me.member ? lock() : lockShared()).catch(() => {}); return true; };
+const idle = () => { if (talking()) { touch(); return false; } if (!me?.lockMinutes || locked || Date.now() - last() <= me.lockMinutes * 60000) return false; (me.member ? lock() : lockShared()).catch(() => {}); return true; };
 for (const ev of ['pointermove', 'pointerdown', 'keydown', 'wheel']) addEventListener(ev, () => { if (!idle()) touch(); }, { passive: true, capture: true });
 for (const ev of ['focus', 'pageshow']) addEventListener(ev, idle);
 document.addEventListener('visibilitychange', idle);
@@ -170,7 +175,7 @@ async function cut(name = null) {
   localStorage.removeItem(LOCKED);
 }
 let closing = Promise.resolve();   // войти снова можно только после того, как прежний сеанс закрыт
-async function lock() { if (locked) return; localStorage.setItem(LOCKED, '1'); showLock(); await cut(); }
+async function lock() { if (locked) return; await hangUp(); localStorage.setItem(LOCKED, '1'); showLock(); await cut(); }
 
 // Начатая форма: если в ней что то ввели, раздел и окно снимаются со страницы как есть и вернутся после входа того же человека.
 let typed = null, kept = null;
@@ -247,6 +252,7 @@ function start(user) {
   localStorage.setItem('hk_session', whoKey(me));   // по этому имени e2ee.js видит, что вошли; ключи лежат под номером аккаунта
   // Язык писем медцентру: какой выбрал владелец (или кто вошёл с общим паролем).
   if (!me.member || me.member.role === 'owner') post('/app/me/lang', { lang: LANG }).catch(() => {});
+  listen(can('chats') ? { go } : null);
   shell(); go('home'); poll(); offerPin(user, () => me === user && !locked);
   clearInterval(timer); let n = 0; timer = setInterval(() => { asks(); if (++n % 36 === 0 && !locked) rekey(user); if (online && ++beat % 4) return; poll().catch(() => {}); }, 5000);
   if (can('chats')) window.HKE2EE?.init().then(() => { if (me === user) linkResume(); return rekey(user); }).catch(() => {});
@@ -255,7 +261,7 @@ function start(user) {
 const rekey = (user) => Promise.resolve(me === user && can('chats') && (!me.member || me.member.role === 'owner') ? window.HKE2EE?.rotateIfDue() : null).catch(() => {}).then(() => { if (me === user && !locked && !$('#dlg').open) lostBackup(); });
 function stop() {
   if (!me && !locked) return;
-  me = null; clearInterval(timer);
+  me = null; clearInterval(timer); listen(null);
   counts.chats = counts.notices = 0; showCounts();
   localStorage.removeItem('hk_session'); localStorage.removeItem(LOCKED); localStorage.removeItem(NAME);
   if (!staffMode) sessionStorage.setItem(SHARED, '1');
@@ -272,8 +278,8 @@ addEventListener('storage', (e) => { if (e.key === 'hk_session' && e.newValue &&
   if (e.key === MEMBER && e.newValue && me?.member && e.newValue !== String(me.member.id)) restart(); });
 const whoKey = (u) => JSON.stringify('@' + (u.login || u.id));
 // Сеанс закрыли. Общий вход при этом мог закрыть себя сам: тогда на экране уже стоит вопрос о пароле.
-setHooks({ logout: () => { if (!locked || staffMode) stop(); }, lock: () => showLock(), confirm: confirmIdentity, net: showNet, idle: () => locked || Date.now() - last() > 30000 });
-export async function logout() { await post(staffMode ? '/app/clinic/logout' : '/app/auth/logout'); stop(); }
+setHooks({ logout: () => { if (!locked || staffMode) stop(); }, lock: () => showLock(), confirm: confirmIdentity, net: showNet, idle: () => locked || (!talking() && Date.now() - last() > 30000) });
+export async function logout() { await hangUp(); await post(staffMode ? '/app/clinic/logout' : '/app/auth/logout'); stop(); }
 
 // ---- Сотрудник ----
 let staffMode = false;

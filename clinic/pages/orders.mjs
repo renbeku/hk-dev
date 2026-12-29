@@ -1,38 +1,34 @@
-import { $, dialog, draw, empty, get, html, loading, money, post, run, tag, toast, when } from '../core.mjs';
-import { tr } from '../i18n.mjs';
-import { goodsClick, goodsForm, goodsKept, goodsList } from './goods.mjs';
+import { $, dialog, draw, empty, get, html, inPlace, loading, money, post, run, tag, toast, when } from '../core.mjs';
+import { tr, word } from '../i18n.mjs';
 
 const ST = { new: [tr('Новый'), 'blue'], accepted: [tr('Принят'), 'blue'], sent: [tr('Отправлен'), 'blue'], ready: [tr('Готов к получению'), 'blue'], done: [tr('Выполнен'), 'green'], cancelled: [tr('Отменён'), 'red'] };
 
 export default async function (el, { alive }) {
   draw(el, loading);
-  let tab = 'open', orders = [], my = null, form = false;   // form: открыта страница товара, список под ней не перерисовываем
-  const load = async () => { const [a, b] = await Promise.all([get('/app/sales'), get('/app/market/my')]); if (!alive()) return; orders = a.orders; my = b; if (!form) render(); };
+  let tab = 'open', orders = [];
+  const load = async () => { const a = await get(inPlace('/app/sales')); if (!alive()) return; orders = a.orders; render(); };
   const next = (o) => ({ new: ['accepted', tr('Принять')], accepted: o.ship === 'delivery' ? ['sent', tr('Отправлен')] : ['ready', tr('Готов к получению')], sent: ['done', tr('Выполнен')], ready: ['done', tr('Выполнен')] })[o.status];
   const isOpen = (o) => !['done', 'cancelled'].includes(o.status);
   const order = (o) => { const n = next(o); return html`<article class="card order"><header><div><b>HK ${o.no}</b><small>${when(o.createdAt)}</small></div>${tag(...ST[o.status])}</header>
     <p><b>${o.peer?.name || tr('Покупатель')}</b></p><ul>${o.items.map((i) => html`<li>${i.title}${i.qty > 1 ? ' × ' + i.qty : ''}<span>${money(i.price * i.qty, o.currency)}</span></li>`)}</ul>
-    <p class="muted">${o.ship === 'delivery' ? tr('Доставка: ') + (o.addr || '') : tr('Самовывоз')}${o.comment ? '. ' + o.comment : ''}${o.cancelReason ? tr('. Причина отмены: ') + o.cancelReason : ''}</p>
+    <p class="muted">${o.ship === 'delivery' ? tr('Доставка: ') + (o.addr || '') : tr('Самовывоз') + (o.place && !o.place.only ? ': ' + word(o.place.name) : '')}${o.comment ? '. ' + o.comment : ''}${o.cancelReason ? tr('. Причина отмены: ') + o.cancelReason : ''}</p>
     <footer><b>${money(o.total, o.currency)}</b>${isOpen(o) && html`<button class="btn small" data-cancel="${o.id}">Отменить</button>`}${n && html`<button class="btn small primary" data-to="${n[0]}" data-id="${o.id}">${n[1]}</button>`}</footer></article>`; };
   function render() {
     const open = orders.filter(isOpen), done = orders.filter((o) => !isOpen(o));
     const t = (k, label, n) => html`<button class="chip ${tab === k ? 'on' : ''}" data-tab="${k}" aria-pressed="${tab === k}">${label} ${n}</button>`;
     const list = tab === 'open' ? open : done;
-    draw(el, html`<header class="head"><div><h1>Заказы</h1><p class="muted">Заказы и товары медцентра в HealMarket</p></div></header><div class="chips">${t('open', tr('В работе'), open.length)}${t('done', tr('Завершённые'), done.length)}${t('goods', tr('Товары'), my.products.length)}</div>
-      ${tab === 'goods' ? goodsList(my) : list.length ? html`<div class="orders">${list.map(order)}</div>` : html`<section class="card">${empty(tab === 'open' ? tr('Заказов в работе нет') : tr('Завершённых заказов нет'))}</section>`}`);
+    draw(el, html`<header class="head"><div><h1>Заказы</h1><p class="muted">Что купили у медцентра в HealMarket</p></div></header><div class="chips">${t('open', tr('В работе'), open.length)}${t('done', tr('Завершённые'), done.length)}</div>
+      ${list.length ? html`<div class="orders">${list.map(order)}</div>` : html`<section class="card">${empty(tab === 'open' ? tr('Заказов в работе нет') : tr('Завершённых заказов нет'))}</section>`}`);
   }
-  const open = (p) => { form = true; goodsForm(el, my, p, (changed) => { form = false; render(); if (changed) load().catch(() => {}); }); $('#view').scrollTop = 0; };
   el.onclick = (e) => {
-    const b = e.target.closest('button'); if (!b || form) return;
+    const b = e.target.closest('button'); if (!b) return;
     const { tab: to, to: st, id, cancel } = b.dataset;
     if (to) { tab = to; render(); }
     if (st) run(b, async () => { try { await post(`/app/sales/${id}/status`, { status: st }); toast(tr('Статус обновлён')); } finally { await load(); } });
-    if (tab === 'goods') goodsClick(b, my, load, open);
     if (cancel) dialog(tr('Отменить заказ'), html`<label>Причина отмены<textarea name="reason" rows="3" maxlength="500" autofocus></textarea></label><p class="muted">Покупатель увидит причину</p><div class="actions"><button type="button" class="btn" data-k="close">Назад</button><button type="button" class="btn danger" data-k="ok">Отменить заказ</button></div>`,
       { onClick: async (x, close, d) => { if (await run(x, async () => { await post(`/app/sales/${cancel}/status`, { status: 'cancelled', reason: $('textarea', d).value.trim() }); await load(); })) { close(); toast(tr('Заказ отменён')); } } });
   };
   await load(); if (!alive()) return;
-  const back = goodsKept(my); if (back) { tab = 'goods'; open(back.p); }   // товар, который не успели отправить
   const t = setInterval(() => { if (!$('#dlg').open && !document.hidden) load().catch(() => {}); }, 60000);
   return () => clearInterval(t);
 }

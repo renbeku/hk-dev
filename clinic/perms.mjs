@@ -3,22 +3,22 @@ import { html } from './core.mjs';
 import { KIND_RIGHTS, POSTS_OF, fitKind } from './kinds.mjs';
 import { KIND, center, tr, word } from './i18n.mjs';
 
-export const PERM = { 'appts.view': tr('Видеть записи пациентов'), 'appts.manage': tr('Записывать, переносить и отменять'), patients: tr('База пациентов и телефоны'), greet: tr('Поздравлять пациентов'), 'schedule.edit': tr('Менять график и окна'), chats: tr('Переписка с пациентами и врачами'), notices: tr('Уведомления медцентра'), 'doctors.manage': tr('Добавлять и исключать врачей'), 'profile.edit': tr('Страница, услуги и цены'), posts: tr('Посты в ленте'), orders: tr('Заказы и товары'), 'audit.view': tr('История действий'), 'staff.view': tr('Видеть своих сотрудников'), 'staff.manage': tr('Добавлять и менять своих сотрудников'), 'departments.manage': tr('Создавать и менять отделения'), pay: tr('Зарплаты и расходы') };
+export const PERM = { 'appts.view': tr('Видеть записи пациентов'), 'appts.manage': tr('Записывать, переносить и отменять'), patients: tr('База пациентов и телефоны'), greet: tr('Поздравлять пациентов'), 'schedule.edit': tr('Менять график и окна'), chats: tr('Звонки и сообщения от пациентов'), notices: tr('Уведомления медцентра'), 'doctors.manage': tr('Добавлять и исключать врачей'), 'profile.edit': tr('Страница, услуги и цены'), posts: tr('Посты в ленте'), goods: tr('Товары и цены'), orders: tr('Заказы'), 'audit.view': tr('История действий'), 'staff.view': tr('Видеть своих сотрудников'), 'staff.manage': tr('Добавлять и менять своих сотрудников'), 'departments.manage': tr('Создавать и менять отделения'), pay: tr('Зарплаты и расходы') };
 export const ROLE = { owner: tr('Владелец'), admin: tr('Администратор'), custom: tr('Свои права'), healkap: 'HealKap' };
 // Должности, их права и подчинение: то же, что в server/src/clinic-posts.js (сверяет desktop/check.mjs).
 export const POST = { manager: tr('Управляющий филиалом'), chief: tr('Главврач'), head: tr('Заведующий отделением'), admin: tr('Администратор'), reception: tr('Регистратор'), other: tr('Другая должность') };
 export const POST_RIGHTS = {
-  manager: ['appts.view', 'appts.manage', 'patients', 'schedule.edit', 'chats', 'notices', 'profile.edit', 'audit.view', 'staff.view', 'staff.manage', 'departments.manage', 'pay'],
-  chief: ['appts.view', 'appts.manage', 'patients', 'schedule.edit', 'chats', 'notices', 'doctors.manage', 'profile.edit', 'audit.view', 'staff.view', 'staff.manage', 'departments.manage'],
+  manager: ['appts.view', 'appts.manage', 'patients', 'schedule.edit', 'notices', 'profile.edit', 'goods', 'orders', 'audit.view', 'staff.view', 'staff.manage', 'departments.manage', 'pay'],
+  chief: ['appts.view', 'appts.manage', 'patients', 'schedule.edit', 'notices', 'doctors.manage', 'profile.edit', 'audit.view', 'staff.view', 'staff.manage', 'departments.manage'],
   head: ['appts.view', 'appts.manage', 'patients', 'schedule.edit', 'audit.view', 'staff.view'],
-  admin: ['appts.view', 'appts.manage', 'patients', 'greet', 'chats', 'notices', 'staff.view', 'staff.manage'],
+  admin: ['appts.view', 'appts.manage', 'patients', 'greet', 'notices', 'orders', 'staff.view', 'staff.manage'],
   reception: ['appts.view', 'appts.manage', 'patients', 'notices'],
   other: [],
 };
 export const POST_REACH = { manager: 'clinic', chief: 'clinic', head: 'departments' };
 export const LEAD_ONLY = { greet: ['admin'], 'doctors.manage': ['chief'], 'schedule.edit': ['manager', 'chief', 'head'], 'staff.view': ['manager', 'chief', 'head', 'admin'], 'staff.manage': ['manager', 'chief', 'admin'], 'departments.manage': ['manager', 'chief'], pay: ['manager'] };
 /** Общее для всех филиалов: тому, кому открыты не все филиалы, эти права даёт только владелец. */
-export const SHARED = ['chats', 'notices', 'profile.edit'];
+export const SHARED = ['notices', 'profile.edit', 'goods'];
 export const BY_POST = ['doctors.manage', 'greet'];
 export const HIRES = { manager: ['chief', 'head', 'admin', 'reception'] };
 export const UNDER = { manager: ['chief', 'head', 'admin', 'reception'], chief: ['head'], admin: ['reception'] };
@@ -28,13 +28,13 @@ export const POST_ABOUT = {
   chief: tr('Видит весь филиал, принимает врачей, ведёт записи и график, управляет отделениями и заведующими. Главврач в филиале один.'),
   head: tr('Видит записи, пациентов и историю только своего отделения, меняет график его врачей.'),
   admin: tr('Ведёт записи филиала, подтверждает их и управляет регистраторами. График врачей не меняет.'),
-  reception: tr('Подтверждает, переносит и отменяет записи, видит пациентов. График врачей не меняет, переписку не видит.'),
+  reception: tr('Подтверждает, переносит и отменяет записи, видит пациентов. График врачей не меняет.'),
   other: tr('Для бухгалтера, маркетолога и других. Права выбираете вы.'),
 };
 /** Должности этого учреждения. */
 export const POSTS = POSTS_OF[KIND];
 if (!center) Object.assign(POST_ABOUT, { manager: tr('Руководит филиалом: ведёт часы работы, товары и заказы, принимает администратора. Управляющий в филиале один.'),
-  admin: KIND === 'lab' ? tr('Ведёт базу пациентов и переписку. Остальное открывает владелец. Администратор в филиале один.') : tr('Ведёт переписку. Заказы и остальное открывает владелец. Администратор в филиале один.') });
+  admin: KIND === 'lab' ? tr('Ведёт базу пациентов и заказы. Остальное открывает владелец. Администратор в филиале один.') : tr('Ведёт заказы. Звонки, сообщения и остальное открывает владелец. Администратор в филиале один.') });
 /** Кем управляет этот человек и кого он может принять. */
 export const appoints = (me) => (me.role === 'owner' ? POSTS : (UNDER[me.post] || []).filter((p) => POSTS.includes(p)));
 export const hires = (me) => (me.role === 'owner' ? POSTS : (HIRES[me.post] || []).filter((p) => POSTS.includes(p)));
@@ -46,14 +46,14 @@ export const jobOf = (m) => positionOf(m) || postOf(m);
 /** Кем был человек в строке истории: должность, а в прежних строках роль. */
 export const whoOf = (r) => POST[r] || ROLE[r] || '';
 /** Права, которые не разделить по отделениям: сервер закрывает их сотруднику отделения (WHOLE_ONLY в server/src/clinic.js). */
-export const WHOLE_ONLY = ['chats', 'notices'];
+export const WHOLE_ONLY = ['notices'];
 /** Чьи записи перед сотрудником: строка в шапке раздела. Без границы по отделению пусто. */
 export const deptLine = (me) => me.member?.reach === 'departments' && html`<p class="muted small">${me.member.departments.length ? tr`Отделение: ${me.member.departments.join(', ')}` : tr('Отделение вам пока не назначено')}</p>`;
 /** Статус медцентра и тариф: те же слова, что в панели HealKap (сверяет desktop/check.mjs). */
 export const CLINIC = { created: tr('Создан'), pending: tr('Ожидает подтверждения'), review: tr('На проверке'), active: tr('Активен'), suspended: tr('Приостановлен'), blocked: tr('Заблокирован'), archived: tr('В архиве') };
 export const PLAN = { free: 'Free', light: 'Light', pro: 'Pro' };
-/** Права, которые возможны при этой должности и границе: остальные сервер не даст. */
-export const fits = (post, whole) => fitKind(Object.keys(PERM), KIND).filter((k) => (center || !k.startsWith('staff.') || post === 'manager') && (whole || !WHOLE_ONLY.includes(k)) && (!LEAD_ONLY[k] || LEAD_ONLY[k].includes(post)));
+/** Права, которые возможны при этой должности и границе: остальные сервер не даст. Звонков и сообщений (chats) здесь нет: их включает владелец отдельным переключателем. */
+export const fits = (post, whole) => fitKind(Object.keys(PERM), KIND).filter((k) => k !== 'chats' && (center || !k.startsWith('staff.') || post === 'manager') && (whole || !WHOLE_ONLY.includes(k)) && (!LEAD_ONLY[k] || LEAD_ONLY[k].includes(post)));
 /** Права должности. wide: открыты все филиалы. */
 export const rightsOf = (post, wide) => (center ? POST_RIGHTS : KIND_RIGHTS[KIND])[post].filter((k) => wide || !SHARED.includes(k));
 /** Должность человека из персонала (/app/clinic/people): у сотрудника с входом из списка, у врача специальность, у остальных как записали. */
