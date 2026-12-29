@@ -11,6 +11,7 @@ const NAME_OK = /^[\p{L}][\p{L} .'\-]{0,78}[\p{L}.]$/u;   // как на сер�
 const ccSelect = (iso = 'AM') => h('select', { 'data-no-i18n': '' }, PH.LIST.map((r) => h('option', { value: r[0], selected: r[0] === iso }, PH.label(r[0]))));
 const ccPhone = (cc, input) => { input.placeholder = input.placeholder || PH.hint(cc.value); cc.addEventListener('change', () => { if (!input.dataset.mask) input.placeholder = PH.hint(cc.value); }); return cc; };
 const ERR = {
+  demo_cli_exists: 'Уже есть демо данные, созданные командой на сервере. Сначала сотрите их.', demo_changed: 'Демо аккаунты изменились. Откройте раздел ещё раз.',
   clinic_email_locked: 'Почту медцентра меняет супер админ или главный админ.',
   clinic_owner_locked: 'Владелец уже подключался. Его ключ, сброс входа и передачу прав делает только супер админ.', identity_required: 'Сначала проверьте личность владельца.', owner_contact_required: 'Укажите телефон или почту владельца.', clinic_status_page: 'Статус этого медцентра меняется в разделе «Медцентры».',
   bad_timezone: 'Часовой пояс не найден. Пример: Asia/Yerevan.', clinic_closed: 'Медцентр закрыт: сначала верните ему рабочий статус.', bad_state: 'Состояние уже изменилось. Откройте заново.',
@@ -581,7 +582,7 @@ const can = (m, p) => own(m) || m.permissions.includes(p);
 const staffOk = (m) => own(m) || !!m.head;
 // Каждая функция живёт на одной странице. Страница = набор одинаковых блоков (заголовок, пояснение, содержимое, кнопки внизу).
 const PAGE_DEFS = {
-  demo776: { title: 'Демо-аккаунты', icon: 'users', ok: own },
+  demo776: { title: 'Демо аккаунты', icon: 'users', ok: own },
   accounts: { title: 'Аккаунты', icon: 'users', ok: (m) => can(m, 'accounts') },
   clinics: { title: 'Медцентры', icon: 'doc', ok: staffOk },
   records: { title: 'Записи', icon: 'calendar', ok: (m) => can(m, 'records') },
@@ -783,54 +784,48 @@ const foldList = (items, open = false) => {
   return h('div', {}, list, btn);
 };
 async function pgDemo776(el) {
-  const d = await api('GET', '/demo776');
-  const box = h('div', { class: 'card' });
-  const active = d.profiles.length > 0;
+  const d = await api('GET', '/demo776'), active = d.profiles.length > 0;
   let busy = false;
-  const control = (action, label, explanation) => h('button', {
-    class: 'btn ' + (action === 'remove' ? 'danger' : 'primary'),
-    onclick: async () => {
-      if (busy) return;
-      busy = true;
-      try {
-        const reason = await askReason(label, explanation, { danger: action === 'remove', okLabel: label });
-        if (!reason) return;
-        await act(() => api('POST', '/demo776', {
-          batch: d.batch, revision: d.revision, action, confirm: true, reason
-        }), 'Сохранено');
-        if (state.page === 'demo776' && state.me) await render();
-      } finally { busy = false; }
-    }
-  }, label);
-  box.append(h('h2', {}, 'Демо-аккаунты'), pill(!active ? 'Не созданы' : d.visible ? 'Видны в поиске' : 'Скрыты', d.visible ? 'green' : 'gray'),
-    h('p', { class: 'muted' }, d.batch + ' · 16 медцентров, 160 врачей, 600 пациентов'),
-    h('p', {}, 'В поиске отображаются только врачи и медцентры с пометкой «Демо». Пациенты видны только здесь. Вход, запись, переписка, уведомления и HealKoin отключены. Статистика платформы не меняется.'));
-  const actions = h('div', { class: 'row', style: 'flex-wrap:wrap;gap:8px' });
-  if (!active) actions.append(control('create', 'Создать 776 профилей', 'Группа будет скрыта до включения показа.'));
-  else actions.append(d.visible ? control('hide', 'Скрыть из поиска', 'Все демо-профили останутся в панели.') :
-    control('show', 'Показать в поиске', 'Пользователи приложения увидят 176 демонстрационных профилей.'),
-    control('remove', 'Удалить группу', 'Будут удалены только 776 демо-профилей ' + d.batch + '. Настоящие аккаунты сохранятся.'));
-  box.append(actions);
-  el.append(box);
+  const run = (action, label, text) => async () => {
+    if (busy) return;
+    busy = true;
+    try {
+      const reason = await askReason(label, text, { danger: action === 'remove', okLabel: label });
+      if (!reason) return;
+      await act(() => api('POST', '/demo776', { batch: d.batch, revision: d.revision, action, confirm: true, reason }), 'Сохранено');
+      if (state.page === 'demo776' && state.me) await render();
+    } finally { busy = false; }
+  };
+  el.append(block('Показ в приложении', {
+    aside: pill(!active ? 'Не созданы' : d.visible ? 'Видны' : 'Скрыты', d.visible ? 'green' : 'gray'),
+    desc: 'Вымышленные 16 медцентров, 160 врачей и 600 пациентов. В «Поиске» медцентры и врачи выглядят как настоящие, но с меткой «Демо»: записаться, написать и позвонить им нельзя. Пациенты видны только здесь. В статистику никто из них не входит.',
+    actions: !active ? [btnP('Создать', run('create', 'Создать', 'Группа будет скрыта до включения показа.'))] : [
+      d.visible ? btnP('Скрыть', run('hide', 'Скрыть', 'Все демо аккаунты останутся в панели.')) : btnP('Показать', run('show', 'Показать', 'Пользователи приложения увидят 176 демо аккаунтов.')),
+      btnD('Удалить', run('remove', 'Удалить', 'Будут удалены только демо аккаунты. Настоящие останутся.'))],
+  }));
   if (!active) return;
-  const filter = h('select', { 'aria-label': 'Тип профиля' }, ...[['','Все'],['clinic','Медцентры'],['doctor','Врачи'],['patient','Пациенты']].map(([value,label]) => h('option',{ value },label)));
-  const query = h('input', { type: 'search', placeholder: 'Имя, город, специальность или ID' });
-  const list = h('div', { class: 'list' }), nav = h('div', { class: 'row sp' });
-  el.append(h('div', { class: 'card' }, query, filter, nav, list));
-  function draw(page = 0) {
-    const term = query.value.toLowerCase().trim();
-    const rows = d.profiles.filter(p => (!filter.value || filter.value === p.role) &&
-      [p.name,p.city,p.specialty,p.workplace,p.id].join(' ').toLowerCase().includes(term));
-    const offset = page * 20;
-    nav.replaceChildren(h('button', { class: 'btn', disabled: !page, onclick: () => draw(page - 1) }, 'Назад'),
-      h('small', {}, rows.length ? (offset + 1) + '-' + Math.min(rows.length, offset + 20) + ' из ' + rows.length : 'Нет совпадений'),
-      h('button', { class: 'btn', disabled: offset + 20 >= rows.length, onclick: () => draw(page + 1) }, 'Далее'));
-    list.replaceChildren(...rows.slice(offset, offset + 20).map(p => h('details', { style: 'padding:12px 0;overflow-wrap:anywhere' },
-      h('summary', { style: 'cursor:pointer' }, h('img', { src: API + '/demo776/' + p.id + '/avatar', alt: '', loading: 'lazy', style: 'width:42px;height:42px;border-radius:50%;vertical-align:middle;margin-right:8px' }), p.name,
-        h('div',{ class:'muted' }, [p.specialty || ROLE_RU[p.role],p.city,p.workplace].filter(Boolean).join(' · '))),
-      h('p', {}, [p.bio,p.hours,p.years && 'Стаж (лет) - ' + p.years].filter(Boolean).join(' ')), h('small',{},p.id))));
-  }
-  query.oninput = filter.onchange = () => draw();
+  const KINDS = [['', 'Все'], ['clinic', 'Медцентры'], ['doctor', 'Врачи'], ['patient', 'Пациенты']], PER = 20;
+  const f = { kind: '', q: '' }, out = h('div');
+  const photo = (p, cls) => accAvatar(`/demo776/${p.id}/avatar`, p.name, cls);
+  const sub = (p) => [p.specialty || ROLE_RU[p.role], p.city].filter(Boolean).join(' · ');
+  const open = (p) => modal((close) => [
+    h('div', { class: 'pv-head' }, photo(p, 'avatar pv-ava'), h('div', {}, h('h2', {}, p.name), h('p', { class: 'muted' }, sub(p)))),
+    p.bio ? h('p', { class: 'pv-bio' }, p.bio) : null,
+    h('div', { class: 'pv-info' }, [['Место работы', p.workplace], ['Стаж, лет', p.years], ['Часы работы', p.hours]].filter(([, v]) => v).map(([k, v]) => h('div', { class: 'pv-row' }, h('small', {}, k), h('span', {}, String(v))))),
+    h('div', { class: 'pv-foot' }, h('button', { class: 'btn', onclick: () => close(true) }, 'Закрыть'))]);
+  const draw = (page = 0) => {
+    const q = f.q.toLowerCase(), at = page * PER;
+    const rows = d.profiles.filter((p) => (!f.kind || f.kind === p.role) && (!q || [p.name, p.city, p.cityWords, p.specialty, p.workplace].join(' ').toLowerCase().includes(q)));
+    out.replaceChildren(...(rows.length ? [
+      h('div', { class: 'cards' }, rows.slice(at, at + PER).map((p) => listRow({ avatar: photo(p), title: p.name, sub: sub(p), badge: pill('Демо', 'gray'), onclick: () => open(p) }))),
+      rows.length > PER ? h('div', { class: 'row sp', style: 'margin-top:14px;flex-wrap:nowrap' }, h('button', { class: 'btn', disabled: !page, onclick: () => turn(page - 1) }, 'Назад'),
+        h('small', { class: 'muted' }, `${at + 1}…${Math.min(rows.length, at + PER)} из ${rows.length}`), h('button', { class: 'btn', disabled: at + PER >= rows.length, onclick: () => turn(page + 1) }, 'Далее')) : null,
+    ].filter(Boolean) : [h('p', { class: 'muted' }, 'Ничего не найдено')]));
+    requestAnimationFrame(() => fitRowText(out));
+  };
+  const turn = (page) => { draw(page); out.scrollIntoView({ block: 'start' }); };   // новая страница списка с начала
+  el.append(searchBox('Имя, город или специальность', (v) => { f.q = v; draw(); }),
+    chips(KINDS, f.kind, (k) => { f.kind = k; el.querySelectorAll('.tabsub:not(.pages) .chip').forEach((c, i) => c.classList.toggle('on', KINDS[i][0] === k)); draw(); }), out);
   draw();
 }
 
@@ -2855,7 +2850,7 @@ const ACTION_RU = {
   'app.2fa_enable': 'Второй шаг входа включён', 'app.2fa_disable': 'Второй шаг входа выключен', 'app.2fa_backup_regen': 'Созданы новые запасные коды', 'account.2fa_reset': 'Второй шаг входа сброшен',
   'backup.s3_fetch': 'Копия загружена из S3', 'review.publish': 'Отзыв опубликован', 'review.reject': 'Отзыв отклонён',
   'workplace.accept': 'Место работы принято', 'workplace.decline': 'Место работы отклонено', 'workplace.approve': 'Место работы одобрено', 'workplace.reject': 'Место работы отклонено',
-  'demo.create': 'Созданы демо данные', 'demo.delete': 'Стёрты демо данные', 'post.approve': 'Пост опубликован', 'post.reject': 'Пост отклонён', 'post.block': 'Пост снят', 'post.unblock': 'Пост возвращён в ленту', 'market.approve': 'Товар одобрен', 'market.reject': 'Товар отклонён', 'market.block': 'Товар заблокирован', 'market.unblock': 'Блокировка товара снята',
+  'demo.create': 'Созданы демо данные', 'demo.show': 'Демо аккаунты показаны', 'demo.hide': 'Демо аккаунты скрыты', 'demo.remove': 'Демо аккаунты удалены', 'demo.delete': 'Стёрты демо данные', 'post.approve': 'Пост опубликован', 'post.reject': 'Пост отклонён', 'post.block': 'Пост снят', 'post.unblock': 'Пост возвращён в ленту', 'market.approve': 'Товар одобрен', 'market.reject': 'Товар отклонён', 'market.block': 'Товар заблокирован', 'market.unblock': 'Блокировка товара снята',
   'clinic.create': 'Создан медцентр', 'clinic.connect': 'Кабинет медцентра подключён', 'clinic.edit': 'Данные медцентра изменены', 'clinic.status': 'Статус медцентра изменён', 'clinic.owner': 'Назначен владелец медцентра', 'clinic.key': 'Выдан ключ сотруднику медцентра', 'clinic.key_revoke': 'Ключ сотрудника медцентра отозван', 'clinic.reset': 'Вход сотрудника медцентра сброшен', 'clinic.device': 'Действие с устройством медцентра',
   'panel.login': 'Вход в панель', 'panel.stepup': 'Подтверждение ключом', 'app.login': 'Вход в приложение', 'app.register': 'Регистрация в приложении', 'key.added': 'Добавлен ключ доступа',
   'owner.init': 'Настройка владельца', 'recovery.start': 'Заявка на восстановление', 'recovery.complete': 'Восстановление: ключи заменены', 'recovery.cancel': 'Восстановление отменено', 'recovery.keys_replaced': 'Новые ключи после восстановления',

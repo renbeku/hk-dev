@@ -14,6 +14,37 @@ async function fixture() {
   return JSON.parse(bytes);
 }
 
+const CITY = { Краснодар: 'Krasnodar', Новосибирск: 'Novosibirsk', Сочи: 'Sochi', 'Ростов-на-Дону': 'Rostov on Don', Екатеринбург: 'Yekaterinburg',
+  Москва: 'Moscow', Казань: 'Kazan', 'Санкт-Петербург': 'Saint Petersburg' };
+// Тексты набора приводятся к правилам интерфейса: без тире и дефисов, город латиницей.
+const text = (s) => String(s ?? '').replace(/ - /g, ': ').replace(/врач узи/g, 'врач УЗИ').replace(/оториноларинголог/g, 'отоларинголог (ЛОР)');
+const SPEC = { 'Оториноларинголог': 'Отоларинголог (ЛОР)' };   // так специальность называется на платформе
+const DAYS = { 'Пн-Пт': 'Пн, Вт, Ср, Чт, Пт,', 'Пн-Сб': 'Пн, Вт, Ср, Чт, Пт, Сб,', 'Сб': 'Сб,', 'Ежедневно': 'Ежедневно,' };   // дни и время через запятую: словарь переводит их по частям
+const hours = (s) => String(s ?? '').replace(/(^|, )(Пн-Пт|Пн-Сб|Сб|Ежедневно)(?= )/g, (_, sep, d) => (sep ? ' · ' : '') + DAYS[d]).replace(/0?(\d{1,2}:\d\d)-0?(\d{1,2}:\d\d)/g, 'с $1 до $2');
+const about = (p) => (p.role === 'clinic' ? text(p.bio).replace(/^Направления центра: /, 'Многопрофильный медцентр. Приём ведут ') : text(p.bio).replace(/ Место работы: .*$/, ''));
+const view = (p) => ({ ...p, city: CITY[p.city] || p.city, cityWords: p.city, specialty: SPEC[p.specialty] || p.specialty, bio: about(p), hours: hours(p.hours) });
+
+/** Фото медцентров лежат файлами: в самом наборе вместо них буквы. Набор в базе при этом не меняется. */
+const photos = new Map();
+async function photo(reply, p) {
+  if (p.role === 'clinic' && !photos.has(p.id)) photos.set(p.id, await readFile(new URL(`./demo776/${p.id}.webp`, import.meta.url)).catch(() => null));
+  const own = p.role === 'clinic' && photos.get(p.id);
+  return reply.type(own ? 'image/webp' : 'image/jpeg').header('X-Content-Type-Options', 'nosniff').header('Cache-Control', 'private, max-age=86400')
+    .send(own || Buffer.from(p.img, 'base64'));
+}
+
+/** Врачи и медцентры набора строками справочника: карточка и страница в приложении те же, что у настоящих.
+ *  Метка «Демо» в имени обязательна, отметки о проверке, отзывов и рейтинга у них нет. Аккаунтов за ними нет, поэтому запись и переписка невозможны. */
+export async function demoDirectory(db) {
+  const { rows } = await db.query(`SELECT p.id,p.role,p.name,p.city,p.specialty,p.bio,p.hours,p.years,p.clinic
+    FROM hk_demo_profiles p JOIN hk_demo_group g USING(batch)
+    WHERE g.batch=$1 AND g.visible AND p.role IN ('doctor','clinic') ORDER BY p.role,p.name`, [batch]);
+  return rows.map((r) => { const p = view(r); return { id: p.id, kind: p.role, name: `${p.name} · Демо`, demo: true, city: p.city, cityWords: r.city, nick: '', page: false,
+    specialty: p.specialty || '', specialtiesExtra: [], experience: p.years, address: '', phone: '', hours: p.hours, bio: p.bio, education: [], verified: false, celebrity: false, plan: 'free',
+    reviews: 0, rating: 0, avatar: `${directory}/${p.id}/avatar?v=2`, staff: p.role === 'clinic' ? rows.filter((d) => d.clinic === p.id).map((d) => d.id) : [],
+    cabinet: false, hasPosts: false, hasServices: false, hasGallery: false, me: false, online: false }; });
+}
+
 export default async function demo776(app) {
   const db = app.db;
   app.addHook('onRequest', async (_, reply) => { reply.header('Cache-Control', 'private, no-store'); });
@@ -24,15 +55,15 @@ export default async function demo776(app) {
       FROM hk_demo_group g JOIN hk_demo_profiles p USING(batch)
       LEFT JOIN hk_demo_profiles c ON c.id=p.clinic WHERE g.batch=$1 ORDER BY p.role,p.name`, [batch]);
     return { batch, visible: rows[0]?.visible ?? false, revision: rows[0]?.revision ?? null,
-      profiles: rows.map(({ visible, revision, ...p }) => p) };
+      profiles: rows.map(({ visible, revision, ...p }) => view(p)) };
   });
 
   app.get(panel + '/:id/avatar', { preHandler: app.panel({ owner: true }),
     schema: { params: { type: 'object', properties: { id: { type: 'string', format: 'uuid' } } } }
   }, async (req, reply) => {
-    const p = (await db.query('SELECT img FROM hk_demo_profiles WHERE batch=$1 AND id=$2', [batch, req.params.id])).rows[0];
+    const p = (await db.query('SELECT id,role,img FROM hk_demo_profiles WHERE batch=$1 AND id=$2', [batch, req.params.id])).rows[0];
     if (!p) throw new HttpError(404, 'not_found');
-    return reply.type('image/jpeg').send(Buffer.from(p.img, 'base64'));
+    return photo(reply, p);
   });
 
   app.post(panel, { preHandler: app.panel({ owner: true, stepup: true, noCooldown: true }),
@@ -72,14 +103,13 @@ export default async function demo776(app) {
     });
   });
 
-  // No patient endpoint, no real account IDs or actions. Only return images when visibility changes.
-  app.get(directory, { preHandler: app.appAuth() }, async req => {
-    const group = (await db.query('SELECT revision FROM hk_demo_group WHERE batch=$1 AND visible', [batch])).rows[0];
-    if (!group) return { revision: null, profiles: [] };
-    if (req.query.revision === group.revision) return { revision: group.revision };
-    const { rows } = await db.query(`SELECT p.id,p.role,p.name,p.city,p.specialty,p.bio,p.hours,p.years,p.clinic,p.img
-      FROM hk_demo_profiles p JOIN hk_demo_group g USING(batch)
-      WHERE g.batch=$1 AND g.visible AND g.revision=$2 AND p.role IN ('doctor','clinic') ORDER BY p.name`, [batch, group.revision]);
-    return { revision: rows.length ? group.revision : null, profiles: rows };
+  // Фото для приложения: только врач или медцентр и только пока показ включён. Сам список идёт в справочнике (/app/directory).
+  app.get(directory + '/:id/avatar', { preHandler: app.appAuth(), config: { rateLimit: { max: 600, timeWindow: '1 minute' } },
+    schema: { params: { type: 'object', properties: { id: { type: 'string', format: 'uuid' } } } }
+  }, async (req, reply) => {
+    const p = (await db.query(`SELECT p.id,p.role,p.img FROM hk_demo_profiles p JOIN hk_demo_group g USING(batch)
+      WHERE g.batch=$1 AND g.visible AND p.id=$2 AND p.role IN ('doctor','clinic')`, [batch, req.params.id])).rows[0];
+    if (!p) throw new HttpError(404, 'not_found');
+    return photo(reply, p);
   });
 }
