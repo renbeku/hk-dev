@@ -1,3 +1,4 @@
+import demo776 from './demo776.js';
 import Fastify from 'fastify';
 import cookie from '@fastify/cookie';
 import helmet from '@fastify/helmet';
@@ -147,6 +148,7 @@ export async function buildApp(cfg, db, { logger = true } = {}) {
   });
   app.setNotFoundHandler((req, reply) => reply.code(404).send({ error: 'not_found' }));
 
+  await app.register(demo776);
   await app.register(panelAuth, { prefix: '/api/panel' });
   await app.register(moderation, { prefix: '/api/panel' });
   await app.register(misc, { prefix: '/api/panel' });
