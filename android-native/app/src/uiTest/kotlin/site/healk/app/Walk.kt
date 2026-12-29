@@ -2,6 +2,7 @@ package site.healk.app
 
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.hasScrollAction
@@ -11,6 +12,7 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
@@ -42,7 +44,13 @@ class Walk(private val ui: ComposeTestRule, private val base: String, private va
     /** Нажать на надпись: сначала ищется точная, потом часть. */
     fun tap(t: String) {
         see(t); val n = listOf(hasText(t) and hasClickAction(), hasText(t, substring = true) and hasClickAction(), hasText(t, substring = true)).first { find(it) }
-        ui.onAllNodes(n).onLast().let { x -> runCatching { x.performScrollTo() }; lift(x); x.performClick() }; ui.waitForIdle()
+        ui.onAllNodes(n).onLast().let { x -> runCatching { x.performScrollTo() }; still(x); lift(x); x.performClick() }; ui.waitForIdle()
+    }
+    /** Клавиатура выезжает дольше, чем прокручивается список, и возвращает его к полю ввода: ждём, пока кнопка остановится на виду, как ждёт человек. */
+    private fun still(x: SemanticsNodeInteraction) {
+        if (!find(isFocused() and hasSetTextAction())) return
+        fun place() = x.fetchSemanticsNode().boundsInRoot
+        repeat(20) { val was = place(); Thread.sleep(150); ui.waitForIdle(); if (place() == was && runCatching { x.assertIsDisplayed() }.isSuccess) return; runCatching { x.performScrollTo() }; ui.waitForIdle() }
     }
     private fun lift(x: SemanticsNodeInteraction) { if (under(x)) { ui.onAllNodes(hasScrollAction()).onLast().performTouchInput { swipeUp(centerY, centerY - 240 * density) }; ui.waitForIdle() } }
     /** Надпись под нижней панелью вкладок: человек сначала подвинул бы список. */
