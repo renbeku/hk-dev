@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
 import { webcrypto } from 'node:crypto';
-import { setup, Client, ENV, Authenticator, cli, tokenFrom } from './helpers.js';
+import { setup, Client, ENV, Authenticator, cli, tokenFrom, decide } from './helpers.js';
 import { hmac } from '../src/crypto.js';
 
 const SRC = readFileSync(new URL('../../e2ee.js', import.meta.url), 'utf8');
@@ -60,7 +60,7 @@ function oldLayout(disk, uid, nick) {
 async function rename(who, login) {
   assert.equal((await U[who].c.post('/api/app/me/profile-change', { login })).status, 200);
   const r = (await owner.get('/api/panel/profile-changes')).json.find((x) => x.user_id === U[who].id);
-  assert.equal((await owner.post(`/api/panel/profile-changes/${r.id}/approve`, {})).status, 200);
+  assert.equal((await decide(owner, 'profile-changes', r.id, 'approve')).status, 200);
   assert.equal((await U[who].c.get('/api/app/me')).json.login, login);
 }
 const say = async (from, to, body) => { const enc = await from.encrypt(chat, { body }, U[to].id, true), mid = id(); await from.keep(mid, chat, { body }); return { enc, mid }; };
