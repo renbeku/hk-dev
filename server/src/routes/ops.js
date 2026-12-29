@@ -18,6 +18,7 @@ import { byCur, platformCurrency } from '../currency.js';
 import { AUDIT_COLS, AUDIT_FROM, describeAudit } from '../audit-view.js';
 import { DEMO, careName } from '../names.js';
 import { PANEL_PHOTO } from './app-avatar.js';
+import { ORG } from '../org.js';
 import { STEPS, tryOpen } from '../read-only.js';
 
 const uuid = { type: 'string', format: 'uuid' };
@@ -50,7 +51,7 @@ export default async function (app) {
   app.get('/accounts', { preHandler: perm('accounts'), schema: { querystring: { type: 'object', properties: { kind: { enum: ['doctor', 'patient', 'clinic'] }, access: { enum: ['read_only'] }, q: str(80), limit: { type: 'integer', minimum: 1, maximum: 200 } } } } }, async (req) => {
     const ps = personSearch(cfg.hmacKey, req.query.q, 'u', 2);
     return (await db.query(
-      `SELECT u.id, u.display_name, u.role, u.status, u.demo, u.created_at, u.deleted_at, u.purge_at, p.verified, p.verify_status, u.totp_secret IS NOT NULL AS twofa, ${PANEL_PHOTO('u')} AS photo, ${OPENING},
+      `SELECT u.id, u.display_name, u.role, ${ORG('u')} AS org, u.status, u.demo, u.created_at, u.deleted_at, u.purge_at, p.verified, p.verify_status, u.totp_secret IS NOT NULL AS twofa, ${PANEL_PHOTO('u')} AS photo, ${OPENING},
               (SELECT c.status FROM clinics c WHERE c.user_id = u.id) AS clinic_status,
               CASE WHEN u.role IN ('doctor','clinic') THEN coalesce((SELECT plan_id FROM subscriptions s WHERE s.user_id = u.id AND s.effective_at <= now() ORDER BY s.effective_at DESC LIMIT 1), 'free') END AS plan
          FROM users u LEFT JOIN profiles p ON p.user_id = u.id
@@ -164,7 +165,7 @@ export default async function (app) {
   // Профиль так, как его видят участники (для владельца — даже если страница ещё не опубликована).
   app.get('/accounts/:id/card', { preHandler: owner(), schema: { params: idParams } }, async (req) => {
     const u = (await db.query(
-      `SELECT u.id, u.role, u.status, u.display_name AS name, u.city, u.created_at, u.login, u.last_seen_at, u.phone_mask, u.email_mask, u.email_owner_enc, (SELECT rr.data->>'email' FROM registration_requests rr WHERE rr.user_id = u.id) AS reg_email, u.birth, u.sex, ${OPENING}, p.kind, p.nick, p.published, p.verified, p.celebrity, coalesce(p.specialty, '') AS specialty,
+      `SELECT u.id, u.role, ${ORG('u')} AS org, u.status, u.display_name AS name, u.city, u.created_at, u.login, u.last_seen_at, u.phone_mask, u.email_mask, u.email_owner_enc, (SELECT rr.data->>'email' FROM registration_requests rr WHERE rr.user_id = u.id) AS reg_email, u.birth, u.sex, ${OPENING}, p.kind, p.nick, p.published, p.verified, p.celebrity, coalesce(p.specialty, '') AS specialty,
               p.bio, p.experience_years, p.address, p.public_phone, p.hours, p.languages,
               CASE WHEN u.role IN ('doctor','clinic') THEN coalesce((SELECT plan_id FROM subscriptions s WHERE s.user_id = u.id AND s.effective_at <= now() ORDER BY s.effective_at DESC LIMIT 1), 'free') END AS plan,
               (SELECT round(avg(rating)::numeric, 1) FROM reviews r WHERE r.profile_id = u.id AND r.status = 'published') AS rating,

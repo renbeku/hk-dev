@@ -109,7 +109,7 @@
       ${LANGBTN}
       <button class="wl-more glass" type="button" id="wlMore" aria-label="Меню" aria-haspopup="true" aria-expanded="false" aria-controls="wlMenu"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="19" cy="12" r="1.9"/></svg></button>
       <div class="wl-menu" id="wlMenu" hidden>
-        <a href="/clinic/">${ic('<path d="M5 20.500V6.500A2 2 0 0 1 7 4.500h10a2 2 0 0 1 2 2v14M3 20.500h18"/><path d="M12 8v5M9.500 10.500h5M10 20.500v-3.500h4v3.500"/>')}<span><b>Вход для медцентров</b><small>Медцентр подключает HealKap</small></span></a>
+        <a href="/clinic/">${ic('<path d="M5 20.500V6.500A2 2 0 0 1 7 4.500h10a2 2 0 0 1 2 2v14M3 20.500h18"/><path d="M12 8v5M9.500 10.500h5M10 20.500v-3.500h4v3.500"/>')}<span><b>Вход для медцентров</b><small>Также для аптек и лабораторий</small></span></a>
         <button type="button" data-legal="terms"><b>Условия использования</b></button>
         <button type="button" data-legal="privacy"><b>Политика конфиденциальности</b></button>
       </div>

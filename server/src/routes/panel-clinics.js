@@ -1,6 +1,7 @@
 // Медцентры в панели: создание, данные организации, статус, владелец, одноразовые ключи, устройства, история действий.
 // Доступ: супер админ и главный админ. Если владелец уже подключался, сменить его, сбросить ему вход и выдать ключ может только супер админ. Переписки и пациентов здесь нет.
 import { cityName } from '../../../clinic/words-dict.mjs';   // город всегда латиницей
+import { KINDS } from '../../../clinic/kinds.mjs';
 import { lockUserAppts, pauseAppts, resumeAppts } from '../appt-care.js';
 import { hmac, encrypt, sealServer } from '../crypto.js';
 import { audit, tx, HttpError, maskEmail, personSearch, validateReason, PHONE_PATTERN, claimEmail } from '../lib.js';
@@ -34,11 +35,11 @@ export default async function (app) {
   const staff = (extra = {}) => ({ preHandler: app.panel({ staff: true, ...extra }) });
   const sure = () => staff({ noCooldown: true, stepup: true });
 
-  async function saveOrg(q, id, b, createdBy) {
+  async function saveOrg(q, id, b, createdBy, kind = 'clinic') {
     zone(b.timezone);
     const keys = Object.keys(COL), vals = keys.map((k) => (k === 'licenseUntil' ? b[k] || null : (b[k] ?? '').trim()));
-    await q.query(`INSERT INTO clinics(user_id, created_by, ${keys.map((k) => COL[k]).join(', ')}) VALUES($1, $2, ${keys.map((_, i) => '$' + (i + 3)).join(', ')})
-      ON CONFLICT (user_id) DO UPDATE SET ${keys.map((k) => `${COL[k]} = EXCLUDED.${COL[k]}`).join(', ')}, updated_at = now()`, [id, createdBy, ...vals]);
+    await q.query(`INSERT INTO clinics(user_id, created_by, kind, shared_login, ${keys.map((k) => COL[k]).join(', ')}) VALUES($1, $2, $3, $3 = 'clinic', ${keys.map((_, i) => '$' + (i + 4)).join(', ')})
+      ON CONFLICT (user_id) DO UPDATE SET ${keys.map((k) => `${COL[k]} = EXCLUDED.${COL[k]}`).join(', ')}, updated_at = now()`, [id, createdBy, kind, ...vals]);
     // Фактический адрес хранится один раз: его же видят пациенты и сам медцентр на своей странице.
     if (b.actualAddress !== undefined) await q.query('UPDATE profiles SET address = $2, updated_at = now() WHERE user_id = $1', [id, b.actualAddress.trim()]);
   }
@@ -60,7 +61,7 @@ export default async function (app) {
   app.get('/', { ...staff(), schema: { querystring: obj({ q: { type: 'string', maxLength: 80 } }) } }, async (req) => {
     const ps = personSearch(cfg.hmacKey, req.query.q, 'u', 1);
     return (await db.query(
-      `SELECT u.id, u.display_name AS name, u.city, c.number, c.status, u.status AS account, ${PANEL_PHOTO('u')} AS photo,
+      `SELECT u.id, u.display_name AS name, u.city, c.number, coalesce(c.kind, 'clinic') AS kind, c.status, u.status AS account, ${PANEL_PHOTO('u')} AS photo,
               (SELECT count(*)::int FROM clinic_members m WHERE m.clinic_id = u.id AND m.status = 'active') AS members,
               (SELECT count(*)::int FROM clinic_members m WHERE m.clinic_id = u.id AND m.role = 'owner' AND m.status = 'invited') AS waiting
          FROM users u LEFT JOIN clinics c ON c.user_id = u.id
@@ -68,7 +69,7 @@ export default async function (app) {
       .map((r) => ({ ...r, number: r.number && clinicNumber(r.number) }));
   });
 
-  app.post('/', { ...staff({ noCooldown: true }), schema: { body: obj({ ...ORG, name: line(80, 2), city: line(80, 1), publicPhone: { anyOf: [{ type: 'string', pattern: PHONE_PATTERN }, { type: 'string', maxLength: 0 }] }, email: { type: 'string', format: 'email', maxLength: 120 }, plan: { type: 'string', maxLength: 40 },
+  app.post('/', { ...staff({ noCooldown: true }), schema: { body: obj({ ...ORG, kind: { enum: KINDS }, name: line(80, 2), city: line(80, 1), publicPhone: { anyOf: [{ type: 'string', pattern: PHONE_PATTERN }, { type: 'string', maxLength: 0 }] }, email: { type: 'string', format: 'email', maxLength: 120 }, plan: { type: 'string', maxLength: 40 },
     owner: obj({ name: line(120, 2), ...contactFields }, ['name']) }, [...ORG_REQ, 'name', 'city', 'email', 'owner']) } }, async (req) => tx(db, async (q) => {
     const b = req.body, em = b.email.trim().toLowerCase(), eh = hmac(cfg.hmacKey, 'email:' + em);
     reachable(b.owner);
@@ -76,7 +77,7 @@ export default async function (app) {
     const id = (await q.query(`INSERT INTO users(role, display_name, city, email_hash, email_enc, email_mask, email_owner_enc) VALUES('clinic',$1,$2,$3,$4,$5,$6) RETURNING id`,
       [b.name.trim(), cityName(b.city), eh, encrypt(em, cfg.encPublicKey, 'users.email'), maskEmail(em), sealServer(em, cfg.hmacKey, 'users.email')])).rows[0].id;
     await q.query(`INSERT INTO profiles(user_id, kind, address, public_phone) VALUES($1,'clinic',$2,$3)`, [id, (b.actualAddress || '').trim(), b.publicPhone || '']);
-    await saveOrg(q, id, b, req.auth.user.id);
+    await saveOrg(q, id, b, req.auth.user.id, b.kind);
     if (b.plan && b.plan !== 'free') {
       if (req.auth.user.role !== 'superadmin') throw new HttpError(403, 'owner_only');   // тарифы назначает только супер админ, как в «Подписках»
       if (!(await q.query('SELECT 1 FROM plans WHERE id = $1', [b.plan])).rowCount) throw new HttpError(404, 'not_found');
@@ -84,7 +85,7 @@ export default async function (app) {
     }
     const mid = (await q.query(`INSERT INTO clinic_members(clinic_id, role, full_name, position) VALUES($1,'owner',$2,'Владелец') RETURNING id`, [id, b.owner.name.trim()])).rows[0].id;
     await saveContacts(q, cfg, mid, b.owner);
-    await log(q, req, id, 'create', { after: { name: b.name.trim() } });
+    await log(q, req, id, 'create', { after: { name: b.name.trim(), kind: b.kind || 'clinic' } });
     return { id };
   }));
 
@@ -92,7 +93,7 @@ export default async function (app) {
     const u = (await db.query(`SELECT u.id, u.display_name, u.demo, u.city, u.login, u.email_mask, u.status, p.address, p.public_phone, c.*, to_char(c.license_until, 'YYYY-MM-DD') AS lic_until FROM users u LEFT JOIN clinics c ON c.user_id = u.id LEFT JOIN profiles p ON p.user_id = u.id WHERE u.id = $1 AND u.role = 'clinic'`, [req.params.id])).rows[0];
     if (!u) throw new HttpError(404, 'not_found');
     const st = (await db.query('SELECT status FROM users WHERE id = $1', [u.id])).rows[0].status, on = !!u.user_id;
-    return { id: u.id, name: u.display_name, demo: u.demo, city: u.city, login: u.login, emailMask: u.email_mask, account: st, connected: on, number: on ? clinicNumber(u.number) : null, status: u.user_id ? u.status : null,
+    return { id: u.id, name: u.display_name, demo: u.demo, city: u.city, login: u.login, emailMask: u.email_mask, account: st, connected: on, number: on ? clinicNumber(u.number) : null, kind: u.kind || 'clinic', status: u.user_id ? u.status : null,
       plan: (await db.query(`SELECT plan_id FROM subscriptions WHERE user_id = $1 AND effective_at <= now() ORDER BY effective_at DESC LIMIT 1`, [u.id])).rows[0]?.plan_id || 'free',
       photo: (await db.query(`SELECT ${PANEL_PHOTO('u')} AS url FROM users u WHERE u.id = $1`, [u.id])).rows[0].url,
       publicPhone: u.public_phone || '', ownerLocked: on && await ownerLocked(db, req, u.id),

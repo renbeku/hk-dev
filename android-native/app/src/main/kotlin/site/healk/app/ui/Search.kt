@@ -36,12 +36,15 @@ object Favs {
 }
 
 fun JsonElement.title() = docName(text("kind"), text("name"))
+/** Вид учреждения: роль у всех одна, clinic. В аптеке и лаборатории нет врачей, записи и отзывов о приёме. */
+fun orgName(org: String?) = when (org) { "pharmacy" -> "Аптека"; "lab" -> "Лаборатория"; else -> "Медцентр" }
+fun JsonElement.center() = str("kind") == "clinic" && (str("org") ?: "clinic") == "clinic"
 private fun JsonElement.strings(k: String) = list(k).map { (it as JsonPrimitive).content }
 fun JsonElement.specs() = (listOf(text("specialty")) + strings("specialtiesExtra")).filter { it.isNotEmpty() }
 @Composable fun rate(d: JsonElement): String { val n = d.int("reviews") ?: 0; return if (n == 0) tr("Отзывов пока нет") else plural(n, "{1} отзыв", "{1} отзыва", "{1} отзывов") }
 /** Звезда, оценка и число отзывов одной строкой. */
 @Composable fun RateLine(d: JsonElement, size: Float = 12f, none: String = "Отзывов пока нет") = if ((d.int("reviews") ?: 0) == 0) Txt(tr(none), size.sp, Color(0xB3FFFFFF), lines = 1, italic = none != "Отзывов пока нет") else Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) { Ic(R.drawable.ic_star, size.dp); Txt("%.1f".format(java.util.Locale.US, d.num("rating") ?: 0.0), (size + 1).sp, weight = FontWeight.Bold); Txt("· " + rate(d), size.sp, Color(0xB3FFFFFF), lines = 1) }
-@Composable fun about(d: JsonElement): String = if (d.str("kind") == "clinic") tr("Медцентр") + (if (d.text("city").isNotEmpty()) ", " + tr("г. {1}", tr(d.text("city"))) else "") else
+@Composable fun about(d: JsonElement): String = if (d.str("kind") == "clinic") tr(orgName(d.str("org"))) + (if (d.text("city").isNotEmpty()) ", " + tr("г. {1}", tr(d.text("city"))) else "") else
     tr(d.text("specialty").ifEmpty { "Врач" }) + (d.int("experience")?.takeIf { it > 0 }?.let { ", " + plural(it, "стаж {1} год", "стаж {1} года", "стаж {1} лет") } ?: "") + (if (d.text("city").isNotEmpty()) " · " + tr(d.text("city")) else "")
 
 @Composable fun PersonRow(d: JsonElement, small: Boolean = false, right: (@Composable () -> Unit)? = null) =
@@ -58,7 +61,7 @@ fun JsonElement.specs() = (listOf(text("specialty")) + strings("specialtiesExtra
     val dir = load("dir") { directory() }; var q by remember { mutableStateOf("") }; var spec by remember { mutableStateOf("") }
     val all = dir.value.orEmpty(); val specs = remember(all) { all.filter { it.str("kind") == "doctor" }.flatMap { it.specs() }.distinct().sorted() }
     val words = q.trim().lowercase().removePrefix("@").split(' ').filter { it.isNotEmpty() }
-    val found = all.filter { d -> (spec.isEmpty() || (if (spec == "*") d.str("kind") == "clinic" else spec in d.specs())) && words.all { w -> (listOf(d.text("name"), d.text("nick"), d.text("city"), d.text("cityWords")) + d.specs() + d.specs().map { I18n[it] }).any { it.lowercase().contains(w) } } }.sortedByDescending { it.str("id") == Hk.me.str("id") }
+    val found = all.filter { d -> (spec.isEmpty() || (if (spec == "*") d.center() else if (spec.startsWith("*")) d.str("org") == spec.drop(1) else spec in d.specs())) && words.all { w -> (listOf(d.text("name"), d.text("nick"), d.text("city"), d.text("cityWords")) + d.specs() + d.specs().map { I18n[it] } + if (d.str("kind") == "clinic") listOf(orgName(d.str("org")), I18n[orgName(d.str("org"))]) else emptyList()).any { it.lowercase().contains(w) } } }.sortedByDescending { it.str("id") == Hk.me.str("id") }
     // Пациент по нику: только точное совпадение, до ответа видны ник и фото.
     var hit by remember { mutableStateOf<JsonElement?>(null) }; val nick = q.trim().removePrefix("@").lowercase()
     LaunchedEffect(nick) { hit = null; if (Regex("[a-z0-9][a-z0-9_.]{2,29}").matches(nick)) { kotlinx.coroutines.delay(350); hit = try { Hk.api.get("/app/users/by-nick?nick=" + android.net.Uri.encode(nick)) } catch (_: site.healk.core.HkError) { null } } }
@@ -66,11 +69,11 @@ fun JsonElement.specs() = (listOf(text("specialty")) + strings("specialtiesExtra
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 130.dp)) {
         item { Spacer(Modifier.statusBarsPadding().height(10.dp)); People(all) }
         item { Row(Modifier.padding(horizontal = 14.dp).padding(bottom = 12.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { SearchField(q, tr("Врач, клиника, город или @ник"), Modifier.weight(1f)) { q = it } } }
-        item { Chips(listOf("" to tr("Все"), "*" to tr("Клиники")) + specs.map { it to tr(it) }, spec) { spec = it } }
+        item { Chips(listOf("" to tr("Все"), "*" to tr("Клиники")) + listOf("*pharmacy" to tr("Аптеки"), "*lab" to tr("Лаборатории")).filter { (k, _) -> all.any { it.str("org") == k.drop(1) } } + specs.map { it to tr(it) }, spec) { spec = it } }
         item { if (found.isNotEmpty() && extra == null) Txt(tr("Найдено: {1}", found.size), 13.sp, Muted, modifier = Modifier.padding(20.dp, 14.dp, 20.dp, 10.dp)) }
         extra?.let { h -> item { Gap(12.dp); val pro = h.bool("pro"); Row(Modifier.padding(horizontal = 14.dp).padding(bottom = 9.dp).fillMaxWidth().tap { Hk.act { Nav.go(Route.Room(Hk.chats.start(h.text("id")))) } }.glass(RoundedCornerShape(50.dp)).padding(10.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
             Avatar(if (pro) h.text("name") else h.text("nick"), h.str("avatar"), 78.dp, pro)
-            Column(Modifier.weight(1f)) { Txt(if (pro) h.text("name") else "@" + h.text("nick"), 15.sp, weight = FontWeight.Bold, lines = 1); if (pro) Txt("@" + h.text("nick"), 13.sp, Muted, lines = 1); Txt(tr(when (h.str("role")) { "doctor" -> "Врач"; "clinic" -> "Медцентр"; else -> "Пациент" }), 13.sp, Muted); Txt(tr("Написать"), 13.sp, Blue, FontWeight.SemiBold) }
+            Column(Modifier.weight(1f)) { Txt(if (pro) h.text("name") else "@" + h.text("nick"), 15.sp, weight = FontWeight.Bold, lines = 1); if (pro) Txt("@" + h.text("nick"), 13.sp, Muted, lines = 1); Txt(tr(when (h.str("role")) { "doctor" -> "Врач"; "clinic" -> orgName(h.str("org")); else -> "Пациент" }), 13.sp, Muted); Txt(tr("Написать"), 13.sp, Blue, FontWeight.SemiBold) }
             Ic(R.drawable.ic_chev, 18.dp, modifier = Modifier.padding(end = 10.dp)) } } }
         if (found.isEmpty() && extra == null) item { dir.Show { Empty(tr("Никого не нашли"), tr("Попробуйте другое слово или выберите «Все»")) } } else items(found, { it.text("id") }) { PersonRow(it) }
     }
@@ -95,11 +98,11 @@ fun JsonElement.specs() = (listOf(text("specialty")) + strings("specialtiesExtra
 @Composable fun PersonScreen(id: String) {
     val dir = load("dir") { directory() }; val d = dir.value?.find { it.str("id") == id }
     if (d == null) { Column { Top(""); dir.Show { Empty(tr("Профиль сейчас недоступен"), tr("Возможно, страница скрыта или удалена")) } }; return }
-    val clinic = d.str("kind") == "clinic"; val all = dir.value.orEmpty(); var tab by remember { mutableStateOf("about") }; var book by remember { mutableStateOf(false) }
+    val clinic = d.str("kind") == "clinic"; val center = d.center(); val all = dir.value.orEmpty(); var tab by remember { mutableStateOf("about") }; var book by remember { mutableStateOf(false) }
     val page = load("page$id") { Hk.api.get("/app/profiles/$id/page") }; val reviews = load("rev$id") { Hk.api.get("/public/profiles/$id/reviews").items() }
     val posts = load("feed") { Hk.api.get("/app/hk/feed?limit=20").items() }; val work = all.filter { it.str("kind") == "clinic" && id in it.strings("staff") }
     val own = id == Hk.me.str("id"); var off by remember { mutableStateOf(false) }
-    val demo = d.bool("demo"); val canBook = !Hk.pro && !demo && if (clinic) d.strings("staff").isNotEmpty() || !d.bool("cabinet") else work.isNotEmpty()
+    val demo = d.bool("demo"); val canBook = !Hk.pro && !demo && if (clinic) center && (d.strings("staff").isNotEmpty() || !d.bool("cabinet")) else work.isNotEmpty()
     fun write(call: Boolean? = null) = Hk.act { val c = Hk.chats.start(id); if (call == null) Nav.go(Route.Room(c)) else { Hk.chats.open(c); Calls.start(c, id, d.title(), d.str("avatar"), call) } }
     val mic = permission(android.Manifest.permission.RECORD_AUDIO) { ok -> if (ok) write(false) else Hk.say(tr("Нет доступа к микрофону")) }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 40.dp)) {
@@ -113,7 +116,7 @@ fun JsonElement.specs() = (listOf(text("specialty")) + strings("specialtiesExtra
             Box(Modifier.tap(d.str("avatar") != null) { Nav.go(Route.Photo(Hk.url(d.str("avatar")))) }) { Avatar(d.title(), d.str("avatar"), 167.dp, true, d.bool("online")) }; Gap(11.dp)
             Row(Modifier.padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) { Txt(d.text("name"), 21.sp, weight = FontWeight.Bold, align = TextAlign.Center, modifier = Modifier.weight(1f, false)); Badge(d.bool("verified"), d.text("plan"), d.bool("celebrity"), 27.dp) }
             d.str("nick")?.let { Txt("@$it", 14.sp, Color(0x99FFFFFF), modifier = Modifier.padding(top = 4.dp, bottom = 6.dp)) }
-            Txt(if (clinic) tr("Медцентр") + d.text("city").let { if (it.isEmpty()) "" else ", " + tr("г. {1}", tr(it)) } else (d.specs().ifEmpty { listOf("Врач") }).map { tr(it) }.joinToString(", ") + (d.int("experience")?.takeIf { it > 0 }?.let { ", " + plural(it, "стаж {1} год", "стаж {1} года", "стаж {1} лет") } ?: ""), 16.5.sp, Color(0xFFF0F0F0), FontWeight.Medium, align = TextAlign.Center)
+            Txt(if (clinic) tr(orgName(d.str("org"))) + d.text("city").let { if (it.isEmpty()) "" else ", " + tr("г. {1}", tr(it)) } else (d.specs().ifEmpty { listOf("Врач") }).map { tr(it) }.joinToString(", ") + (d.int("experience")?.takeIf { it > 0 }?.let { ", " + plural(it, "стаж {1} год", "стаж {1} года", "стаж {1} лет") } ?: ""), 16.5.sp, Color(0xFFF0F0F0), FontWeight.Medium, align = TextAlign.Center)
             Gap(6.dp); RateLine(d, 15f, "Рейтинга пока нет"); Gap(20.dp)
             if (!own && !demo) { Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(11.dp), Alignment.CenterVertically) {
                 if (canBook) { Btn(tr("Запись на приём"), Modifier.weight(1f), height = 45.dp) { book = true }; IconBtn(R.drawable.ic_phone, tr("Позвонить"), 45.dp) { mic() }; IconBtn(R.drawable.ic_chat, tr("Написать"), 45.dp) { write() } }
@@ -121,10 +124,10 @@ fun JsonElement.specs() = (listOf(text("specialty")) + strings("specialtiesExtra
             }; Gap(11.dp) }
             Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).glass(Pill).padding(23.dp, 12.dp), Arrangement.spacedBy(13.dp), Alignment.CenterVertically) { Ic(R.drawable.ic_shield, 23.dp, if (d.bool("verified")) Green else Muted); Txt(tr(if (demo) "Демо аккаунт. Запись, переписка и звонки отключены" else if (!d.bool("verified")) "Документы ещё не проверены HealKap" else if (clinic) "Лицензия проверена!" else "Документы проверены!"), 15.sp, if (d.bool("verified")) Green else Muted, FontWeight.Medium) }
             Gap(11.dp)
-            PageTabs(listOfNotNull("about" to tr(if (clinic) "О нас" else "О враче"), if (d.bool("hasServices")) "services" to tr("Услуги") else null, if (d.bool("hasGallery")) "gallery" to tr("Галерея") else null, if (d.bool("hasPosts")) "posts" to tr("Посты") else null, "reviews" to tr("Отзывы")), tab) { tab = it }
+            PageTabs(listOfNotNull("about" to tr(if (clinic) "О нас" else "О враче"), if (d.bool("hasServices")) "services" to tr(if (d.str("org") == "lab") "Анализы" else "Услуги") else null, if (d.bool("hasGallery")) "gallery" to tr("Галерея") else null, if (d.bool("hasPosts")) "posts" to tr("Посты") else null, "reviews" to tr("Отзывы")), tab) { tab = it }
         } }
         item { Column(Modifier.padding(horizontal = 23.dp)) { when (tab) {
-            "about" -> About(d, all, work)
+            "about" -> if (clinic && !center) { if (d.text("bio").isNotEmpty()) { Title(tr("О нас")); Block { Txt(d.text("bio"), 15.sp, Color(0xDBFFFFFF), modifier = Modifier.padding(18.dp, 14.dp)) } }; page.Show { p -> Column { Places(p.list("branches")) } } } else About(d, all, work)
             "services" -> page.Show { p -> Column { p.list("services").forEach { s -> Gap(16.dp); Block { Txt(tr(s.text("title")), 18.sp, weight = FontWeight.Bold, modifier = Modifier.padding(20.dp, 16.dp, 20.dp, 4.dp)); val l = s.list("items"); l.forEachIndexed { i, x ->
                 Row(Modifier.fillMaxWidth().padding(18.dp, 12.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) { Txt(x.text("name"), 15.sp, weight = FontWeight.Medium); if (x.text("note").isNotEmpty()) Txt(x.text("note"), 13.sp, Muted) }
@@ -133,9 +136,9 @@ fun JsonElement.specs() = (listOf(text("specialty")) + strings("specialtiesExtra
             "gallery" -> page.Show { p -> Column(Modifier.padding(top = 16.dp), Arrangement.spacedBy(8.dp)) { p.strings("gallery").chunked(3).forEach { r -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { r.forEach { u -> AsyncImage(Hk.url(u), tr("Фото"), Modifier.weight(1f).aspectRatio(1f).tap { Nav.go(Route.Photo(Hk.url(u))) }.clip(RoundedCornerShape(18.dp)), contentScale = ContentScale.Crop) }; repeat(3 - r.size) { Spacer(Modifier.weight(1f)) } } } } }
             "posts" -> {}
             else -> reviews.Show { l -> Column(Modifier.padding(top = 16.dp), Arrangement.spacedBy(12.dp)) {
-                Row(Modifier.fillMaxWidth().glass().padding(16.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) { Box(Modifier.size(45.dp).glass(CircleShape), Alignment.Center) { Ic(R.drawable.ic_star, 21.dp) }; Column { val n = d.int("reviews") ?: 0; Txt(if (n == 0) tr("Отзывов пока нет") else rate(d), 15.sp, weight = FontWeight.SemiBold); Txt(if (n == 0) tr("Отзыв можно оставить после приёма или заказа") else tr("Средний рейтинг:") + " %.1f ★".format(java.util.Locale.US, d.num("rating") ?: 0.0), 13.sp, Muted) } }
-                if (!own && !demo) Column(Modifier.fillMaxWidth().tap { off = true }.glass().padding(20.dp, 16.dp)) { Txt(tr("Были на приёме вне HealKap?"), 17.sp, weight = FontWeight.SemiBold); Txt(tr("Оставьте отзыв и приложите консультативный лист. После проверки он появится здесь"), 14.sp, Muted, modifier = Modifier.padding(top = 3.dp)) }
-                if (l.isEmpty()) Nothing(tr("Отзывов пока нет"), tr("Отзыв появится после приёма или заказа и проверки HealKap")) else l.forEach { r -> Block { Column(Modifier.padding(16.dp)) {
+                Row(Modifier.fillMaxWidth().glass().padding(16.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) { Box(Modifier.size(45.dp).glass(CircleShape), Alignment.Center) { Ic(R.drawable.ic_star, 21.dp) }; Column { val n = d.int("reviews") ?: 0; Txt(if (n == 0) tr("Отзывов пока нет") else rate(d), 15.sp, weight = FontWeight.SemiBold); Txt(if (n == 0) tr(if (clinic && !center) "Отзыв можно оставить после заказа" else "Отзыв можно оставить после приёма или заказа") else tr("Средний рейтинг:") + " %.1f ★".format(java.util.Locale.US, d.num("rating") ?: 0.0), 13.sp, Muted) } }
+                if (!own && !demo && (!clinic || center)) Column(Modifier.fillMaxWidth().tap { off = true }.glass().padding(20.dp, 16.dp)) { Txt(tr("Были на приёме вне HealKap?"), 17.sp, weight = FontWeight.SemiBold); Txt(tr("Оставьте отзыв и приложите консультативный лист. После проверки он появится здесь"), 14.sp, Muted, modifier = Modifier.padding(top = 3.dp)) }
+                if (l.isEmpty()) Nothing(tr("Отзывов пока нет"), tr(if (clinic && !center) "Отзыв появится после заказа и проверки HealKap" else "Отзыв появится после приёма или заказа и проверки HealKap")) else l.forEach { r -> Block { Column(Modifier.padding(16.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) { Avatar(r.text("author"), r.str("photo"), 45.dp); Column(Modifier.weight(1f)) { Txt(r.text("author").ifEmpty { tr("Пациент") }, 15.sp, weight = FontWeight.SemiBold); Txt(tr(when (r.str("kind")) { "order" -> "Покупка в HealMarket"; "visit" -> "Приём подтверждён документом"; "appointment" -> if (clinic) "Визит в медцентр" else "Приём у врача"; else -> "Отзыв" }), 13.sp, Muted) } }
                 Gap(10.dp); Txt(r.text("body"), 15.sp); Row(Modifier.fillMaxWidth().padding(top = 10.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) { Txt(instant(r.str("created_at"))?.let { dayName(it.day()) }.orEmpty(), 13.sp, Muted); Stars(r.int("rating") ?: 0, 14.dp) } } } } } }
         } } }
@@ -144,6 +147,21 @@ fun JsonElement.specs() = (listOf(text("specialty")) + strings("specialtiesExtra
     }
     if (book) BookSheet(d, all) { book = false }
     if (off) OfflineReview(d) { off = false }
+}
+
+/** Филиалы аптеки и лаборатории: адрес, открыто ли сейчас, телефон. Нажатие на часы открывает неделю. */
+@Composable private fun Places(list: List<JsonElement>) {
+    var week by remember { mutableStateOf<JsonElement?>(null) }; if (list.isEmpty()) return
+    Title(tr(if (list.size > 1) "Филиалы" else "Контакты"))
+    Block { list.forEachIndexed { i, b -> val address = b.text("address"); val phone = b.text("phone"); val end = i == list.lastIndex
+        SetRow(R.drawable.ic_pinf, if (list.size > 1) tr(b.text("name")) else tr("Адрес"), note = address.ifEmpty { tr("Не указан") }, onClick = if (address.isEmpty()) null else ({ link("geo:0,0?q=" + android.net.Uri.encode(address)) }))
+        val now = if (b.bool("allDay")) tr("Круглосуточно") else b.str("openTill")?.let { tr("Открыто до {1}", it) } ?: tr("Закрыто")
+        SetRow(R.drawable.ic_clock, tr("График работы"), note = now + if (b.bool("duty")) " · " + tr("Дежурная аптека") else "", last = end && phone.isEmpty(), onClick = { week = b })
+        if (phone.isNotEmpty()) SetRow(R.drawable.ic_phone, tr("Номер телефона"), note = phone, last = end, onClick = { link("tel:" + phone.filter { it.isDigit() || it == '+' }) }) } }
+    week?.let { b -> Sheet({ week = null }) { Txt(tr("График работы"), 19.sp, weight = FontWeight.Bold, modifier = Modifier.padding(6.dp, 4.dp, 6.dp, 14.dp))
+        fun spans(l: List<JsonElement>) = l.map { r -> r.items().map { (it as JsonPrimitive).content } }.joinToString(", ") { tr("с {1} до {2}", it[0], it[1]) }
+        val breaks = b.list("breaks")
+        Block { (1..7).forEach { n -> SetRow(null, weekday(LocalDate.of(2024, 1, n)), note = spans(b.at("week").list("${n % 7}")).ifEmpty { tr("Выходной") }, last = n == 7 && breaks.isEmpty()) }; if (breaks.isNotEmpty()) SetRow(null, tr("Перерыв"), note = spans(breaks), last = true) } } }
 }
 
 @Composable private fun About(d: JsonElement, all: List<JsonElement>, work: List<JsonElement>) {

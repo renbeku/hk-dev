@@ -25,7 +25,8 @@ import settings from './pages/settings.mjs';
 import staff from './pages/staff.mjs';
 import devices from './pages/devices.mjs';
 import history from './pages/history.mjs';
-import { LANG, tr } from './i18n.mjs';
+import { PAGE_NEEDS } from './kinds.mjs';
+import { LANG, center, has, setKind, tr } from './i18n.mjs';
 import { langLine, setSlim, slim } from './look.mjs';
 import { search } from './search.mjs';
 import './update.mjs';
@@ -38,8 +39,8 @@ const PAGES = { home, rooms, board: (el, ctx) => (me.member ? board : calendar)(
 const NAV = [['home', 'home', tr('Главная')], ['board', 'board', tr('Запись'), 'appts.view'], ['rooms', 'door', tr('Кабинеты'), 'appts.view', true], ['patients', 'user', tr('Пациенты'), 'patients', true], ['waits', 'queue', tr('Лист ожидания'), 'appts.view', true], ['greetings', 'gift', tr('Поздравления'), 'greet', true], ['hours', 'clock', tr('График'), 'branch.hours'], ['shifts', 'plan', tr('Смены'), 'appts.view', true], ['chats', 'chat', tr('Сообщения'), 'chats'], ['doctors', 'doc', tr('Врачи'), 'doctors'], ['branches', 'pin', tr('Филиалы'), 'staff'], ['page', 'page', tr('Страница'), 'profile.edit'], ['services', 'price', tr('Услуги и цены'), 'profile.edit', true], ['posts', 'post', tr('Посты'), 'posts'], ['orders', 'bag', tr('Заказы'), 'orders'], ['reviews', 'star', tr('Отзывы')], ['notices', 'bell', tr('Уведомления'), 'notices'],
   ['staff', 'team', tr('Персонал'), 'staff.view'], ['devices', 'screen', tr('Устройства'), 'staff'], ['history', 'log', tr('История'), 'audit.view'], ['healpay', 'coin', 'HealPay'], ['settings', 'gear', tr('Настройки')]];
 /** Есть ли право. Общий вход медцентра может всё, кроме сотрудников, отделений и истории. general: записи в сам медцентр, у них нет ни филиала, ни отделения. branch.hours: часы своего филиала, заведующему они закрыты. */
-const can = (p) => !p || (p === 'general' ? can('appts.view') && !me.member?.bounded : p === 'branch.hours' ? can('schedule.edit') && me.member?.reach !== 'departments' : p === 'doctors' ? (!!me.member && can('appts.view')) || can('doctors.manage') : p === 'staff' ? !!me.member : p === 'owner' ? me.member?.role === 'owner' : p === 'rooms' ? me.member?.role === 'owner' || ['manager', 'chief'].includes(me.member?.post) : !me.member && /^(audit|staff|departments)\.|^pay$/.test(p) ? false : !me.member || me.member.permissions.includes(p));
-const visible = (name) => { const n = NAV.find((x) => x[0] === name); return !!n && can(n[3]) && (!n[4] || !!me.member); };
+const can = (p) => !p || (p === 'general' ? has('booking') && can('appts.view') && !me.member?.bounded : p === 'branch.hours' ? can('schedule.edit') && me.member?.reach !== 'departments' : p === 'doctors' ? has('doctors') && ((!!me.member && can('appts.view')) || can('doctors.manage')) : p === 'staff' ? !!me.member : p === 'owner' ? me.member?.role === 'owner' : p === 'rooms' ? has('booking') && (me.member?.role === 'owner' || ['manager', 'chief'].includes(me.member?.post)) : !me.member && /^(audit|staff|departments)\.|^pay$/.test(p) ? false : !me.member || me.member.permissions.includes(p));
+const visible = (name) => { const n = NAV.find((x) => x[0] === name); return !!n && (!PAGE_NEEDS[name] || has(PAGE_NEEDS[name])) && can(n[3]) && (!n[4] || !!me.member); };
 // Разделы с вкладками: в меню один пункт, у каждой вкладки своё право.
 const TABS = { patients: ['patients', 'waits', 'greetings'], doctors: ['doctors', 'shifts'], branches: ['branches', 'hours'], page: ['page', 'posts', 'reviews'] };
 const titleOf = (name) => NAV.find((x) => x[0] === name)[2];
@@ -64,7 +65,7 @@ const placeName = () => (!picks() ? me.branches?.map((b) => b.name).join(', ') :
 function drawPlace() { const b = $('#place b'); if (b) { b.textContent = placeName(); $('#place').title = `${tr('Филиал')}: ${placeName()}`; } }
 function choosePlace() {
   const item = (id, name, note) => html`<li><button type="button" data-k="pick" data-id="${id}" aria-pressed="${id === place()}"><div><b>${name}</b>${note && html`<small>${note}</small>`}</div>${id === place() && icon('ok')}</button></li>`;
-  dialog(tr('Выберите филиал'), html`<ul class="rows places">${me.branches.map((b) => item(b.id, b.name, b.address))}${item('', tr('Все филиалы'), tr('Записи, врачи и кабинеты всех филиалов вместе'))}</ul>`, {
+  dialog(tr('Выберите филиал'), html`<ul class="rows places">${me.branches.map((b) => item(b.id, b.name, b.address))}${item('', tr('Все филиалы'), center ? tr('Записи, врачи и кабинеты всех филиалов вместе') : tr('Все филиалы вместе'))}</ul>`, {
     onClick: (b, close) => { setPlace(b.dataset.id); close(); drawPlace(); go(cur); } });
 }
 
@@ -218,7 +219,7 @@ function showCounts() {
 async function poll() {
   if (!me || locked) return;
   const who = me;
-  const watching = me.member && can('appts.view');
+  const watching = me.member && has('booking') && can('appts.view');
   const [n, list, asked, wait] = await Promise.all([can('notices') ? get('/app/notifications?lang=' + LANG).catch(() => null) : null, can('chats') ? get('/app/chats').catch(() => null) : null, watching ? get('/app/clinic/asks').catch(() => null) : null, watching && can('appts.manage') ? get('/app/clinic/appts/waiting').catch(() => null) : null]);
   if (me !== who) return;
   if (asked) counts.board = asked.length + (wait || []).length;
@@ -281,6 +282,7 @@ async function enter() {
   const s = await get('/app/clinic/state');
   if (s.locked) return showLock(s.name, s.pin, s.ways);
   const [user, info, branches] = await Promise.all([get('/app/me'), get('/app/clinic/me'), getBranches()]);
+  if (setKind(info.clinic.kind)) return location.reload();   // на этом компьютере был вход другого учреждения: слова и разделы у него свои
   loadPlace(info.member.id, branches, info.member.role === 'owner');
   start({ ...user, ...info, branches });
 }
@@ -291,6 +293,7 @@ function first(note = '') {
 
 async function accept(user) {
   if (user.role === 'clinic') {
+    if (setKind()) return location.reload();
     if (!locked || !me) return start(await api('GET', '/app/me'));   // в ответе на вход нет минут до блокировки
     if (user.id !== me.id) { localStorage.removeItem(LOCKED); localStorage.setItem(NAME, user.login || ''); return restart(); }   // вошёл другой медцентр: начинаем с чистой страницы
     return reveal();
@@ -349,7 +352,7 @@ async function boot() {
   try {
     const user = await api('GET', '/app/me');
     // В браузере сеанс общий с приложением HealKap: чужой сеанс не трогаем, пока человек сам не войдёт как медцентр.
-    if (user.role === 'clinic') start(user); else (shared || name !== null ? login() : first());
+    if (user.role === 'clinic') { if (setKind()) return location.reload(); start(user); } else (shared || name !== null ? login() : first());
   }
   catch (e) {
     if (e.status === 401) return name ? login(tr('Кабинет закрыт. Введите пароль снова'), null, name) : shared ? login() : first();

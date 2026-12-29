@@ -3,7 +3,7 @@ import { $, api, avatar, clock, confirmDialog, dayLong, dayShort, dialog, draw, 
 import { E2, ready, restoreDialog, safetyDialog } from '../secure.mjs';
 import { statusTag } from '../appts.mjs';
 import { hm, local } from '../day.mjs';
-import { matches, serviceText, tr } from '../i18n.mjs';
+import { has, matches, serviceText, tr } from '../i18n.mjs';
 
 const KIND = { photo: tr('Фото'), video: tr('Видео'), voice: tr('Голосовое сообщение'), doc: tr('Документ'), geo: tr('Место на карте'), call: tr('Звонок') };
 const LIMIT = { image: 10, video: 25, document: 15 };   // МБ, как на сервере
@@ -86,7 +86,7 @@ export default async function (el, { me, can, go, arg, alive, refreshCounts }) {
   const seenText = (d) => (d.peerTyping ? (d.peerTypingKind === 'voice' ? tr('записывает голосовое…') : tr('печатает…')) : d.peerOnline ? tr('в сети') : d.peerLastSeen ? tr('был(а) ') + when(d.peerLastSeen) : '');
   function renderThread(c) {
     const write = state === 'ready' && !c.request && !c.blocked;
-    draw($('#thread', el), html`<header><button class="round" data-list aria-label="${tr('Назад')}">${icon('left')}</button>${avatar(c.peer.name, c.peer.avatar)}<div><b>${c.peer.name}</b><small id="seen"></small></div>${me.member && can('appts.view') && !c.request && html`<button class="round" data-appts aria-label="Записи пациента" title="Записи пациента">${icon('board')}</button>`}<button class="round" data-safe aria-label="Шифрование переписки">${icon('lock')}</button></header><div id="keych"></div><div id="msgs">${loading}</div>
+    draw($('#thread', el), html`<header><button class="round" data-list aria-label="${tr('Назад')}">${icon('left')}</button>${avatar(c.peer.name, c.peer.avatar)}<div><b>${c.peer.name}</b><small id="seen"></small></div>${me.member && has('booking') && can('appts.view') && !c.request && html`<button class="round" data-appts aria-label="Записи пациента" title="Записи пациента">${icon('board')}</button>`}<button class="round" data-safe aria-label="Шифрование переписки">${icon('lock')}</button></header><div id="keych"></div><div id="msgs">${loading}</div>
       ${c.request ? html`<div class="ask"><p>Человек просит разрешения написать вам. Имя откроется, когда вы примете запрос.</p><button class="btn" data-req="decline">Отклонить</button><button class="btn primary" data-req="accept">Принять</button></div>` : write ? html`<form class="composer"><button type="button" class="round" data-file aria-label="Прикрепить файл">${icon('clip')}</button><textarea rows="1" maxlength="4000" placeholder="Сообщение" aria-label="Сообщение">${drafts.get(c.id) || ''}</textarea><button class="round send" aria-label="Отправить">${icon('send')}</button><input type="file" multiple hidden></form>`
         : html`<p class="empty">${c.blocked ? tr('Вы заблокировали этого собеседника') : tr('Чтобы писать, откройте переписку на этом компьютере')}</p>`}`);
     if (write) { grow(); if (matchMedia('(pointer:fine)').matches) $('textarea', el).focus(); }   // на телефоне клавиатуру открывает сам человек

@@ -1,6 +1,7 @@
 // Названия ролей и прав. Сами права проверяет сервер (server/src/clinic.js), здесь только подписи и скрытие лишнего.
 import { html } from './core.mjs';
-import { tr, word } from './i18n.mjs';
+import { KIND_RIGHTS, POSTS_OF, fitKind } from './kinds.mjs';
+import { KIND, center, tr, word } from './i18n.mjs';
 
 export const PERM = { 'appts.view': tr('Видеть записи пациентов'), 'appts.manage': tr('Записывать, переносить и отменять'), patients: tr('База пациентов и телефоны'), greet: tr('Поздравлять пациентов'), 'schedule.edit': tr('Менять график и окна'), chats: tr('Переписка с пациентами и врачами'), notices: tr('Уведомления медцентра'), 'doctors.manage': tr('Добавлять и исключать врачей'), 'profile.edit': tr('Страница, услуги и цены'), posts: tr('Посты в ленте'), orders: tr('Заказы и товары'), 'audit.view': tr('История действий'), 'staff.view': tr('Видеть своих сотрудников'), 'staff.manage': tr('Добавлять и менять своих сотрудников'), 'departments.manage': tr('Создавать и менять отделения'), pay: tr('Зарплаты и расходы') };
 export const ROLE = { owner: tr('Владелец'), admin: tr('Администратор'), custom: tr('Свои права'), healkap: 'HealKap' };
@@ -30,9 +31,13 @@ export const POST_ABOUT = {
   reception: tr('Подтверждает, переносит и отменяет записи, видит пациентов. График врачей не меняет, переписку не видит.'),
   other: tr('Для бухгалтера, маркетолога и других. Права выбираете вы.'),
 };
+/** Должности этого учреждения. */
+export const POSTS = POSTS_OF[KIND];
+if (!center) Object.assign(POST_ABOUT, { manager: tr('Руководит филиалом: ведёт часы работы, товары и заказы, принимает администратора. Управляющий в филиале один.'),
+  admin: KIND === 'lab' ? tr('Ведёт базу пациентов и переписку. Остальное открывает владелец. Администратор в филиале один.') : tr('Ведёт переписку. Заказы и остальное открывает владелец. Администратор в филиале один.') });
 /** Кем управляет этот человек и кого он может принять. */
-export const appoints = (me) => (me.role === 'owner' ? Object.keys(POST) : UNDER[me.post] || []);
-export const hires = (me) => (me.role === 'owner' ? Object.keys(POST) : HIRES[me.post] || []);
+export const appoints = (me) => (me.role === 'owner' ? POSTS : (UNDER[me.post] || []).filter((p) => POSTS.includes(p)));
+export const hires = (me) => (me.role === 'owner' ? POSTS : (HIRES[me.post] || []).filter((p) => POSTS.includes(p)));
 /** Должность словами. У «другой должности» своё название, у владельца должности нет. */
 export const postOf = (m) => (m.role === 'owner' ? ROLE.owner : m.post === 'other' ? word(m.position) || m.roleName || POST.other : POST[m.post] || ROLE[m.role]);
 /** Уточнение к должности, если оно есть и не повторяет её. */
@@ -48,9 +53,9 @@ export const deptLine = (me) => me.member?.reach === 'departments' && html`<p cl
 export const CLINIC = { created: tr('Создан'), pending: tr('Ожидает подтверждения'), review: tr('На проверке'), active: tr('Активен'), suspended: tr('Приостановлен'), blocked: tr('Заблокирован'), archived: tr('В архиве') };
 export const PLAN = { free: 'Free', light: 'Light', pro: 'Pro' };
 /** Права, которые возможны при этой должности и границе: остальные сервер не даст. */
-export const fits = (post, whole) => Object.keys(PERM).filter((k) => (whole || !WHOLE_ONLY.includes(k)) && (!LEAD_ONLY[k] || LEAD_ONLY[k].includes(post)));
+export const fits = (post, whole) => fitKind(Object.keys(PERM), KIND).filter((k) => (center || !k.startsWith('staff.') || post === 'manager') && (whole || !WHOLE_ONLY.includes(k)) && (!LEAD_ONLY[k] || LEAD_ONLY[k].includes(post)));
 /** Права должности. wide: открыты все филиалы. */
-export const rightsOf = (post, wide) => POST_RIGHTS[post].filter((k) => wide || !SHARED.includes(k));
+export const rightsOf = (post, wide) => (center ? POST_RIGHTS : KIND_RIGHTS[KIND])[post].filter((k) => wide || !SHARED.includes(k));
 /** Должность человека из персонала (/app/clinic/people): у сотрудника с входом из списка, у врача специальность, у остальных как записали. */
 export const workOf = (p) => (p.kind === 'login' ? jobOf(p) : p.kind === 'doctor' ? word(p.specialty) || tr('Врач') : word(p.position));
 /** Галочки прав. mine: права, которые может дать тот, кто назначает; остальных он не даёт и не забирает, поэтому такие галочки только показаны. */

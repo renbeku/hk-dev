@@ -6,7 +6,7 @@ import { tx, HttpError, keyId, PHONE_PATTERN, validateReason } from '../lib.js';
 import { sealStr, openStr } from '../filekey.js';
 import { rotateDue } from './e2ee.js';
 import { CLINIC_COOKIE, CLINIC_PERMISSIONS, DEVICE_COOKIE, OPEN_STATUS, branchScope, clinicAudit, createClinicSession, viewScope, WHOLE_ONLY, doctorScope, endSessions, fitPost, forRight, needStepup, permsOf, rightsOf } from '../clinic.js';
-import { BY_POST, DEPTS, POSTS, POST_REACH, SHARED, SINGLE, WIDE, acting, actions, bossOf, hires, over, postNow, stands, under, ENTRY } from '../clinic-posts.js';
+import { BY_POST, DEPTS, POSTS, POST_REACH, SHARED, WIDE, acting, actions, bossOf, hires, isClinic, over, postNow, postOk, single, stands, under, ENTRY } from '../clinic-posts.js';
 import { checkKey, issueKey, takeKey, revokeKeys } from '../clinic-keys.js';
 import { endActing, keepActing, staffOf } from '../clinic-acting.js';
 import { CODE, saveCode, useCode, waysOf } from '../clinic-code.js';
@@ -38,10 +38,10 @@ const contact = (cfg, m, f) => { if (!m[f + '_enc'] || !cfg.fileKey) return ''; 
 const same = (a, b) => a.length === b.length && a.every((x) => b.includes(x));
 /** all: все сотрудники медцентра, по ним находится руководитель. rightsChanged: права отличаются от прав должности. */
 export const memberOut = (cfg, m, all) => ({ id: m.id, name: m.full_name, photo: photoUrl(m.id, m.photo_v), position: m.position, role: m.role, post: m.post, roleId: m.role_id, roleName: m.role_name ?? null, branchIds: m.branch_ids, wide: m.wide, reach: m.reach, departmentIds: m.dept_ids, departments: m.dept_names, doctorId: m.doctor_id, boss: bossOf(m, all),
-  permissions: permsOf(m), rightsChanged: m.role !== 'owner' && m.post !== 'other' && !same(permsOf(m), rightsOf(m.post, m.reach, m.wide)), status: m.status, phone: contact(cfg, m, 'phone'), email: contact(cfg, m, 'email'),
+  permissions: permsOf(m), rightsChanged: m.role !== 'owner' && m.post !== 'other' && !same(permsOf(m), rightsOf(m.post, m.reach, m.wide, m.kind)), status: m.status, phone: contact(cfg, m, 'phone'), email: contact(cfg, m, 'email'),
   startedOn: m.started, accessUntil: m.until_day, createdAt: m.created_at, lastSeenAt: m.last_seen ?? null, keyUntil: m.key_until ?? null,
   acting: m.act_for ? { name: m.act_for, post: m.act_post, until: m.act_until } : null, substitute: m.sub_name ? { name: m.sub_name, until: m.sub_until } : null });
-export const MEMBERS = `SELECT m.*, m.dept_list AS dept_ids, ARRAY(SELECT d.name FROM clinic_departments d WHERE d.id = ANY(m.dept_list) ORDER BY lower(d.name)) AS dept_names, r.name AS role_name, (SELECT ${PHOTO_V('p.updated_at')} FROM clinic_photos p WHERE p.member_id = m.id) AS photo_v, to_char(m.started_on, 'YYYY-MM-DD') AS started, to_char(m.ended_on, 'YYYY-MM-DD') AS ended, to_char(CASE WHEN EXISTS (SELECT 1 FROM clinic_acting x WHERE x.member_id = m.id AND x.temp) THEN m.access_until AT TIME ZONE c.timezone ELSE m.access_until::timestamp END - interval '1 day', 'YYYY-MM-DD') AS until_day, (SELECT max(last_seen_at) FROM clinic_devices d WHERE d.member_id = m.id) AS last_seen,
+export const MEMBERS = `SELECT m.*, c.kind, m.dept_list AS dept_ids, ARRAY(SELECT d.name FROM clinic_departments d WHERE d.id = ANY(m.dept_list) ORDER BY lower(d.name)) AS dept_names, r.name AS role_name, (SELECT ${PHOTO_V('p.updated_at')} FROM clinic_photos p WHERE p.member_id = m.id) AS photo_v, to_char(m.started_on, 'YYYY-MM-DD') AS started, to_char(m.ended_on, 'YYYY-MM-DD') AS ended, to_char(CASE WHEN EXISTS (SELECT 1 FROM clinic_acting x WHERE x.member_id = m.id AND x.temp) THEN m.access_until AT TIME ZONE c.timezone ELSE m.access_until::timestamp END - interval '1 day', 'YYYY-MM-DD') AS until_day, (SELECT max(last_seen_at) FROM clinic_devices d WHERE d.member_id = m.id) AS last_seen,
     a.post AS act_post, af.full_name AS act_for, to_char(a.until AT TIME ZONE c.timezone - interval '1 day', 'YYYY-MM-DD') AS act_until, sb.full_name AS sub_name, to_char(s.until AT TIME ZONE c.timezone - interval '1 day', 'YYYY-MM-DD') AS sub_until,
     (SELECT max(expires_at) FROM clinic_keys k WHERE k.member_id = m.id AND k.used_at IS NULL AND k.revoked_at IS NULL AND k.expires_at > now()) AS key_until
   FROM (SELECT m.*, ${DEPTS} AS dept_list, ${WIDE} AS wide FROM clinic_members m) m JOIN clinics c ON c.user_id = m.clinic_id LEFT JOIN clinic_roles r ON r.id = m.role_id
@@ -242,8 +242,8 @@ export default async function (app) {
   app.get('/me', staff(), async (req) => {
     const { member: m, device: d, session: s, user } = req.auth;
     await oldProgram(req);
-    const c = (await db.query(`SELECT c.number, c.status, u.login, coalesce((SELECT plan_id FROM subscriptions s WHERE s.user_id = u.id AND s.effective_at <= now() ORDER BY s.effective_at DESC LIMIT 1), 'free') AS plan, (SELECT r.name FROM clinic_members x JOIN clinic_roles r ON r.id = x.role_id WHERE x.id = $2) AS role_name, (SELECT ${PHOTO_V('p.updated_at')} FROM clinic_photos p WHERE p.member_id = $2) AS photo_v, (SELECT json_build_object('name', f.full_name, 'until', to_char(a.until AT TIME ZONE c.timezone - interval '1 day', 'YYYY-MM-DD')) FROM clinic_members m ${acting('member_id', 'a')} JOIN clinic_members f ON f.id = a.for_id WHERE m.id = $2) AS acting, (SELECT coalesce(json_agg(d.name ORDER BY d.name), '[]') FROM clinic_departments d WHERE d.id = ANY($3)) AS departments FROM clinics c JOIN users u ON u.id = c.user_id WHERE c.user_id = $1`, [user.id, m.id, m.dept_ids])).rows[0];
-    return { member: { id: m.id, name: m.full_name, photo: photoUrl(m.id, c.photo_v), position: m.position, role: m.role, post: postNow(m), acting: c.acting, roleName: c.role_name, permissions: m.permissions, reach: m.reach, departments: m.reach === 'departments' ? c.departments : [], departmentIds: m.dept_ids, branchIds: m.branch_ids, wide: m.wide, doctorId: m.doctor_id, bounded: !!(doctorScope(req) || branchScope(req)), somePatients: (({ doctors, wide }) => !!doctors || !wide)(forRight(m, 'patients')) }, device: d, lockMinutes: s.lockMinutes, pin: s.pin, ways: await waysOf(db, m.id), clinic: { number: clinicNumber(c.number), status: c.status, plan: c.plan } };
+    const c = (await db.query(`SELECT c.number, c.kind, to_char(c.license_until, 'YYYY-MM-DD') AS license, c.status, u.login, coalesce((SELECT plan_id FROM subscriptions s WHERE s.user_id = u.id AND s.effective_at <= now() ORDER BY s.effective_at DESC LIMIT 1), 'free') AS plan, (SELECT r.name FROM clinic_members x JOIN clinic_roles r ON r.id = x.role_id WHERE x.id = $2) AS role_name, (SELECT ${PHOTO_V('p.updated_at')} FROM clinic_photos p WHERE p.member_id = $2) AS photo_v, (SELECT json_build_object('name', f.full_name, 'until', to_char(a.until AT TIME ZONE c.timezone - interval '1 day', 'YYYY-MM-DD')) FROM clinic_members m ${acting('member_id', 'a')} JOIN clinic_members f ON f.id = a.for_id WHERE m.id = $2) AS acting, (SELECT coalesce(json_agg(d.name ORDER BY d.name), '[]') FROM clinic_departments d WHERE d.id = ANY($3)) AS departments FROM clinics c JOIN users u ON u.id = c.user_id WHERE c.user_id = $1`, [user.id, m.id, m.dept_ids])).rows[0];
+    return { member: { id: m.id, name: m.full_name, photo: photoUrl(m.id, c.photo_v), position: m.position, role: m.role, post: postNow(m), acting: c.acting, roleName: c.role_name, permissions: m.permissions, reach: m.reach, departments: m.reach === 'departments' ? c.departments : [], departmentIds: m.dept_ids, branchIds: m.branch_ids, wide: m.wide, doctorId: m.doctor_id, bounded: !!(doctorScope(req) || branchScope(req)), somePatients: (({ doctors, wide }) => !!doctors || !wide)(forRight(m, 'patients')) }, device: d, lockMinutes: s.lockMinutes, pin: s.pin, ways: await waysOf(db, m.id), clinic: { number: clinicNumber(c.number), kind: c.kind, licenseUntil: m.role === 'owner' || m.post === 'manager' ? c.license : null, status: c.status, plan: c.plan } };
   });
   app.post('/logout', staff(), async (req, reply) => {
     await db.query('UPDATE sessions SET revoked_at = now() WHERE id = $1', [req.auth.session.id]);
@@ -310,9 +310,10 @@ export default async function (app) {
     const me = req.auth.member, owner = me.role === 'owner', post = b.post ?? (b.role && b.role !== cur.role ? (b.role === 'admin' ? 'admin' : 'other') : cur.post ?? (cur.role && (cur.role === 'admin' ? 'admin' : 'other')));
     if (!post) throw new HttpError(400, 'post_required');
     if (!owner && !under(me).includes(post)) throw new HttpError(403, 'not_subordinate');
-    const roleId = post === 'other' ? (b.roleId === undefined ? cur.role_id : b.roleId) ?? null : null, reach = POST_REACH[post] ?? b.reach ?? (post === cur.post ? cur.reach : 'clinic');
+    if (!postOk(post, me.kind)) throw new HttpError(400, 'post_closed');
+    const roleId = post === 'other' ? (b.roleId === undefined ? cur.role_id : b.roleId) ?? null : null, reach = POST_REACH[post] ?? (isClinic(me.kind) ? b.reach : null) ?? (post === cur.post ? cur.reach : 'clinic');
     const place = await placeOf(q, req, b, cur, post, reach);
-    let base = rightsOf(post, reach, place.wide);
+    let base = rightsOf(post, reach, place.wide, me.kind);
     if (roleId) {
       const r = (await q.query('SELECT permissions FROM clinic_roles WHERE id = $1 AND clinic_id = $2', [roleId, mid(req)])).rows[0];
       if (!r) throw new HttpError(404, 'role_not_found');
@@ -322,7 +323,7 @@ export default async function (app) {
     const had = cur.permissions || [], may = (p) => owner || had.includes(p) || BY_POST.includes(p) || (me.permissions.includes(p) && (place.wide || !SHARED.includes(p)));
     if (b.permissions && !b.permissions.every(may)) throw new HttpError(403, 'rights_exceed');
     const changed = post !== cur.post || roleId !== (cur.role_id ?? null);
-    return { role: post === 'admin' ? 'admin' : 'custom', roleId, post, reach, ...place, permissions: fitPost(b.permissions ?? (changed ? base.filter(may) : had), post, reach) };
+    return { role: post === 'admin' ? 'admin' : 'custom', roleId, post, reach, ...place, permissions: fitPost(b.permissions ?? (changed ? base.filter(may) : had), post, reach, me.kind) };
   }
   /** Филиалы и отделения сотрудника. Пустой список филиалов означает все, такое бывает у «другой должности» и у прежних сотрудников:
    * остальным филиал назначают всегда, чтобы новый филиал не открылся им сам. Администратору владелец может открыть все филиалы вместе с будущими,
@@ -359,7 +360,7 @@ export default async function (app) {
   }
   /** Управляющий и главврач в филиале один. Все изменения сотрудников идут под одним замком медцентра, поэтому проверки достаточно. */
   async function seat(q, m) {
-    if (!SINGLE.includes(m.post) || !['invited', 'active'].includes(m.status)) return;
+    if (!single(m) || !['invited', 'active'].includes(m.status)) return;
     if ((await q.query(`SELECT 1 FROM clinic_members WHERE clinic_id = $1 AND post = $2 AND id <> $3 AND status IN ('invited','active') AND (branch_ids && $4 OR branch_ids = '{}' OR $4 = '{}'::uuid[]) LIMIT 1`, [m.clinic_id, m.post, m.id, m.branch_ids])).rowCount) throw new HttpError(409, m.post + '_exists');
   }
   /** Сотрудник после сохранения обязан остаться подчинённым: нельзя назначить равного, старшего или вывести человека за свою границу. */
@@ -538,10 +539,11 @@ export default async function (app) {
   });
 
   // ---- Безопасность организации ----
-  const settings = async (id) => (await db.query(`SELECT c.lock_minutes AS "lockMinutes", c.shared_login AS "sharedLogin", u.pw_hash IS NOT NULL AS "hasPassword" FROM clinics c JOIN users u ON u.id = c.user_id WHERE c.user_id = $1`, [id])).rows[0];
+  const settings = async (id) => (await db.query(`SELECT c.kind, c.lock_minutes AS "lockMinutes", c.shared_login AS "sharedLogin", u.pw_hash IS NOT NULL AS "hasPassword" FROM clinics c JOIN users u ON u.id = c.user_id WHERE c.user_id = $1`, [id])).rows[0];
   app.get('/settings', staff(), (req) => settings(mid(req)));
   app.put('/settings', critical({ schema: { body: obj({ lockMinutes: { type: 'integer', minimum: 1, maximum: 60 }, sharedLogin: { type: 'boolean' } }, ['lockMinutes', 'sharedLogin']) } }), async (req) => {
     const id = mid(req), before = await settings(id), b = req.body;
+    if (b.sharedLogin && !isClinic(before.kind)) throw new HttpError(409, 'no_shared_login');
     await tx(db, async (q) => {
       await q.query('UPDATE clinics SET lock_minutes = $2, shared_login = $3, updated_at = now() WHERE user_id = $1', [id, b.lockMinutes, b.sharedLogin]);
       if (!b.sharedLogin) await q.query(`UPDATE sessions SET revoked_at = now() WHERE user_id = $1 AND kind = 'app' AND revoked_at IS NULL`, [id]);

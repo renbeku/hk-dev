@@ -772,7 +772,7 @@
   function authorHead(a) {
     postAuthors[a.id] = a;
     const doc = DOCS.find(x => x.uid === a.id), name = esc(a.name || '');
-    return `<span class="ava">${doc ? avaHTML(doc) : (i => (a.avatar ? phAva(esc(a.avatar), ' alt=""', i) : i))(`<span class="ini">${esc((a.name || '?').replace(/^Dr /, '').slice(0, 1))}</span>`)}</span><span class="who"><b data-no-i18n>${name}${doc ? ' ' + badgeOf(doc) : ''}</b><small>${a.role === 'clinic' ? 'Медцентр' : 'Врач'}</small></span>`;
+    return `<span class="ava">${doc ? avaHTML(doc) : (i => (a.avatar ? phAva(esc(a.avatar), ' alt=""', i) : i))(`<span class="ini">${esc((a.name || '?').replace(/^Dr /, '').slice(0, 1))}</span>`)}</span><span class="who"><b data-no-i18n>${name}${doc ? ' ' + badgeOf(doc) : ''}</b><small>${a.role === 'clinic' ? orgName(a.org) : 'Врач'}</small></span>`;
   }
   window.hkAuthorHeads = () => document.querySelectorAll('[data-post-by]').forEach(el => { const a = postAuthors[el.dataset.postBy]; if (a) el.innerHTML = authorHead(a); });
   function hkPostHTML(p) {

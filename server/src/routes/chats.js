@@ -5,6 +5,7 @@ import { tx, HttpError, ONLINE } from '../lib.js';
 import { sendStored } from '../media.js';
 import { pushToUsers } from '../push.js';
 import { entitlements } from './billing.js';
+import { ORG } from '../org.js';
 import { AVATAR_URL } from './app-avatar.js';
 import { careName, pubName } from '../names.js';
 import { notDemo } from '../demo.js';
@@ -148,14 +149,14 @@ export default async function (app) {
     const me = req.auth.user;
     const nick = req.query.nick.trim().replace(/^@/, '').toLowerCase();
     if (!APP_ROLES.includes(me.role)) throw new HttpError(403, 'app_accounts_only');
-    const u = (await db.query(`SELECT u.id, u.login, u.role, ${AVATAR_URL('u')} AS avatar, hk_care_name(u.display_name, u.role) AS name,
+    const u = (await db.query(`SELECT u.id, u.login, u.role, ${ORG('u')} AS org, ${AVATAR_URL('u')} AS avatar, hk_care_name(u.display_name, u.role) AS name,
         (u.role IN ('doctor','clinic') AND EXISTS (SELECT 1 FROM profiles p WHERE p.user_id = u.id)) AS pro
       FROM users u
       WHERE u.login = $1 AND u.id <> $2 AND u.role = ANY($3) AND u.status = 'active' AND u.is_open AND NOT u.demo
         AND (u.dm_policy = 'all' OR (u.role IN ('doctor','clinic') AND EXISTS (SELECT 1 FROM profiles p WHERE p.user_id = u.id)))
         AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE (b.blocker_id = $2 AND b.blocked_id = u.id) OR (b.blocker_id = u.id AND b.blocked_id = $2))`, [nick, me.id, APP_ROLES])).rows[0];
     if (!u) throw new HttpError(404, 'user_not_found');
-    return { id: u.id, nick: u.login, avatar: u.avatar || null, role: u.role, ...(u.pro ? { name: u.name, pro: true } : {}) };
+    return { id: u.id, nick: u.login, avatar: u.avatar || null, role: u.role, ...(u.org ? { org: u.org } : {}), ...(u.pro ? { name: u.name, pro: true } : {}) };
   });
 
   // Принять запрос на переписку или отклонить его (отклонённая переписка скрывается у получателя; отправитель об этом не узнаёт).

@@ -18,9 +18,13 @@ const PLANS = {
 };
 const planW = d => PLANS[d.plan].w;
 const ORGS = DOCS.filter(d => d.org);
+/* Вид учреждения: роль у всех одна, clinic. В аптеке и лаборатории нет врачей, записи на приём и отзывов о приёме (clinic/kinds.mjs). */
+const ORG_NAME = { clinic: 'Медцентр', pharmacy: 'Аптека', lab: 'Лаборатория' };
+const orgName = k => ORG_NAME[k] || ORG_NAME.clinic;
+const isCenter = d => !!d && !!d.org && (d.okind || 'clinic') === 'clinic';
 const clinicOf = d => ORGS.find(c => c.staff.includes(d.id));
 /* Записаться можно к врачу, который подключён к медцентру, или в медцентр, где есть такие врачи. То же правило проверяет сервер. */
-const canBook = d => !d.uid || (!d.demo && (d.org ? d.staff.length > 0 : !!clinicOf(d)));   // к демо аккаунту записаться нельзя, сервер тоже не даст
+const canBook = d => !d.uid || (!d.demo && (d.org ? isCenter(d) && d.staff.length > 0 : !!clinicOf(d)));   // к демо аккаунту записаться нельзя, сервер тоже не даст
 /* Своя страница врача или медцентра в справочнике (у пациента её нет). */
 const myDoc = () => DOCS.find(d => d.uid && (d.me || (window.HK_UID && d.uid === window.HK_UID))) || null;
 const phoneOf = d => d.phone || '';
@@ -200,7 +204,7 @@ const specsOf = d => (d.specs && d.specs.length ? d.specs : [d.spec]);
 const hasSpec = (d, s) => specsOf(d).includes(s);
 const subOf = d => d.org ? `${d.spec}${d.city ? `, г. ${d.city}` : ''}` : `${specsOf(d).join(', ')}${d.exp ? `, стаж ${d.exp} ${yrs(d.exp)}` : ''}`;
 // Галочка у имени: синяя у медийной личности при любой подписке; у остальных врачей и медцентров с сервера только после проверки документов, цвет по подписке.
-const tickOf = d => !d || d.celebrity ? 'media' : d.uid && !d.verified ? '' : d.plan || 'media';
+const tickOf = d => !d || d.celebrity ? 'media' : d.uid && !d.verified && !(d.demo && d.plan === 'pro') ? '' : d.plan || 'media';   // у демо с Pro галочка только для вида, рядом всегда метка «Демо»
 // Метка «Демо» стоит отдельно от имени: длинное имя обрезается многоточием, метка видна всегда.
 const nameTag = (d, name = d.org ? d.full : d.short) => d.demo ? `<span class="nm-demo"><span>${name.replace(/ · Демо$/, '')}</span><i class="me-tag">Демо</i></span>` : name;
 const badgeOf = d => tickOf(d) && icon('verified-' + tickOf(d), 'badge');
@@ -210,17 +214,27 @@ const esc = t => t.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, 
 const clip = (t, n) => t.length <= n ? t : `<span data-full="${esc(t)}">${t.slice(0, n).trim()} <span class="more-link">... ещё</span></span>`;
 
 /* Бегущие капсулы: фото, имя и под ним специальность; у медцентра город. Вид в docs/BUTTONS.md */
+const ROW_MAX = 24;   // столько капсул держим в ряду вместе с демо: полный круг идёт около десяти минут, больше только нагружало бы телефон
+let rowTurn = Math.floor(Math.random() * 1000), rowAt = 0;
 function renderStories() {
-  // Два ряда: сверху медцентры, под ними врачи. Внутри ряда порядок по тарифу. Пустой ряд скрыт (.stories:empty).
-  const row = org => DOCS.filter(d => !!d.org === org && planW(d) > 0).sort((x, y) => planW(y) - planW(x) || x.id - y.id).map(d => `
+  // Два ряда: сверху медцентры, под ними врачи. Внутри ряда порядок по тарифу, настоящие раньше демо. Пустой ряд скрыт (.stories:empty).
+  rowAt = Date.now();
+  const list = org => {
+    const all = DOCS.filter(d => !!d.org === org && planW(d) > 0).sort((x, y) => planW(y) - planW(x) || x.id - y.id), real = all.filter(d => !d.demo), demo = all.filter(d => d.demo);
+    const n = Math.min(demo.length, Math.max(0, ROW_MAX - real.length));   // демо занимают свободные места и сменяют друг друга
+    return real.concat(Array.from({ length: n }, (_, i) => demo[(rowTurn * n + i) % demo.length]));
+  };
+  const row = org => list(org).map(d => `
   <button class="story glass" data-action="profile" data-doc="${d.id}">
-    <span class="s-ava">${avaHTML(d)}</span>
-    <span class="s-txt"><b>${nameTag(d)}</b><small>${org ? d.city || d.spec : d.spec}</small></span>
+    <span class="s-ava">${avaHTML(d.thumb ? { ...d, photo: d.thumb } : d)}</span>
+    <span class="s-txt"><b>${nameTag(d)}</b><small>${isCenter(d) ? d.city || d.spec : d.spec}</small></span>
   </button>`).join('');
   $id('stories').innerHTML = $id('chips').innerHTML = row(true);
   $id('storiesDoc').innerHTML = $id('chipsDoc').innerHTML = row(false);
 }
 renderStories();
+// Перешли на другой экран: через минуту после прошлой смены показываем следующих демо. На открытом экране состав не меняется.
+addEventListener('screen', () => { if (Date.now() - rowAt > 60000 && DOCS.some(d => d.demo)) { rowTurn++; renderStories(); } });
 
 
 
@@ -294,9 +308,12 @@ const fold = s => String(s || '').toLowerCase().replace(/&#39;|['’`ʼ]/g, '').
 const matches = (q, text) => { const t = fold(text); return fold(q).split(' ').every(w => t.includes(w)); };
 const TR = s => (window.HK_T ? window.HK_T(s) : s);
 /** Всё, по чему находится врач или медцентр: имя, как бы его ни показали, специальность на языке интерфейса и по-русски, город на разных языках. */
-const findable = d => d.find || (d.find = fold([d.org ? 'Клиника Медцентр Медицинский центр Clinic Medical center Բժշկական կենտրոն ' + TR('Медцентр') : 'Dr Doctor Doktor Врач Բժիշկ ' + TR('Врач'), d.full, ...specsOf(d), ...specsOf(d).map(TR), d.city, d.cityWords || '', '@' + d.nick, d.address || ''].join(' ')));
+const findable = d => d.find || (d.find = fold([d.okind === 'pharmacy' ? 'Аптека Pharmacy Դեղատուն ' + TR('Аптека') : d.okind === 'lab' ? 'Лаборатория Анализы Laboratory Lab Լաբորատորիա ' + TR('Лаборатория') : d.org ? 'Клиника Медцентр Медицинский центр Clinic Medical center Բժշկական կենտրոն ' + TR('Медцентр') : 'Dr Doctor Doktor Врач Բժիշկ ' + TR('Врач'), d.full, ...specsOf(d), ...specsOf(d).map(TR), d.city, d.cityWords || '', '@' + d.nick, d.address || ''].join(' ')));
+/* Фильтры учреждений. «Аптеки» и «Лаборатории» видны, когда есть кого показать. */
+const ORG_CHIP = { 'Клиники': 'clinic', 'Аптеки': 'pharmacy', 'Лаборатории': 'lab' };
+const orgChips = () => Object.keys(ORG_CHIP).filter(c => c === 'Клиники' || DOCS.some(d => d.org && d.okind === ORG_CHIP[c]));
 const specs = ['Все', 'Клиники', ...new Set(DOCS.filter(d => !d.org).flatMap(specsOf))];
-const rebuildSpecs = () => { specs.length = 0; specs.push('Все', 'Клиники', ...[...new Set(DOCS.filter(d => !d.org).flatMap(specsOf))].sort((a, b) => a.localeCompare(b, 'ru'))); if (!specs.includes(activeSpec)) activeSpec = 'Все'; };
+const rebuildSpecs = () => { specs.length = 0; specs.push('Все', ...orgChips(), ...[...new Set(DOCS.filter(d => !d.org).flatMap(specsOf))].sort((a, b) => a.localeCompare(b, 'ru'))); if (!specs.includes(activeSpec)) activeSpec = 'Все'; };
 let activeSpec = 'Все';
 const chipsEl = $id('specChips');
 const input = $id('searchInput');
@@ -307,7 +324,7 @@ function renderDoctors() {
   const q = input.value.trim().toLowerCase();
   // Порядок — как отдал сервер: сам врач (медцентр) первым, дальше по тарифу, проверке, рейтингу и отзывам.
   const list = DOCS.filter(d =>
-    (activeSpec === 'Все' || (activeSpec === 'Клиники' ? d.org : hasSpec(d, activeSpec))) &&
+    (activeSpec === 'Все' || (ORG_CHIP[activeSpec] ? d.org && d.okind === ORG_CHIP[activeSpec] : !d.org && hasSpec(d, activeSpec))) &&
     (!q || matches(q, findable(d))));
   $id('searchCount').textContent = list.length ? `Найдено: ${list.length}` : '';
   $id('searchClear').style.visibility = input.value ? 'visible' : 'hidden';
@@ -316,7 +333,7 @@ function renderDoctors() {
   const hit = nickHit && nickHit.nick === q.replace(/^@/, '') && !list.some(d => d.uid === nickHit.id) ? `
     <button class="doc glass nick-hit" data-nick-chat="${nickHit.id}">
       <span class="doc-ava">${(i => (nickHit.avatar ? phAva(esc(nickHit.avatar), ' alt=""', i) : i))(`<span class="ini" style="--h:200">${esc(nickHit.nick[0].toUpperCase())}</span>`)}</span>
-      <span class="doc-info"><b>${nickHit.pro ? esc(nickHit.name) : '@' + esc(nickHit.nick)}</b>${nickHit.pro ? `<small class="nick">@${esc(nickHit.nick)}</small>` : ''}<small>${{ doctor: 'Врач', clinic: 'Медцентр' }[nickHit.role] || 'Пациент'}</small><span class="doc-rate">Написать</span></span>
+      <span class="doc-info"><b>${nickHit.pro ? esc(nickHit.name) : '@' + esc(nickHit.nick)}</b>${nickHit.pro ? `<small class="nick">@${esc(nickHit.nick)}</small>` : ''}<small>${{ doctor: 'Врач', clinic: orgName(nickHit.org) }[nickHit.role] || 'Пациент'}</small><span class="doc-rate">Написать</span></span>
       ${icon('chev', 'row-chev')}
     </button>` : '';
   if (hit) $id('searchCount').textContent = '';
@@ -380,9 +397,9 @@ async function loadDirectory(force) {
   rows.forEach((x, i) => {
     const mark = x.demo ? ' · Демо' : '', w = String(x.name || '').replace(/ · Демо$/, '').trim().split(/\s+/), clinic = x.kind === 'clinic';   // короткое имя метку «Демо» не теряет
     DOCS.push({ id: i, uid: x.id, org: clinic, kind: x.kind, full: x.name || 'Без имени', short: clinic ? x.name : (w.length > 1 ? `Dr ${w[1]} ${w[0]}` : w[0] ? `Dr ${w[0]}` : 'Врач') + mark, demo: !!x.demo,   // врач везде — «Dr Имя Фамилия», полное ФИО только на его странице
-      spec: clinic ? 'Медцентр' : (x.specialty || 'Врач'), specs: clinic ? [] : [x.specialty || 'Врач', ...(x.extra || [])], city: x.city, cityWords: x.cityWords || '', exp: x.experience || 0, nick: x.nick, page: x.page, plan: PLAN_MAP[x.plan] || 'free',
+      okind: clinic ? (ORG_NAME[x.org] ? x.org : 'clinic') : '', spec: clinic ? orgName(x.org) : (x.specialty || 'Врач'), specs: clinic ? [] : [x.specialty || 'Врач', ...(x.extra || [])], city: x.city, cityWords: x.cityWords || '', exp: x.experience || 0, nick: x.nick, page: x.page, plan: PLAN_MAP[x.plan] || 'free',
       rating: x.rating || 0, reviews: x.reviews || 0, address: x.address, phone: x.phone, hours: x.hours, bio: x.bio, education: x.education || [],
-      verified: x.verified, celebrity: x.celebrity, photo: x.avatar, staffU: x.staff || [], staff: [], cabinet: !!x.cabinet, hasPosts: !!x.hasPosts, hasSvc: !!x.hasServices, hasGal: !!x.hasGallery, me: !!x.me, online: !!x.online });
+      verified: x.verified, celebrity: x.celebrity, photo: x.avatar, thumb: x.thumb || '', staffU: x.staff || [], staff: [], cabinet: !!x.cabinet, hasPosts: !!x.hasPosts, hasSvc: !!x.hasServices, hasGal: !!x.hasGallery, me: !!x.me, online: !!x.online });
     idx.set(x.id, i);
   });
   ONLINE_IDS.clear(); DOCS.forEach(d => { if (d.online) ONLINE_IDS.add(d.id); });
@@ -470,10 +487,10 @@ function fillProfile(d) {
   $id('pSub').innerHTML = `<span class="sub-spec">${subOf(d)}</span><span class="sub-rate">${rateLine(d)}</span>`;
   $id('pVerified').textContent = d.demo ? 'Демо аккаунт. Запись, переписка и звонки отключены' : d.uid && !d.verified ? 'Документы ещё не проверены HealKap' : d.org ? 'Лицензия проверена!' : 'Документы проверены!';
   $id('pVerified').classList.toggle('unverified', !!(d.uid && !d.verified));
-  $id('pRating').innerHTML = d.reviews ? `<b>${d.reviews.toLocaleString('en-US')} ${revWord(d.reviews)}</b><small>Средний рейтинг: <em>${d.rating} ${icon('star')}</em></small>` : `<b>Отзывов пока нет</b><small>Отзыв можно оставить после приёма или заказа</small>`;
+  $id('pRating').innerHTML = d.reviews ? `<b>${d.reviews.toLocaleString('en-US')} ${revWord(d.reviews)}</b><small>Средний рейтинг: <em>${d.rating} ${icon('star')}</em></small>` : `<b>Отзывов пока нет</b><small>${d.org && !isCenter(d) ? 'Отзыв можно оставить после заказа' : 'Отзыв можно оставить после приёма или заказа'}</small>`;
 
   // Сначала «О враче» / «О нас». Услуги, галерея и посты — только когда в них что-то есть: пустых вкладок не показываем.
-  const tabs = [['about', d.org ? 'О нас' : 'О враче'], d.hasSvc && ['services', 'Услуги'], d.hasGal && ['gallery', 'Галерея'], d.hasPosts && ['posts', 'Посты'], ['reviews', 'Отзывы']].filter(Boolean);
+  const tabs = [['about', d.org ? 'О нас' : 'О враче'], d.hasSvc && ['services', d.okind === 'lab' ? 'Анализы' : 'Услуги'], d.hasGal && ['gallery', 'Галерея'], d.hasPosts && ['posts', 'Посты'], ['reviews', 'Отзывы']].filter(Boolean);
   const nav = $id('pTabs');
   nav.querySelectorAll('.tab').forEach(t => t.remove());
   nav.insertAdjacentHTML('beforeend', tabs.map(([k, l]) => `<button class="tab" data-tab="${k}" role="tab">${l}</button>`).join(''));
@@ -504,11 +521,14 @@ function fillProfile(d) {
       </div>
       <p data-no-i18n>${E(r.body).replace(/\n/g, '<br>')}</p>
       <div class="review-foot"><span>${ago(r.created_at)}</span>${stars(r.rating, 'Оценка:')}</div>
-    </article>`).join('') : `<div class="empty glass"><b>Отзывов пока нет</b><small>Отзыв появится после приёма или заказа и проверки HealKap</small></div>`);
+    </article>`).join('') : `<div class="empty glass"><b>Отзывов пока нет</b><small>${d.org && !isCenter(d) ? 'Отзыв появится после заказа и проверки HealKap' : 'Отзыв появится после приёма или заказа и проверки HealKap'}</small></div>`);
     const ob = $id('rvoOpen'); if (ob) ob.onclick = () => window.hkOfflineReview.open(d);
   });
 
-  if (d.org) {
+  if (d.org && !isCenter(d)) {
+    // Аптека и лаборатория: вместо врачей филиалы с часами, они приходят вместе со страницей (loadPage).
+    $id('aboutPanel').innerHTML = (d.bio ? psec('О нас', `<p class="desc p-desc frost">${orgDesc(d)}</p>`) : '') + '<div id="orgBranches"></div>';
+  } else if (d.org) {
     staffQ = staffSpec = '';
     const sp = [...new Set(d.staff.flatMap(i => specsOf(DOCS[i])))];
     const cRows = [d.phone ? row('phone', 'Номер телефона', d.phone, 'blue', `data-action="call-profile"`) : '', d.hours ? row('clock', 'График работы', d.hours, 'green', `data-info="${d.hours}"`) : '', d.address ? row('pinf', 'Адрес', d.address, 'blue', `data-info="${d.address}"`) : ''].filter(Boolean);
@@ -536,17 +556,38 @@ function fillProfile(d) {
       psec('Подробнее', pgrp([row('docs', 'Образование и сертификаты', 'Дипломы и сертификаты', '', `data-sheet="edu"`)]));
   }
 }
+/* Филиалы аптеки и лаборатории: адрес, открыто ли сейчас, телефон. Нажатие на часы открывает неделю. */
+let placesNow = [];
+function renderBranches(list, E) {
+  const box = $id('orgBranches'); if (!box) return;
+  placesNow = list;
+  const now = b => [b.allDay ? 'Круглосуточно' : b.openTill ? `Открыто до ${E(b.openTill)}` : 'Закрыто', b.duty && 'Дежурная аптека'].filter(Boolean).map(t => `<span>${t}</span>`).join('<span> · </span>');
+  box.innerHTML = list.length ? psec(list.length > 1 ? 'Филиалы' : 'Контакты', pgrp(list.flatMap((b, i) => [
+    row('pinf', list.length > 1 ? E(b.name) : 'Адрес', E(b.address) || 'Не указан', 'blue', `data-info="${E(b.address)}"`),
+    row('clock', 'График работы', now(b), b.allDay || b.openTill ? 'green' : '', `data-week="${i}"`),
+    b.phone ? row('phone', 'Номер телефона', E(b.phone), 'blue', `data-tel="${E(b.phone.replace(/[^\d+]/g, ''))}"`) : '',
+  ].filter(Boolean)))) : '';
+}
+$id('aboutPanel').addEventListener('click', e => {
+  const t = e.target.closest('[data-tel]'); if (t) { location.href = 'tel:' + t.dataset.tel; return; }
+  const w = e.target.closest('[data-week]'), b = w && placesNow[+w.dataset.week]; if (!b) return;
+  const T = v => String(v).replace(/[^\d:]/g, ''), span = ([a, z]) => `<span>с ${T(a)} до ${T(z)}</span>`;
+  const line = (name, body) => `<div class="row frost"><span class="row-text"><b>${name}</b><small>${body}</small></span></div>`;
+  window.openSheet('График работы', pgrp([...[1, 2, 3, 4, 5, 6, 0].map(d => line(['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'][d], (b.week[d] || []).map(span).join(', ') || 'Выходной')), ...((b.breaks || []).length ? [line('Перерыв', b.breaks.map(span).join(', '))] : [])]));
+});
 /* Услуги с ценами и галерея: загружаются при открытии профиля, те же данные, что на открытой странице healk.site/ник. */
 async function loadPage(d) {
   const svc = $id('servicesPanel'), gal = $id('gallery');
   const say = t => { svc.innerHTML = d.hasSvc ? `<div class="empty glass"><small>${t}</small></div>` : ''; gal.innerHTML = d.hasGal ? `<div class="empty glass"><small>${t}</small></div>` : ''; };
   say('Загружаем…');
-  if (!d.uid || !(d.hasSvc || d.hasGal)) return;
+  const places = d.org && !isCenter(d);
+  if (!d.uid || !(d.hasSvc || d.hasGal || places)) return;
   let r = null;
   try { const res = await fetch(`/api/app/profiles/${d.uid}/page`, { credentials: 'same-origin', headers: { 'x-hk-csrf': '1' } }); if (res.ok) r = await res.json(); } catch (_) {}
   if (curDoc !== d && !(curDoc && curDoc.uid === d.uid)) return;   // пока грузили, открыли другой профиль
   if (!r) return say('Нет связи с сервером. Проверьте интернет и попробуйте ещё раз.');
   const E = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  if (places) renderBranches(r.branches || [], E);
   svc.innerHTML = r.services.map(c => `
     <section class="svc frost">
       <h3>${E(c.title)}</h3>
@@ -715,7 +756,7 @@ document.addEventListener('scroll', e => {
 
 if (DOCS[0]) fillProfile(DOCS[0]);
 
-/* marketplace: товары с сервера (/api/public/market). Публикуют врачи и медцентры, каждый товар проверен модератором. */
+/* marketplace: товары с сервера (/api/public/market). Публикуют только медцентры, каждый товар проверен модератором. */
 let PRODUCTS = [];
 const pById = id => PRODUCTS.find(p => p.id === id);
 const pImg = (p, i = 0) => p && p.photos && p.photos[i] ? '/api/public/market/photo/' + p.photos[i] : '';
@@ -737,6 +778,22 @@ function renderPromo() {
 // Категории маркетплейса приходят с сервера (те же, что в форме товара).
 let cats = ['Все', 'Уход за зубами', 'Отбеливание', 'Гигиена', 'Уход за кожей', 'Витамины', 'Ортопедия', 'Приборы', 'Медтехника', 'Чекапы', 'Другое'];
 let activeCat = 'Все';
+// Порядок товаров. Сервер отдаёт новые первыми, демо товары последними; по цене сравниваем только внутри одной валюты.
+const SORTS = { new: 'Сначала новые', low: 'Сначала дешевле', high: 'Сначала дороже' };
+let marketSort = 'new';
+const marketInput = $id('marketInput');
+/** По чему находится товар: название, категория (по-русски и на языке интерфейса), продавец и его город. */
+const goodsWords = p => { const d = DOCS.find(x => x.uid === p.seller.uid); return [p.title, p.category, TR(p.category), p.kind === 'checkup' ? 'Чекап Checkup ' + TR('Чекап') : '', p.seller.name, '@' + (p.seller.login || ''), d ? d.city + ' ' + d.cityWords : ''].join(' '); };
+function marketList() {
+  const q = marketInput.value.trim(), dir = marketSort === 'high' ? -1 : 1;
+  const list = PRODUCTS.filter(p => (activeCat === 'Все' || p.category === activeCat) && (!q || matches(q, goodsWords(p))));
+  return marketSort === 'new' ? list : list.sort((a, b) => !!a.demo - !!b.demo || String(a.currency).localeCompare(String(b.currency)) || (a.price - b.price) * dir);
+}
+function resetMarket() { marketInput.value = ''; activeCat = 'Все'; marketSort = 'new'; renderMarket(); }
+marketInput.addEventListener('input', () => { renderMarket(); });
+marketInput.addEventListener('keydown', e => { if (e.key === 'Enter') marketInput.blur(); });
+$id('marketClear').addEventListener('click', e => { e.preventDefault(); marketInput.value = ''; renderMarket(); marketInput.focus(); });
+$id('products').addEventListener('click', e => { if (e.target.closest('[data-market-reset]')) resetMarket(); });
 const lsGet = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (_) { return d; } };
 /* Корзина (id товара -> количество) и избранные товары живут в аккаунте и одинаковы на всех устройствах.
    На устройстве лежит копия для каждого аккаунта (hk_market) и изменения, которые сервер ещё не получил: без сети ничего не теряется. */
@@ -870,8 +927,11 @@ function cartSync() {
 }
 function favSync() { SAVED.save(); const n = [...FAVP].filter(pById).length, c = $id('favCount'); c.textContent = n; c.classList.toggle('show', n > 0); }
 function renderMarket() {
-  { const d = $id('mFilterDot'); if (d) d.classList.toggle('show', activeCat !== 'Все'); }
-  document.getElementById('products').innerHTML = PRODUCTS.filter(p => activeCat === 'Все' || p.category === activeCat).map(p => {
+  { const d = $id('mFilterDot'); if (d) d.classList.toggle('show', activeCat !== 'Все' || marketSort !== 'new'); }
+  const q = marketInput.value.trim(), list = marketList();
+  $id('marketClear').style.visibility = marketInput.value ? 'visible' : 'hidden';
+  $id('marketCount').textContent = q && list.length ? `Найдено: ${list.length}` : '';
+  document.getElementById('products').innerHTML = list.map(p => {
     const s = sellerOf(p);
     return `
     <article class="product glass" data-product="${p.id}">
@@ -891,7 +951,7 @@ function renderMarket() {
         </div>
       </div>
     </article>`;
-  }).join('') || (activeCat === 'Все' ? `<div class="empty glass"><b>Пока нет товаров</b><small>Здесь появятся товары и чекапы врачей и медцентров. Каждый проверен HealKap</small></div>`
+  }).join('') || (q ? `<div class="empty glass"><b>Ничего не нашли</b><small>Попробуйте другое слово или сбросьте фильтры</small><button class="appt-btn glass blue" data-market-reset>Сбросить фильтры</button></div>` : activeCat === 'Все' ? `<div class="empty glass"><b>Пока нет товаров</b><small>Здесь появятся товары и чекапы медцентров. Каждый проверен HealKap</small></div>`
     : `<div class="empty glass"><b>В категории «${activeCat}» пока нет товаров</b><small>Выберите другую категорию в фильтрах</small></div>`);
   cartSync(); favSync();
 }
@@ -1044,11 +1104,12 @@ document.querySelectorAll('.scroll > .topbar').forEach(tb => {
   const calm=matchMedia('(prefers-reduced-motion: reduce)');   // «Уменьшение движения»: сами ряды стоят, листают их пальцем
   const at=x=>`translate3d(${-x}px,0,0)`;
   const all=[];
+  let k=1; try{const v=localStorage.getItem('hk_row_speed'); if(v!==null) k=Math.min(5,Math.max(0,+v/100||0))}catch(_){}   // ползунок «Скорость» в панели: доля обычной скорости, 0 строки стоят
 
   function makeRow(id,speed,group){
     const el=document.getElementById(id); if(!el) return null;
     let track=null, anim=null, n=0, loop=0, end=0, width=0, pad=0, x=0;   // x: сколько точек ряда уехало за левый край; pad: отступ слева, на широком экране под ним меню
-    const r={el,speed:Math.abs(speed),dir:Math.sign(speed),v:0,seen:false};
+    const r={el,base:Math.abs(speed),speed:Math.abs(speed)*k,dir:Math.sign(speed),v:0,seen:false};
     const place=()=>anim?pad+(anim.effect.getComputedTiming().progress||0)*loop:x;
     const set=v=>{x=v; if(track) track.style.transform=x||loop?at(x):''};
     // По кругу место держим не меньше отступа: иначе на стыке слева пусто.
@@ -1056,7 +1117,7 @@ document.querySelectorAll('.scroll > .topbar').forEach(tb => {
     r.stop=()=>{if(anim){const v=place();anim.cancel();anim=null;put(v)}};
     r.move=d=>put(x+d);
     r.run=()=>{   // медленный ход
-      if(!loop) return;
+      if(!loop||!r.speed) return;
       if(anim){ if(anim.playState!=='running') anim.play(); return; }
       const time=loop/r.speed*1000, left=r.dir>0;
       anim=track.animate([{transform:at(pad)},{transform:at(pad+loop)}],{duration:time,iterations:Infinity,direction:left?'normal':'reverse'});
@@ -1123,6 +1184,7 @@ document.querySelectorAll('.scroll > .topbar').forEach(tb => {
       };
       raf=requestAnimationFrame(step);
     };
+    g.pace=()=>{ if(raf||g.drag||wheel) return; rows.forEach(r=>r.stop()); g.sync(); };   // новая скорость с того же места; палец и толчок не прерываем
     const reset=()=>{g.halt();g.drag=null;hover=g.focus=false;g.sync()};
     for(const id in ids){
       const r=makeRow(id,ids[id],g); if(!r) continue; rows.push(r); const el=r.el;
@@ -1156,8 +1218,12 @@ document.querySelectorAll('.scroll > .topbar').forEach(tb => {
       new IntersectionObserver(es=>{r.seen=es[es.length-1].isIntersecting;g.sync()}).observe(el);
     }
     rows.forEach(r=>r.start());
-    all.push({sync:g.sync,reset,rows});
+    all.push({sync:g.sync,pace:g.pace,reset,rows});
   }
+  window.hkRowSpeed=pct=>{
+    const v=Math.min(5,Math.max(0,+pct/100||0)); if(v===k) return; k=v;
+    all.forEach(g=>{ g.rows.forEach(r=>{r.speed=r.base*k}); g.pace(); });
+  };
   // Вернулись на экран: пауза от прошлого касания снята, ряд едет с того же места.
   addEventListener('screen',()=>all.forEach(g=>g.reset()));
   document.addEventListener('visibilitychange',()=>all.forEach(g=>g.sync()));

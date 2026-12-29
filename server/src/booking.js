@@ -107,7 +107,8 @@ export async function target(q, id, clinicId) {
   if (!u) throw new HttpError(404, 'not_found');
   await notDemo(q, id, clinicId);
   if (u.role === 'clinic') {
-    if ((await q.query('SELECT 1 FROM clinics WHERE user_id = $1', [id])).rowCount) throw new HttpError(409, 'choose_doctor');
+    const org = (await q.query('SELECT kind FROM clinics WHERE user_id = $1', [id])).rows[0];
+    if (org) throw new HttpError(409, org.kind === 'clinic' ? 'choose_doctor' : 'no_booking');   // в аптеку не записываются, запись в лабораторию будет отдельной
     if (!(await q.query(`SELECT 1 FROM clinic_staff s JOIN users d ON d.id = s.doctor_id AND d.status = 'active' AND d.is_open WHERE s.clinic_id = $1`, [id])).rowCount) throw new HttpError(409, 'not_connected');
     return { id, place: null };
   }

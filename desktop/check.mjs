@@ -12,6 +12,13 @@ const root = path.join(dir, '..'), ui = path.join(root, 'clinic');
 const files = [...['main.cjs', 'preload.cjs', 'proxy.cjs', 'update.cjs', 'test-window.cjs', 'test-update.mjs', 'test-reopen.mjs', 'test-download.cjs'].map((f) => path.join(dir, f)), ...readdirSync(ui, { recursive: true }).filter((f) => f.endsWith('.mjs')).map((f) => path.join(ui, f))];
 for (const f of files) execFileSync(process.execPath, ['--check', f], { stdio: 'inherit' });
 execFileSync(process.execPath, [path.join(dir, 'test-download.cjs')], { stdio: 'inherit' });
+// Имя из общего модуля кабинета, использованное без import, роняет раздел только при открытии, node --check этого не видит.
+const mjs = files.filter((f) => f.startsWith(ui)).map((f) => [path.relative(ui, f), readFileSync(f, 'utf8')]);
+const names = new Set(mjs.flatMap(([, s]) => [...s.matchAll(/^export (?:async )?(?:const|let|function\*?) (\w+)/gm)].map((m) => m[1])));
+for (const [f, s] of mjs) for (const n of names) {
+  if (!new RegExp(`(?:\\$\\{|[(,=?:&|!\\[]|\\breturn|\\bawait|=>)\\s*${n}(?:\\(|\\s+(?:\\?|&&|\\|\\|))`).test(s)) continue;
+  assert.match(s, new RegExp(`import\\s*\\{[^}]*\\b${n}\\b|function\\*? ${n}\\(|(?:const|let) [^;\\n]*?\\b${n}\\b\\s*[=,}\\]]|\\(\\{?[\\w\\s,]*\\b${n}\\b[\\w\\s,]*\\}?\\)\\s*(?:=>|\\{)|\\b${n} =>`), `${f}: ${n} без import`);
+}
 
 for (const p of ['/api/app/me', '/api/public/config', '/clinic/api/app/clinic/me']) assert.ok(apiAllowed(p), p);
 for (const p of ['/api/panel/accounts', '/clinic/api/panel/clinics', '/clinic/api/health', '/api/health', '/garant/', '/api/app']) assert.ok(!apiAllowed(p), p);

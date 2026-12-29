@@ -5,11 +5,11 @@ import { hm, local } from '../day.mjs';
 import { deptLine } from '../perms.mjs';
 import { OCCASION } from './greetings.mjs';
 import { ageText, filterForm, numeric } from '../patient-filters.mjs';
-import { serviceText, tr, word } from '../i18n.mjs';
+import { center, has, serviceText, tr, word } from '../i18n.mjs';
 
 const PAGE = 50;
 export default async function (el, { me, can, go, arg, alive }) {
-  draw(el, html`<header class="head"><div><h1>Пациенты</h1><p class="muted">${(me.member?.somePatients ?? me.member?.bounded) ? tr('Пациенты ваших филиалов и врачей. Телефоны и заметки на сервере зашифрованы') : tr('База всего медцентра. Телефоны и заметки на сервере зашифрованы')}</p>${deptLine(me)}</div><div class="tools">${can('owner') && html`<button class="btn" data-closed>Закрытые карточки</button>`}<button class="btn primary" data-new>Добавить пациента</button></div></header>
+  draw(el, html`<header class="head"><div><h1>Пациенты</h1><p class="muted">${(me.member?.somePatients ?? me.member?.bounded) ? center ? tr('Пациенты ваших филиалов и врачей. Телефоны и заметки на сервере зашифрованы') : tr('Пациенты вашего филиала. Телефоны и заметки на сервере зашифрованы') : tr('База всего медцентра. Телефоны и заметки на сервере зашифрованы')}</p>${deptLine(me)}</div><div class="tools">${can('owner') && html`<button class="btn" data-closed>Закрытые карточки</button>`}<button class="btn primary" data-new>Добавить пациента</button></div></header>
     <div class="tools svc-tools"><input class="search" type="search" maxlength="80" placeholder="ФИО, телефон, номер или имя в HealKap" aria-label="Поиск пациента"><button class="chip" data-filters aria-expanded="false">${icon('filter')}<span>Фильтры</span></button></div><form class="card pfilters" id="filters" hidden></form><section class="card table-wrap" id="base">${loading}</section>`);
   const input = $('.search', el), box = $('#base', el), [{ tz, today }, branches] = await Promise.all([get('/app/schedule'), getBranches()]), many = branches.length > 1;
   let list = [], end = false, turn = 0, wait = 0, filters = {}, stop = () => {};
@@ -20,7 +20,7 @@ export default async function (el, { me, can, go, arg, alive }) {
     if (!alive() || my !== turn) return;
     list = more ? [...list, ...r] : r; end = r.length < PAGE;
     draw(box, list.length ? html`<table class="list people"><thead><tr><th>№</th><th>ФИО</th><th>Ник</th><th>Город</th><th>Телефон</th><th>Дата рождения</th><th>Пол</th>${many && html`<th>Филиал</th>`}<th>Посещения</th></tr></thead><tbody>${list.map((p) => html`<tr data-id="${p.id}"><td>${p.number}</td><td><button class="link" data-id="${p.id}">${p.name}</button></td><td>${p.nick && '@' + p.nick}</td><td>${word(p.city)}</td><td class="nowrap">${p.phone}</td><td class="nowrap">${p.birth && html`${numeric(p.birth)}<small>${ageText(p.birth, today)}</small>`}</td><td>${word(p.sex)}</td>${many && html`<td>${p.branches.map(word).join(', ')}</td>`}
-      <td class="nowrap">${p.visits > 0 && html`${plural(p.visits, tr('раз'), tr('раза'), tr('раз'))}<small>${tr`Был ${day(p.last)}`}</small>`}${p.next && html`<small>${tr`Записан на ${day(p.next)}`}</small>`}</td></tr>`)}</tbody></table>${!end && html`<button class="btn" data-more>Показать ещё</button>`}` : empty(input.value.trim() || names() ? tr('Никого не нашли') : tr('Пациентов пока нет. Они появятся после первой записи')));
+      <td class="nowrap">${p.visits > 0 && html`${plural(p.visits, tr('раз'), tr('раза'), tr('раз'))}<small>${tr`Был ${day(p.last)}`}</small>`}${p.next && html`<small>${tr`Записан на ${day(p.next)}`}</small>`}</td></tr>`)}</tbody></table>${!end && html`<button class="btn" data-more>Показать ещё</button>`}` : empty(input.value.trim() || names() ? tr('Никого не нашли') : has('booking') ? tr('Пациентов пока нет. Они появятся после первой записи') : tr('Пациентов пока нет')));
   }
   function add() {
     dialog(tr('Новый пациент'), html`${patientFields()}${many && html`<label>Филиал<select name="branchId" required><option value="">${tr('Выберите филиал')}</option>${branches.map((b) => html`<option value="${b.id}" ${b.id === place() ? 'selected' : ''}>${b.name}</option>`)}</select></label>`}<p class="muted small">Аккаунт HealKap пациенту не создаётся.</p><div class="actions"><button type="button" class="btn" data-k="close">Назад</button><button type="button" class="btn primary" data-k="save">Добавить</button></div>`, {
@@ -32,7 +32,7 @@ export default async function (el, { me, can, go, arg, alive }) {
       <div class="actions">${can('appts.manage') && html`<button type="button" class="btn" data-k="book">Записать к врачу</button><button type="button" class="btn" data-k="wait">В лист ожидания</button>`}<button type="button" class="btn primary" data-k="save">Сохранить</button></div>
       ${p.greet.length > 0 && html`<div class="actions wrap">${p.greet.map((k) => html`<button type="button" class="btn" data-k="greet" data-id="${k}">${tr`Поздравить: ${OCCASION[k]}`}</button>`)}</div>`}
       ${p.greetings.length > 0 && html`<h3>Поздравления</h3><ul class="rows">${p.greetings.map((g) => html`<li><div><b>${OCCASION[g.occasion] || g.occasion}</b><small>${when(g.at)}</small></div></li>`)}</ul>`}
-      <h3>Записи</h3>${p.appts.length ? html`<ul class="rows">${p.appts.map((a) => { const t = local(a.at, a.tz); return html`<li><button type="button" data-k="appt" data-id="${a.id}" data-day="${a.day}"><div><b>${dayShort(t.day)}, ${hm(t.min)}</b><small>${[a.doctor, serviceText(a.service)].filter(Boolean).join(', ')}</small></div>${statusTag(a.status)}</button></li>`; })}</ul>` : empty(tr('Записей нет'))}
+      ${has('booking') && html`<h3>Записи</h3>${p.appts.length ? html`<ul class="rows">${p.appts.map((a) => { const t = local(a.at, a.tz); return html`<li><button type="button" data-k="appt" data-id="${a.id}" data-day="${a.day}"><div><b>${dayShort(t.day)}, ${hm(t.min)}</b><small>${[a.doctor, serviceText(a.service)].filter(Boolean).join(', ')}</small></div>${statusTag(a.status)}</button></li>`; })}</ul>` : empty(tr('Записей нет'))}`}
       ${can('owner') && html`<div class="actions erase"><button type="button" class="btn" data-k="remove">Стереть по просьбе пациента</button></div>`}`, {
       onClick: (b, close, d) => {
         const k = b.dataset.k;
@@ -73,7 +73,7 @@ export default async function (el, { me, can, go, arg, alive }) {
   const showCount = () => { toggle.classList.toggle('on', names() > 0); $('span', toggle).textContent = names() ? tr`Фильтры: ${names()}` : tr('Фильтры'); };
   async function openFilters() {
     const on = panel.hidden;
-    if (on && !panel.childElementCount) { const [cities, doctors] = await Promise.all([get('/app/clinic/patients/cities'), get('/app/clinic/doctors')]); draw(panel, filterForm(cities, doctors, branches)); }
+    if (on && !panel.childElementCount) { const [cities, doctors] = await Promise.all([get('/app/clinic/patients/cities'), has('doctors') ? get('/app/clinic/doctors') : []]); draw(panel, filterForm(cities, doctors, branches)); }
     panel.hidden = !on; toggle.setAttribute('aria-expanded', on);
   }
   const apply = () => { filters = Object.fromEntries([...new FormData(panel)].filter(([, v]) => v !== '').map(([k, v]) => [k, k.startsWith('age') ? +v : v])); showCount(); return run(null, () => load()); };

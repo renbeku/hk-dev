@@ -56,6 +56,7 @@ export const post = (u, b = {}) => api('POST', u, b);
 export const putJson = (u, b) => api('PUT', u, b);
 
 const ERR = {
+  section_closed: tr('Этого раздела нет в вашем кабинете'), post_closed: tr('Такой должности здесь нет'), admin_exists: tr('В этом филиале администратор уже есть. Сначала смените ему должность или приостановите доступ'),
   locked: tr('Экран закрыт. Подтвердите личность'), cancelled: tr('Отменено'), missing_permission: tr('У вас нет этого права. Обратитесь к владельцу медцентра'), clinic_staff_login: tr('Общий вход выключен владельцем. Войдите как сотрудник'),
   bad_key: tr('Ключ не подошёл: проверьте его или попросите новый'), access_closed: tr('Доступ закрыт. Обратитесь к владельцу медцентра'), device_pending: tr('Устройство ждёт подтверждения владельца. После этого войдите ещё раз'), device_blocked: tr('Это устройство заблокировано владельцем'), current_device: tr('Это устройство, за которым вы сейчас работаете'),
   passkey_failed: tr('Passkey не подошёл. Попробуйте ещё раз'), passkey_cancelled: tr('Passkey не подтверждён. Попробуйте ещё раз'), passkey_exists: tr('На этом устройстве ваш Passkey уже есть. Войдите по Passkey'), passkey_unsupported: tr('Здесь нельзя использовать Passkey. Откройте healk.site/clinic в новом браузере'), challenge_expired: tr('Время вышло. Попробуйте ещё раз'),

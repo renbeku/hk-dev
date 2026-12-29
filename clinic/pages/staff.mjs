@@ -2,11 +2,11 @@
 import { $, api, avatar, dialog, draw, empty, get, getBranches, html, loading, place, post, putJson, run, tag, toast } from '../core.mjs';
 import { departments } from './departments.mjs';
 import { cutNote, day, lost, memberCard, memberForm, standLine, status, unlogin, warnKey } from '../member.mjs';
-import { PERM, POST, appoints, hires, permBoxes, postOf, readPerms, workOf } from '../perms.mjs';
+import { PERM, POST, POSTS, appoints, hires, permBoxes, postOf, readPerms, workOf } from '../perms.mjs';
 import { afterCut } from '../secure.mjs';
 import { teamCard, teamSteps, tree } from '../team.mjs';
 import { personForm } from '../people.mjs';
-import { tr, word } from '../i18n.mjs';
+import { center, tr, word } from '../i18n.mjs';
 import { costs, salaries } from './pay.mjs';
 import personPage from './person.mjs';
 
@@ -20,17 +20,17 @@ export default async function (el, page) {
   draw(el, loading);
   const owner = me.role === 'owner', edits = can('staff.manage') && hires(me).length > 0, builds = can('departments.manage');
   const ctx = { me, members: [], people: [], roles: [], branches: [], depts: [], doctors: [], done: async (text) => { if (text) toast(text); await load(); }, history: can('audit.view') ? (id) => go('history', id) : null, pay: can('pay') ? (key) => go('staff', { person: key }) : null };
-  const TABS = [['tree', tr('Структура')], ['list', tr('Список')], ...(me.post === 'admin' ? [] : [['departments', tr('Отделения')]]), ...(can('pay') ? [['pay', tr('Зарплаты')], ['costs', tr('Расходы')]] : [])], OWN = ['departments', 'pay', 'costs'], want = { q: '', branch: place(), post: '', dept: '', status: 'work' };
+  const TABS = [['tree', tr('Структура')], ['list', tr('Список')], ...(me.post === 'admin' || !center ? [] : [['departments', tr('Отделения')]]), ...(can('pay') ? [['pay', tr('Зарплаты')], ['costs', tr('Расходы')]] : [])], OWN = ['departments', 'pay', 'costs'], want = { q: '', branch: place(), post: '', dept: '', status: 'work' };
   let tab = 'tree', box = null, month = arg?.month || null;
   async function load() {
-    const [members, roles, branches, d, crew] = await Promise.all([get('/app/clinic/members'), owner ? get('/app/clinic/roles') : [], getBranches(), get('/app/clinic/departments'), get('/app/clinic/people')]);
+    const [members, roles, branches, d, crew] = await Promise.all([get('/app/clinic/members'), owner && center ? get('/app/clinic/roles') : [], getBranches(), center ? get('/app/clinic/departments') : { departments: [], doctors: [] }, get('/app/clinic/people')]);
     if (!alive()) return;
     // Временный вход врача на время замещения в персонале не отдельный человек, но карточка входа нужна.
     const seen = new Set(crew.map((p) => p.memberId)), extra = members.filter((m) => m.status !== 'dismissed' && !seen.has(m.id)).map((m) => ({ ...m, key: 'm:' + m.id, kind: 'login', memberId: m.id, over: false }));
     Object.assign(ctx, { people: [...crew, ...extra], members, roles, branches, depts: d.departments, doctors: d.doctors });
     if (!OWN.includes(tab)) render();
   }
-  const top = () => html`<header class="head"><div><h1>Персонал</h1><p class="muted">${owner ? tr('Все, кто работает в медцентре. Врачи видят всё в телефоне, медсёстрам и охране вход не нужен') : me.post === 'head' ? tr('Ваше отделение и его врачи') : edits ? tr('Все, кто работает в вашем филиале. Меняете вы своих подчинённых') : tr('Все, кто работает в вашем филиале. Новых сотрудников принимает управляющий или владелец')}</p></div>${tab === 'departments' ? builds && html`<button class="btn primary" data-newdept>Создать отделение</button>` : !OWN.includes(tab) && edits && html`<div class="tools"><button class="btn" data-newplain>Добавить без входа</button><button class="btn primary" data-new>Добавить сотрудника</button></div>`}</header>
+  const top = () => html`<header class="head"><div><h1>Персонал</h1><p class="muted">${owner && !center ? tr('Все, кто работает у вас. Фармацевтам, лаборантам и курьерам вход не нужен') : owner ? tr('Все, кто работает в медцентре. Врачи видят всё в телефоне, медсёстрам и охране вход не нужен') : me.post === 'head' ? tr('Ваше отделение и его врачи') : edits ? tr('Все, кто работает в вашем филиале. Меняете вы своих подчинённых') : tr('Все, кто работает в вашем филиале. Новых сотрудников принимает управляющий или владелец')}</p></div>${tab === 'departments' ? builds && html`<button class="btn primary" data-newdept>Создать отделение</button>` : !OWN.includes(tab) && edits && html`<div class="tools"><button class="btn" data-newplain>Добавить без входа</button><button class="btn primary" data-new>Добавить сотрудника</button></div>`}</header>
       <div class="bar"><div class="chips">${TABS.map(([k, t]) => html`<button class="chip ${k === tab ? 'on' : ''}" data-tab="${k}" aria-pressed="${k === tab}">${t}</button>`)}</div></div>`;
   async function show(k) {
     tab = k; box = null;
@@ -49,10 +49,10 @@ export default async function (el, page) {
     }
     const pick = (name, label, all, items) => html`<select data-f="${name}" aria-label="${label}"><option value="">${all}</option>${items.map(([k, t]) => html`<option value="${k}" ${want[name] === k ? 'selected' : ''}>${t}</option>`)}</select>`;
     const nurses = owner ? ctx.members.filter((m) => m.post === 'other' && !m.doctorId && ['active', 'invited', 'suspended'].includes(m.status) && NURSE.test(m.position)) : [];
-    draw(el, html`${top()}${nurses.length > 0 && html`<section class="card"><h2>Медсёстрам вход не нужен</h2><p class="muted">Их можно оставить в персонале без входа в кабинет. Оклад и начисления сохранятся</p><ul class="rows">${nurses.map((m) => html`<li>${avatar(m.name, m.photo)}<div><b>${m.name}</b><small>${postOf(m)}</small></div><button class="btn small" data-plain="${m.id}">Оставить без входа</button></li>`)}</ul></section>`}<div class="bar filters"><input type="search" data-f="q" value="${want.q}" placeholder="Поиск по имени" aria-label="Поиск по имени" maxlength="80">${pick('post', tr('Должность'), tr('Все должности'), [...Object.entries(POST), ['doctor', tr('Врач')], ['plain', tr('Без входа')]])}
+    draw(el, html`${top()}${nurses.length > 0 && html`<section class="card"><h2>Медсёстрам вход не нужен</h2><p class="muted">Их можно оставить в персонале без входа в кабинет. Оклад и начисления сохранятся</p><ul class="rows">${nurses.map((m) => html`<li>${avatar(m.name, m.photo)}<div><b>${m.name}</b><small>${postOf(m)}</small></div><button class="btn small" data-plain="${m.id}">Оставить без входа</button></li>`)}</ul></section>`}<div class="bar filters"><input type="search" data-f="q" value="${want.q}" placeholder="Поиск по имени" aria-label="Поиск по имени" maxlength="80">${pick('post', tr('Должность'), tr('Все должности'), [...POSTS.map((p) => [p, POST[p]]), ...(center ? [['doctor', tr('Врач')]] : []), ['plain', tr('Без входа')]])}
         ${ctx.depts.length > 0 && pick('dept', tr('Отделение'), tr('Все отделения'), ctx.depts.map((d) => [d.id, d.name]))}<select data-f="status" aria-label="Статус">${Object.entries(STATUS).map(([k, t]) => html`<option value="${k}" ${want.status === k ? 'selected' : ''}>${t}</option>`)}</select></div>
       <section class="card" id="people"></section>
-      ${owner && html`<section class="card"><div class="split"><h2>Наборы прав</h2><button class="btn small" data-newrole>Создать набор</button></div><p class="muted">Готовые права для других должностей: бухгалтера, маркетолога и так далее</p>${ctx.roles.length ? html`<ul class="rows">${ctx.roles.map((r) => html`<li><button data-open data-r="${r.id}"><div><b>${r.name}</b><small>${r.permissions.map((p) => PERM[p]).join(', ') || tr('Без прав')}</small></div>${tag(tr('Назначен: ') + r.members)}</button></li>`)}</ul>` : empty(tr('Например: «Бухгалтер» или «Менеджер». Набор можно назначить нескольким сотрудникам'))}</section>`}`);
+      ${owner && center && html`<section class="card"><div class="split"><h2>Наборы прав</h2><button class="btn small" data-newrole>Создать набор</button></div><p class="muted">Готовые права для других должностей: бухгалтера, маркетолога и так далее</p>${ctx.roles.length ? html`<ul class="rows">${ctx.roles.map((r) => html`<li><button data-open data-r="${r.id}"><div><b>${r.name}</b><small>${r.permissions.map((p) => PERM[p]).join(', ') || tr('Без прав')}</small></div>${tag(tr('Назначен: ') + r.members)}</button></li>`)}</ul>` : empty(tr('Например: «Бухгалтер» или «Менеджер». Набор можно назначить нескольким сотрудникам'))}</section>`}`);
     people();
   }
   function people() {

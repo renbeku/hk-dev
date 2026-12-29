@@ -1,4 +1,4 @@
-// Маркетплейс: кто публикует, модерация новых товаров и изменений, видимость по тарифу, заказы и их статусы.
+// HealMarket: кто публикует, модерация новых товаров и изменений, видимость по тарифу, заказы и их статусы.
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { setup, Client, ENV, Authenticator, cli, tokenFrom, decide } from './helpers.js';
@@ -19,11 +19,13 @@ before(async () => {
     U[name] = { c, id };
   };
   await mk('Пациент', '+37499800001');
-  await mk('Врач', '+37499800002', 'doctor');
+  await mk('Клиника', '+37499800002', 'clinic');
   await mk('Медцентр', '+37499800003', 'clinic');
   await mk('ВрачFree', '+37499800004', 'doctor');
+  await mk('КлиникаFree', '+37499800005', 'clinic');
+  await mk('ВрачPro', '+37499800006', 'doctor');
   const token = tokenFrom(cli('owner-init', 'Gor'));
-  const k1 = new Authenticator();
+  const k1 = S.key = new Authenticator();
   const c = new Client(app); await c.enroll(token, k1); await c.enroll(token, new Authenticator());
   S.owner = new Client(app); await S.owner.login(k1); await S.owner.stepup(k1);
   for (const [name, perms] of [['mod', ['moderate']], ['other', ['records']]]) {
@@ -32,15 +34,15 @@ before(async () => {
     await S[name].enroll(tokenFrom(inv.json.inviteLink), k); await S[name].login(k);
   }
   const plan = (id, p) => db.query(`INSERT INTO subscriptions(user_id, plan_id, effective_at) VALUES($1,$2, now() - interval '1 minute')`, [id, p]);
-  await plan(U['Врач'].id, 'light'); await plan(U['Медцентр'].id, 'pro');
+  await plan(U['Клиника'].id, 'light'); await plan(U['Медцентр'].id, 'pro'); await plan(U['ВрачPro'].id, 'pro');
 });
 after(async () => { await app.close(); await db.end(); });
 
 const photo = async (c) => (await c.upload('/api/app/market/photos', PNG)).json.id;
 const item = (photos, over = {}) => ({ title: 'Ирригатор для зубов', category: 'Приборы', price: 15000, oldPrice: 18000, descr: 'Хороший прибор', specs: [['Режимы', '3']], photos, ...over });
 
-test('публикуют только врач и медцентр с возможностью тарифа; лимит товаров по тарифу', async () => {
-  const P = U['Пациент'].c, F = U['ВрачFree'].c, D = U['Врач'].c;
+test('публикует только медцентр с возможностью тарифа; лимит товаров по тарифу', async () => {
+  const P = U['Пациент'].c, F = U['КлиникаFree'].c, D = U['Клиника'].c;
   assert.equal((await P.upload('/api/app/market/photos', PNG)).json.error, 'not_pro');
   assert.equal((await F.upload('/api/app/market/photos', PNG)).json.error, 'not_in_plan', 'на бесплатном тарифе публикации нет');
   const my = (await D.get('/api/app/market/my')).json;
@@ -59,13 +61,35 @@ test('публикуют только врач и медцентр с возмо
   U.p1 = r.json.id;
   assert.deepEqual((await new Client(app).get('/api/public/market')).json.products, [], 'на проверке — в витрине не видно');
   // лимит: Light — 10 товаров
-  await db.query(`INSERT INTO account_feature_overrides(user_id, feature_key, value) VALUES($1,'marketplace.items','1')`, [U['Врач'].id]);
+  await db.query(`INSERT INTO account_feature_overrides(user_id, feature_key, value) VALUES($1,'marketplace.items','1')`, [U['Клиника'].id]);
   assert.equal((await D.post('/api/app/market/products', item([await photo(D)]))).json.error, 'items_limit');
-  await db.query(`DELETE FROM account_feature_overrides WHERE user_id = $1`, [U['Врач'].id]);
+  await db.query(`DELETE FROM account_feature_overrides WHERE user_id = $1`, [U['Клиника'].id]);
+});
+
+test('врач не продаёт ни на какой подписке: ни добавить, ни изменить, ни вернуть; в подписке товаров нет, прежний заказ он завершает', async () => {
+  const { c: V, id } = U['ВрачPro'], C = U['Медцентр'].c, P = U['Пациент'];
+  assert.equal((await V.upload('/api/app/market/photos', PNG)).json.error, 'not_pro');
+  assert.equal((await V.post('/api/app/market/products', item(['00000000-0000-4000-8000-000000000000']))).json.error, 'not_pro');
+  const my = (await V.get('/api/app/market/my')).json; assert.equal(my.can, false); assert.equal(my.reason, 'not_pro');
+  // товар, который остался у врача мимо миграции: не виден, не продаётся, не возвращается
+  const p = (await db.query(`INSERT INTO products(seller_id, title, category, price, status, published_at, hidden) VALUES($1,'Маска','Приборы',10,'published',now(),true) RETURNING id`, [id])).rows[0].id;
+  assert.equal((await V.post(`/api/app/market/products/${p}/hide`, { hidden: false })).json.error, 'not_pro');
+  assert.equal((await V.put(`/api/app/market/products/${p}`, item(['00000000-0000-4000-8000-000000000000']))).json.error, 'not_pro');
+  await db.query('UPDATE products SET hidden = false WHERE id = $1', [p]);
+  assert.deepEqual((await new Client(app).get('/api/public/market')).json.products, []);
+  assert.equal((await P.c.post('/api/app/orders', { items: [{ id: p, qty: 1 }], ship: 'pickup' })).json.error, 'product_unavailable');
+  assert.equal((await S.mod.get('/api/panel/market?status=published')).json.items[0].sellerCan, false);
+  await db.query('DELETE FROM products WHERE id = $1', [p]);
+  const feats = async (c) => Object.keys((await c.get('/api/app/subscription')).json.plans.find((x) => x.id === 'pro').features);
+  assert.ok(!(await feats(V)).some((k) => k.startsWith('marketplace.'))); assert.ok((await feats(C)).includes('marketplace.items'));
+  const o = (await db.query(`INSERT INTO orders(buyer_id, seller_id, items, total, ship) VALUES($1,$2,'[{"id":"x","title":"Маска","price":10,"qty":1}]',10,'pickup') RETURNING id`, [P.id, id])).rows[0].id;
+  for (const status of ['accepted', 'ready', 'done']) assert.equal((await V.post(`/api/app/sales/${o}/status`, { status })).status, 200);
+  assert.equal((await V.get('/api/app/sales')).json.orders[0].items[0].title, 'Маска');
+  await db.query('DELETE FROM orders WHERE id = $1', [o]); await db.query('DELETE FROM notifications WHERE user_id = $1', [P.id]);
 });
 
 test('модерация: только право «moderate»; одобрение публикует, отказ — с причиной и уведомлением', async () => {
-  const D = U['Врач'].c, M = S.mod;
+  const D = U['Клиника'].c, M = S.mod;
   assert.equal((await S.other.get('/api/panel/market')).status, 403, 'без права moderate — нельзя');
   const q = (await M.get('/api/panel/market')).json.items;
   assert.equal(q.length, 1); assert.equal(q[0].title, 'Ирригатор для зубов'); assert.equal(q[0].photos.length, 1);
@@ -83,14 +107,14 @@ test('модерация: только право «moderate»; одобрени
   assert.equal((await D.put(`/api/app/market/products/${U.p1}`, item([ph]))).json.status, 'pending');
   assert.equal((await decide(M, 'market', U.p1, 'approve')).status, 200);
   const pub = (await new Client(app).get('/api/public/market')).json.products;
-  assert.equal(pub.length, 1); assert.equal(pub[0].seller.uid, U['Врач'].id); assert.equal(pub[0].promo, false, 'Light — не в бегущей строке');
+  assert.equal(pub.length, 1); assert.equal(pub[0].seller.uid, U['Клиника'].id); assert.equal(pub[0].promo, false, 'Light — не в бегущей строке');
   assert.equal((await app.inject({ method: 'GET', url: `/api/public/market/photo/${pub[0].photos[0]}` })).statusCode, 200);
   const audit = (await db.query(`SELECT action FROM audit_log WHERE action LIKE 'market.%' ORDER BY id`)).rows.map((r) => r.action);
   assert.deepEqual(audit, ['market.reject', 'market.approve']);
 });
 
 test('изменения опубликованного товара: в витрине прежняя версия, пока модератор не одобрит', async () => {
-  const D = U['Врач'].c, M = S.mod, G = new Client(app);
+  const D = U['Клиника'].c, M = S.mod, G = new Client(app);
   const ph2 = await photo(D);
   const old = (await G.get('/api/public/market')).json.products[0];
   const r = await D.put(`/api/app/market/products/${U.p1}`, item([old.photos[0], ph2], { title: 'Ирригатор Pro', price: 14000 }));
@@ -114,16 +138,16 @@ test('изменения опубликованного товара: в вит�
 });
 
 test('видимость следует за правами продавца: тариф, блокировка аккаунта, снятие с продажи, блокировка модератором', async () => {
-  const D = U['Врач'].c, M = S.mod, G = new Client(app);
+  const D = U['Клиника'].c, M = S.mod, G = new Client(app);
   const count = async () => (await G.get('/api/public/market')).json.products.length;
   assert.equal(await count(), 1);
   await D.post(`/api/app/market/products/${U.p1}/hide`, { hidden: true });
   assert.equal(await count(), 0, 'снят продавцом');
   await D.post(`/api/app/market/products/${U.p1}/hide`, { hidden: false });
-  await db.query(`INSERT INTO subscriptions(user_id, plan_id, effective_at) VALUES($1,'free', now())`, [U['Врач'].id]);
+  await db.query(`INSERT INTO subscriptions(user_id, plan_id, effective_at) VALUES($1,'free', now())`, [U['Клиника'].id]);
   assert.equal(await count(), 0, 'тариф без публикации — товары скрыты, но не удалены');
   assert.equal((await D.get('/api/app/market/my')).json.products.length, 1);
-  await db.query(`INSERT INTO subscriptions(user_id, plan_id, effective_at) VALUES($1,'light', now())`, [U['Врач'].id]);
+  await db.query(`INSERT INTO subscriptions(user_id, plan_id, effective_at) VALUES($1,'light', now())`, [U['Клиника'].id]);
   assert.equal(await count(), 1, 'вернул тариф — товар снова виден');
   await db.query(`UPDATE platform_settings SET value = '["marketplace.publish"]' WHERE key = 'disabled_features'`);
   assert.equal(await count(), 0, 'возможность выключена на платформе');
@@ -132,9 +156,9 @@ test('видимость следует за правами продавца: т
   await db.query(`DELETE FROM platform_settings WHERE key = 'disabled_features'`);
   assert.equal((await app.inject({ method: 'GET', url: '/api/public/capsules' })).statusCode, 200);
   await db.query(`INSERT INTO platform_settings(key, value) VALUES('disabled_features', '[]')`);
-  await db.query(`UPDATE users SET status = 'suspended' WHERE id = $1`, [U['Врач'].id]);
+  await db.query(`UPDATE users SET status = 'suspended' WHERE id = $1`, [U['Клиника'].id]);
   assert.equal(await count(), 0, 'аккаунт заблокирован');
-  await db.query(`UPDATE users SET status = 'active' WHERE id = $1`, [U['Врач'].id]);
+  await db.query(`UPDATE users SET status = 'active' WHERE id = $1`, [U['Клиника'].id]);
   // жалоба → блокировка модератором с причиной → продавец исправляет → снова проверка
   assert.equal((await U['Пациент'].c.post('/api/app/complaints', { targetType: 'product', targetId: U.p1, text: 'Подделка' })).status, 200);
   assert.equal((await M.get('/api/panel/market?status=published')).json.items[0].complaints, 1);
@@ -167,7 +191,7 @@ test('лимит после смены тарифа: видны только п�
 });
 
 test('заказ: по продавцам, снимок цены, способ получения, статусы и уведомления', async () => {
-  const P = U['Пациент'].c, D = U['Врач'].c, C = U['Медцентр'].c;
+  const P = U['Пациент'].c, D = U['Клиника'].c, C = U['Медцентр'].c;
   const [checkup, vit] = U.clinicItems;
   assert.equal((await new Client(app).post('/api/app/orders', { items: [{ id: U.p1, qty: 1 }], ship: 'pickup' })).status, 401, 'без входа заказать нельзя');
   assert.equal((await P.post('/api/app/orders', { items: [{ id: U.p1, qty: 1 }], ship: 'delivery' })).json.error, 'addr_required');
@@ -207,7 +231,7 @@ test('заказ: по продавцам, снимок цены, способ �
 
 test('корзина и избранное: в аккаунте, одинаковы на всех устройствах, чужие не видны', async () => {
   const P = U['Пациент'].c, F = U['ВрачFree'].c, url = '/api/app/market/saved';
-  const mk = async (title, price) => (await db.query(`INSERT INTO products(seller_id, title, category, price, status, published_at) VALUES($1,$2,'Приборы',$3,'published',now()) RETURNING id`, [U['Врач'].id, title, price])).rows[0].id;
+  const mk = async (title, price) => (await db.query(`INSERT INTO products(seller_id, title, category, price, status, published_at) VALUES($1,$2,'Приборы',$3,'published',now()) RETURNING id`, [U['Клиника'].id, title, price])).rows[0].id;
   const a = await mk('Товар А', 100), b = await mk('Товар Б', 200), c = await mk('Товар В', 300), ghost = '00000000-0000-4000-8000-000000000000';
   assert.equal((await new Client(app).get(url)).status, 401); assert.equal((await new Client(app).post(url, { items: [] })).status, 401);
   await P.post(url, { items: [{ id: a, qty: 2 }, { id: b, fav: true }] });
@@ -241,7 +265,7 @@ test('корзина и избранное: в аккаунте, одинако�
 
 test('цена в корзине: та, что видел покупатель; сумму заказа считает сервер', async () => {
   const { c } = U['Пациент'], url = '/api/app/market/saved';
-  const id = (await db.query(`INSERT INTO products(seller_id, title, category, price, status, published_at) VALUES($1,'Весы','Приборы',16000,'published',now()) RETURNING id`, [U['Врач'].id])).rows[0].id;
+  const id = (await db.query(`INSERT INTO products(seller_id, title, category, price, status, published_at) VALUES($1,'Весы','Приборы',16000,'published',now()) RETURNING id`, [U['Клиника'].id])).rows[0].id;
   // витрина на телефоне открыта с прежней ценой 15 000
   assert.equal((await c.post(url, { items: [{ id, qty: 1, price: 15000 }] })).json.cart[0].price, 15000);
   assert.equal((await c.post('/api/app/orders', { items: [{ id, qty: 1, price: 15000 }], ship: 'pickup' })).json.error, 'price_changed');
@@ -270,9 +294,37 @@ test('выход: закрывает только свой сеанс, изме�
 
 test('корзина и избранное: не больше 500 товаров, стираются вместе с аккаунтом', async () => {
   const { c, id } = U['ВрачFree'], url = '/api/app/market/saved';
-  const ids = (await db.query(`INSERT INTO products(seller_id, title, category, price) SELECT $1, 'Товар ' || n, 'Приборы', 10 FROM generate_series(1,520) n RETURNING id`, [U['Врач'].id])).rows.map((r) => r.id);
+  const ids = (await db.query(`INSERT INTO products(seller_id, title, category, price) SELECT $1, 'Товар ' || n, 'Приборы', 10 FROM generate_series(1,520) n RETURNING id`, [U['Клиника'].id])).rows.map((r) => r.id);
   let r; for (let i = 0; i < 520; i += 200) r = await c.post(url, { items: ids.slice(i, i + 200).map((x) => ({ id: x, fav: true })) });
   assert.equal(r.json.fav.length, 500); assert.equal(r.json.fav.at(-1), ids.at(-1), 'остаются последние');
   await tx(db, (q) => purgeUser(q, id));
   assert.equal((await db.query('SELECT 1 FROM market_saved WHERE user_id = $1', [id])).rowCount, 0);
+});
+
+test('удалить товар навсегда могут супер админ и главный админ, обычный админ нет: с причиной и подтверждением, заказы остаются, продавец узнаёт', async () => {
+  const { c: C, id: seller } = U['Медцентр'], P = U['Пациент'], O = S.owner;
+  const id = (await db.query(`INSERT INTO products(seller_id, title, category, price, status, published_at) VALUES($1,'Лишний товар','Приборы',10,'published',now()) RETURNING id`, [seller])).rows[0].id, url = `/api/panel/market/${id}/delete`;
+  await db.query(`INSERT INTO product_photos(owner_id, product_id, mime, data, live) VALUES($1,$2,'image/png','x',true)`, [seller, id]);
+  await P.c.post('/api/app/market/saved', { items: [{ id, qty: 1 }] });
+  await db.query(`INSERT INTO orders(buyer_id, seller_id, items, total, ship) VALUES($1,$2,$3,10,'pickup')`, [P.id, seller, JSON.stringify([{ id, title: 'Лишний товар', price: 10, qty: 1 }])]);
+  await db.query(`INSERT INTO complaints(reporter_id, target_type, target_id, text) VALUES($1,'product',$2,'Плохо')`, [P.id, id]);
+  const body = { reason: 'Запрещённый товар', confirm: true };
+  assert.equal((await S.mod.post(url, body)).json.error, 'staff_only');
+  await db.query(`UPDATE sessions SET stepup_until = NULL WHERE user_id = (SELECT id FROM users WHERE role = 'superadmin')`);
+  assert.equal((await O.post(url, body)).json.error, 'stepup_required'); await O.stepup(S.key);
+  assert.equal((await O.post(url, { confirm: true })).json.error, 'reason_required'); assert.equal((await O.post(url, { reason: 'Причина' })).json.error, 'confirm_required');
+  assert.equal((await O.post(url, body)).status, 200); assert.equal((await O.post(url, body)).status, 404);
+  for (const [t, k] of [['products', 'id'], ['product_photos', 'product_id'], ['market_saved', 'product_id']]) assert.equal((await db.query(`SELECT 1 FROM ${t} WHERE ${k} = $1`, [id])).rowCount, 0, t);
+  assert.ok((await C.get('/api/app/sales')).json.orders.some((o) => o.items[0].title === 'Лишний товар'));
+  const n = (await C.get('/api/app/notifications?lang=en')).json.items[0]; assert.deepEqual([n.kind, n.title, n.body], ['product_deleted', 'Product deleted by HealKap', '“Лишний товар”. Reason: Запрещённый товар']);
+  assert.equal((await db.query('SELECT status FROM complaints WHERE target_id = $1', [id])).rows[0].status, 'resolved');
+  const a = (await db.query(`SELECT before, reason FROM audit_log WHERE action = 'market.delete'`)).rows; assert.equal(a.length, 1); assert.equal(a[0].before.title, 'Лишний товар'); assert.equal(a[0].before.seller, seller);
+  const inv = await O.post('/api/panel/admins/invite', { name: 'Главный', head: true }), hk = new Authenticator(), H = new Client(app);
+  await H.enroll(tokenFrom(inv.json.inviteLink), hk); await H.login(hk);
+  const id2 = (await db.query(`INSERT INTO products(seller_id, title, category, price, status) VALUES($1,'Второй','Приборы',10,'blocked') RETURNING id`, [seller])).rows[0].id, url2 = `/api/panel/market/${id2}/delete`;
+  assert.equal((await H.get('/api/panel/market?status=blocked')).status, 200, 'главный админ видит товары');
+  await db.query(`UPDATE sessions SET stepup_until = NULL WHERE user_id = (SELECT id FROM users WHERE display_name = 'Главный')`);
+  assert.equal((await H.post(url2, body)).json.error, 'stepup_required'); await H.stepup(hk);
+  assert.equal((await H.post(url2, body)).status, 200);
+  assert.equal((await db.query('SELECT 1 FROM products WHERE id = $1', [id2])).rowCount, 0);
 });

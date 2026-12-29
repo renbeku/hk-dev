@@ -132,7 +132,7 @@ private fun JsonElement.with(vararg f: Pair<String, Any?>) = JsonObject((this as
             if (a == null) AsyncImage(R.drawable.heart, null, Modifier.size(45.dp).clip(CircleShape)) else Avatar(name, a.str("avatar"), 45.dp, true)
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) { Txt(name, 15.sp, weight = FontWeight.SemiBold, lines = 1, modifier = Modifier.weight(1f, false)); if (a == null) Badge(true, "pro", false) else who?.let { Badge(it.bool("verified"), it.text("plan"), it.bool("celebrity")) } }
-                Txt(tr(if (a == null) "Официальный аккаунт" else if (a.str("role") == "clinic") "Медцентр" else "Врач"), 12.sp, if (a == null) Blue else Color(0xBDFFFFFF), FontWeight.Medium, lines = 1)
+                Txt(tr(if (a == null) "Официальный аккаунт" else if (a.str("role") == "clinic") orgName(a.str("org")) else "Врач"), 12.sp, if (a == null) Blue else Color(0xBDFFFFFF), FontWeight.Medium, lines = 1)
             }
             Box(Modifier.size(38.dp).tap(label = tr("Действия")) { menu = true }, Alignment.Center) { Ic(R.drawable.ic_more, 20.dp) }
         }

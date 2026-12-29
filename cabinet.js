@@ -844,7 +844,7 @@
   window.hkOfflineReview = {
     // Можно ли оставить отзыв: вошёл, это врач или медцентр и это не своя страница.
     can(d) {
-      if (!d || !d.uid || d.demo || !signedIn()) return false;
+      if (!d || !d.uid || d.demo || (d.org && !isCenter(d)) || !signedIn()) return false;
       try { const a = JSON.parse(localStorage.getItem('hk_accts') || '{}')[JSON.parse(localStorage.getItem('hk_session'))]; return !a || a.uid !== d.uid; } catch { return true; }
     },
     open(d) {

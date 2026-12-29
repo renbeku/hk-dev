@@ -2,7 +2,8 @@
 // но каждый адрес /api/app/… для него закрыт, пока он не назван в ROUTES: новый маршрут сам по себе не откроется.
 import { sha256, newToken } from './crypto.js';
 import { HttpError } from './lib.js';
-import { CURRENT, DEPTS, ENTRY, LEAD_ONLY, POST_RIGHTS, SHARED, WIDE, postNow } from './clinic-posts.js';
+import { CURRENT, DEPTS, ENTRY, LEAD_ONLY, SHARED, WIDE, isClinic, postNow, postRights } from './clinic-posts.js';
+import { fitKind, has } from '../../clinic/kinds.mjs';
 
 export const CLINIC_COOKIE = 'hk_clinic', DEVICE_COOKIE = 'hk_clinic_dev';
 // Статусы медцентра, при которых сотрудники могут работать.
@@ -11,17 +12,17 @@ export const CLINIC_PERMISSIONS = ['appts.view', 'appts.manage', 'patients', 'gr
 // Переписка и уведомления у медцентра общие, по отделениям их не разделить: сотруднику с границей они закрыты.
 export const WHOLE_ONLY = ['chats', 'notices'];
 export const fitReach = (perms, reach) => (reach === 'clinic' ? perms : perms.filter((p) => !WHOLE_ONLY.includes(p)));
-/** Права, которые возможны при этой должности и границе. */
-export const fitPost = (perms, post, reach) => fitReach(perms, reach).filter((p) => !LEAD_ONLY[p] || LEAD_ONLY[p].includes(post));
+/** Права, которые возможны при этой должности и границе. kind: вид учреждения, чужих ему прав нет ни у кого; персонал в аптеке и лаборатории ведёт только управляющий. */
+export const fitPost = (perms, post, reach, kind) => fitKind(fitReach(perms, reach), kind).filter((p) => (!LEAD_ONLY[p] || LEAD_ONLY[p].includes(post)) && (isClinic(kind) || !p.startsWith('staff.') || post === 'manager'));
 /** Права должности. wide: открыты все филиалы; иначе общее для всех филиалов по должности не достаётся. */
-export const rightsOf = (post, reach, wide) => fitPost(POST_RIGHTS[post].filter((p) => wide || !SHARED.includes(p)), post, reach);
+export const rightsOf = (post, reach, wide, kind) => fitPost(postRights(post, kind).filter((p) => wide || !SHARED.includes(p)), post, reach, kind);
 const known = (perms) => perms.filter((p) => CLINIC_PERMISSIONS.includes(p));
-export const permsOf = (m) => (m.role === 'owner' ? [...CLINIC_PERMISSIONS] : fitPost(known(m.permissions), m.post, m.reach));
+export const permsOf = (m) => (m.role === 'owner' ? fitKind(CLINIC_PERMISSIONS, m.kind) : fitPost(known(m.permissions), m.post, m.reach, m.kind));
 /** Список кабинетов ведут владелец, управляющий и главврач, в том числе замещающие: каждый в своих филиалах. */
 export const keepsRooms = (m) => m.role === 'owner' || ['manager', 'chief'].includes(postNow(m));
 /** Права сотрудника сегодня. На время замещения их два набора, у каждого своя граница: свои права действуют в своих филиалах и отделениях, временные в границах того, кого он замещает. m: строка CURRENT. */
 const ownPerms = (m) => permsOf({ ...m, reach: m.own_reach ?? m.reach });
-const actPerms = (m) => (m.act_post ? fitPost(known(m.act_permissions), m.act_post, m.act_reach) : []);
+const actPerms = (m) => (m.act_post ? fitPost(known(m.act_permissions), m.act_post, m.act_reach, m.kind) : []);
 
 /**
  * Граница доступа. Филиалы и врачи, которых видит сотрудник: null означает всех, пустой список никого.
@@ -146,6 +147,16 @@ const ROUTES = new Map(Object.entries({
   'POST /app/clinic/pay/rates': ['pay'], 'POST /app/clinic/pay/accrue': ['pay'], 'POST /app/clinic/pay/entries': ['pay'], 'POST /app/clinic/pay/entries/:id/reverse': ['pay'],
   'GET /app/clinic/audit': ['audit.view'], 'GET /app/clinic/settings': ['owner'], 'PUT /app/clinic/settings': ['owner'],
 }));
+// Чего нет в аптеке и лаборатории: адреса закрыты для всех, и для владельца тоже, даже если их зовёт старая программа.
+const CLOSED = [
+  ['doctors', /^\/app\/(workplaces(\/|$)|doctors\/|clinic\/(doctors|shifts|absences|departments|roles)(\/|$))/],
+  ['booking', /^\/app\/(appointments|schedule\/|clinic\/(appts|asks|waits|rooms|branches\/:id\/rooms)(\/|$))/],
+  ['patients', /^\/app\/clinic\/(patients|greetings)(\/|$)/],
+  ['services', /^\/app\/clinic\/services(\/|$)/],
+];
+const closedFor = (kind, key) => { const url = key.split(' ')[1]; return CLOSED.some(([what, re]) => !has(kind, what) && re.test(url)); };
+/** Все закрытые адреса вида: ими пользуется проверка. */
+export const closedRoutes = (kind) => [...ROUTES.keys()].filter((key) => closedFor(kind, key));
 // Общий график медцентра: в нём записи не к врачам, а к самому медцентру, без филиала и отделения. Он один на все филиалы.
 const NO_BOUNDS = new Set(['GET /app/schedule/calendar', 'POST /app/appointments/:id/cancel', 'PUT /app/schedule/rules', 'PUT /app/schedule/days/:day', 'POST /app/schedule/days/:day/reset', 'POST /app/schedule/blocks']);
 // Что доступно с закрытого экрана.
@@ -181,7 +192,7 @@ async function loadClinic(app, req) {
   const r = (await app.db.query(
     `SELECT s.id sid, s.stepup_until, s.locked_at, m.pin_hash IS NOT NULL AS pin, s.pin_tries, s.last_seen_at < now() - make_interval(mins => c.lock_minutes) AS idle,
             u.id uid, u.role urole, u.display_name, c.lock_minutes, d.id did, d.name dname,
-            m.id, m.clinic_id, m.role, m.permissions, m.full_name, m.position, m.post, m.act_post, m.act_reach, m.act_permissions, m.own_reach, CASE WHEN m.act_post IS NOT NULL THEN ${OWN_BOUNDS} END AS own_bounds, CASE WHEN m.act_post IS NOT NULL THEN ${ACT_BOUNDS} END AS act_bounds, m.doctor_id, m.branch_ids, m.reach, ${WIDE} AS wide, ${DEPTS} AS dept_ids, ${DOCTORS} AS doctors
+            m.id, m.clinic_id, m.role, m.permissions, m.full_name, m.position, m.post, m.kind, m.act_post, m.act_reach, m.act_permissions, m.own_reach, CASE WHEN m.act_post IS NOT NULL THEN ${OWN_BOUNDS} END AS own_bounds, CASE WHEN m.act_post IS NOT NULL THEN ${ACT_BOUNDS} END AS act_bounds, m.doctor_id, m.branch_ids, m.reach, ${WIDE} AS wide, ${DEPTS} AS dept_ids, ${DOCTORS} AS doctors
        FROM sessions s JOIN ${CURRENT} m ON m.id = s.member_id JOIN clinic_devices d ON d.id = s.device_id
        JOIN clinics c ON c.user_id = m.clinic_id JOIN users u ON u.id = c.user_id
       WHERE s.token_hash = $1 AND s.kind = 'clinic' AND s.revoked_at IS NULL AND s.expires_at > now()
@@ -192,7 +203,7 @@ async function loadClinic(app, req) {
   return {
     user: { id: r.uid, role: r.urole, display_name: r.display_name }, perms: [],
     session: { id: r.sid, stepup_until: r.stepup_until, locked: !!r.locked_at || r.idle, lockMinutes: r.lock_minutes, pin: r.pin, pinTries: r.pin_tries },
-    member: { id: r.id, clinic_id: r.clinic_id, role: r.role, full_name: r.full_name, position: r.position, permissions: [...new Set([...own, ...act])], branch_ids: r.branch_ids, wide: r.wide, post: r.post, act_post: r.act_post, doctor_id: r.doctor_id, reach: r.reach, dept_ids: r.dept_ids, doctors: r.doctors,
+    member: { id: r.id, clinic_id: r.clinic_id, kind: r.kind, role: r.role, full_name: r.full_name, position: r.position, permissions: [...new Set([...own, ...act])], branch_ids: r.branch_ids, wide: r.wide, post: r.post, act_post: r.act_post, doctor_id: r.doctor_id, reach: r.reach, dept_ids: r.dept_ids, doctors: r.doctors,
       own: r.act_post && { ...r.own_bounds, permissions: own, post: r.post, act_post: null }, act: r.act_post && { ...r.act_bounds, permissions: act, post: r.post, act_post: r.act_post } }, device: { id: r.did, name: r.dname },
   };
 }
@@ -210,7 +221,9 @@ export async function clinicGuard(app, req) {
     return;
   }
   if (WHEN_LOCKED.has(key)) return;
-  const [perm, action] = ROUTES.get(key) || ['closed'];
+  const { kind } = auth.member;
+  if (closedFor(kind, key)) { req.clinicAction = 'access.denied'; throw new HttpError(403, 'section_closed'); }
+  const [asked, action] = ROUTES.get(key) || ['closed'], perm = key === 'GET /app/clinic/branch-hours' && !isClinic(kind) ? 'schedule.edit' : asked;   // записей нет, часы филиала открыты тому, кто их меняет
   if (action) req.clinicAction = action;
   auth.member = forRight(auth.member, perm);
   const outside = NO_BOUNDS.has(key) && (branchScope(req) || doctorScope(req));

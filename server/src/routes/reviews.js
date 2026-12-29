@@ -9,6 +9,7 @@ import { audit, tx, HttpError, validateReason } from '../lib.js';
 import { requireConfirm } from '../guards.js';
 import { notify } from '../notify.js';
 import { addDays, localDay, localTime, TZ, zoneOf } from '../zone.js';
+import { ORG } from '../org.js';
 import { AVATAR_URL } from './app-avatar.js';
 import { sniff } from './hk-messages.js';
 import { randomUUID } from 'node:crypto';
@@ -133,7 +134,8 @@ export default async function (app) {
     const today = localDay(new Date(), await zoneOf(db, profileId)), min = addDays(today, -3 * 365);   // день у врача, а не по UTC
     if (!visitDate || visitDate > today || visitDate < min) throw new HttpError(400, 'bad_visit_date');
     return tx(db, async (q) => {
-      const pro = (await q.query(`SELECT 1 FROM users u JOIN profiles p ON p.user_id = u.id WHERE u.id = $1 AND u.role IN ('doctor','clinic') AND u.status = 'active' AND u.is_open`, [profileId])).rows[0];
+      // В аптеке и лаборатории приёма у врача нет: там отзыв оставляют после заказа.
+      const pro = (await q.query(`SELECT 1 FROM users u JOIN profiles p ON p.user_id = u.id WHERE u.id = $1 AND (u.role = 'doctor' OR ${ORG('u')} = 'clinic') AND u.status = 'active' AND u.is_open`, [profileId])).rows[0];
       if (!pro) throw new HttpError(404, 'not_found');
       await q.query('SELECT pg_advisory_xact_lock(hashtext($1))', ['review-off:' + me + ':' + profileId]);
       if ((await q.query(`SELECT 1 FROM reviews WHERE author_id = $1 AND profile_id = $2 AND offline AND status <> 'rejected'`, [me, profileId])).rows[0]) throw new HttpError(409, 'already_reviewed');

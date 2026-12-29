@@ -3,7 +3,7 @@ import { $, avatar, confirmDialog, dialog, draw, empty, get, getBranches, html, 
 import { day } from '../member.mjs';
 import { personForm } from '../people.mjs';
 import { workOf } from '../perms.mjs';
-import { monthText, tr, word } from '../i18n.mjs';
+import { has, monthText, tr, word } from '../i18n.mjs';
 import { cap, cash, monthSelect, months } from './pay.mjs';
 
 const U = '/app/clinic/people', PAY = '/app/clinic/pay';
@@ -72,7 +72,7 @@ export default async function (el, { arg, can, go, alive }) {
   }
   const act = {
     back, rate: rateForm, payout: () => entryForm('payout'), bonus: () => entryForm('bonus'), deduction: () => entryForm('deduction'), member: () => go('staff', p.memberId), doctor: () => go('doctors', { doctor: p.doctorId }),
-    edit: () => run(null, async () => { const { departments } = await get('/app/clinic/departments'); personForm({ branches, depts: departments, done }, p); }),
+    edit: () => run(null, async () => { const { departments } = has('doctors') ? await get('/app/clinic/departments') : { departments: [] }; personForm({ branches, depts: departments, done }, p); }),
     dismiss: () => dialog(tr('Уволить?'), html`<p class="muted">Карточка уйдёт в архив, начисления останутся. Оклад считается по последний рабочий день.</p><label>Последний рабочий день<input type="date" name="day" value="${localDay()}" max="${localDay()}" min="${p.startedOn || ''}" required></label><div class="actions"><button type="button" class="btn" data-k="close">Назад</button><button type="button" class="btn danger" data-k="ok">Уволить</button></div>`, {
       onClick: (b, close, d) => run(b, async () => { if (!$('form', d).reportValidity()) return; await post(`${U}/${p.key.slice(2)}/dismiss`, { day: $('[name=day]', d).value }); close(); await done(tr('Человек уволен')); }) }),
     restore: () => run(null, async () => { await post(`${U}/${p.key.slice(2)}/restore`, {}); await done(tr('Человек снова в персонале')); }),
