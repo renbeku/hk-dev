@@ -53,7 +53,8 @@ object Hk {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     var stage by mutableStateOf(Stage.AUTH)
-    var me by mutableStateOf<JsonElement>(EMPTY); private set
+    private var who by mutableStateOf<JsonElement>(EMPTY)
+    var me: JsonElement get() = who; private set(v) { val was = who; who = v; Access.changed(was, v) }
     /** Врач: свой кабинет вместо записей и избранного пациента. */
     val pro: Boolean get() = me.str("role") == "doctor" || me.str("role") == "clinic"
     var toast by mutableStateOf<Pair<String, Long>?>(null)
@@ -66,7 +67,7 @@ object Hk {
             .addNetworkInterceptor { it.proceed(it.request().newBuilder().header("User-Agent", "HealKap-Android/${BuildConfig.VERSION_NAME} (Android ${Build.VERSION.RELEASE}; ${Build.MODEL})").build()) }.build()
         api = Api(server, http, SessionCookies(store)); e2ee = E2ee(api, store, scope); chats = Chats(api, store, e2ee)
         api.onSignedOut = { scope.launch { if (stage != Stage.AUTH) { forget(); say(tr("Войдите в аккаунт заново")) } } }
-        I18n.start(pref("lang")); Favs.start(); haptics = pref("haptics") != "off"
+        I18n.start(pref("lang")); Favs.start(); haptics = pref("haptics") != "off"; paceRows(pref("row_speed")?.toIntOrNull())
         me = pref("me")?.let { J.parseToJsonElement(it) } ?: EMPTY
         stage = when { me.str("id") == null -> Stage.AUTH; Lock.isSet -> Stage.LOCKED; else -> Stage.NEW_PASS }
         if (stage != Stage.AUTH) signedIn()
@@ -82,9 +83,12 @@ object Hk {
         go { api.post("/app/me/lang", obj("lang" to I18n.lang)) }
     }
 
+    /** Свежие данные аккаунта: по ним видно, открыт ли он. */
+    suspend fun refresh() { val id = me.str("id"); val r = api.get("/app/me"); if (me.str("id") == id) { me = r; pref("me", r.toString()); Cache.put("me", r) } }
+
     private fun signedIn() {
         Pushes.enable()
-        go { api.get("/app/me").let { me = it; pref("me", it.toString()) } }
+        go { refresh() }
         go { e2ee.init(); e2ee.resumeLink { }; chats.refresh(); chats.flush(); e2ee.gather() }
     }
 
@@ -107,7 +111,7 @@ object Hk {
 
     /** Действие человека: ошибка показывается словами. [words]: что значат ответы сервера именно на этом экране. */
     fun act(done: () -> Unit = {}, words: Map<String, String> = emptyMap(), f: suspend () -> Unit) = scope.launch {
-        try { f() } catch (e: CancellationException) { throw e } catch (e: Exception) { say(errText(e, words)) } finally { done() }
+        try { f() } catch (e: CancellationException) { throw e } catch (e: Exception) { if (!Access.refused(e)) say(errText(e, words)) } finally { done() }
     }
 
     fun tick(strong: Boolean = false) {
@@ -198,4 +202,4 @@ fun errText(e: Throwable, words: Map<String, String> = emptyMap()): String {
 }
 
 /** Запустить и в любом случае выполнить [done]. */
-fun CoroutineScope.launch0(done: () -> Unit, f: suspend () -> Unit) = launch { try { f() } catch (e: CancellationException) { throw e } catch (e: Exception) { Hk.say(errText(e)) } finally { done() } }
+fun CoroutineScope.launch0(done: () -> Unit, f: suspend () -> Unit) = launch { try { f() } catch (e: CancellationException) { throw e } catch (e: Exception) { if (!Access.refused(e)) Hk.say(errText(e)) } finally { done() } }

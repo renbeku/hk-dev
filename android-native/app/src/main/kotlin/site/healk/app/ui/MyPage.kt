@@ -75,7 +75,7 @@ private fun words(l: List<JsonElement>) = l.map { (it as JsonPrimitive).content 
                 Hk.act({ busy = false }, mapOf("nothing_to_change" to "Вы ничего не изменили", "bad_request" to "Проверьте поля: некоторые заполнены неверно")) {
                     val parts = svc.map { c -> obj("title" to c.title.trim(), "items" to c.items.filter { it.name.isNotBlank() }.map { JsonObject(obj("name" to it.name.trim(), "note" to it.note) + ("price" to toJson(it.price.toLongOrNull()))) }) }.filter { it.text("title").isNotEmpty() && it.list("items").isNotEmpty() }
                     val page = JsonObject(obj("bio" to bio.trim(), "address" to address.trim(), "hours" to hours.trim(), "languages" to langs.split(',').map { it.trim() }.filter { it.isNotEmpty() }.distinct().take(10), "services" to parts) + ("experienceYears" to toJson(years.toIntOrNull()?.coerceAtMost(80))))
-                    Hk.api.post("/app/me/profile-change", obj("page" to page)); Hk.say(tr("Изменения отправлены на проверку в HealKap")); box.reload() } }
+                    val r = Hk.api.post("/app/me/profile-change", obj("page" to page)); Hk.say(tr(if (r.str("pending") == "false") "Изменения отменены" else "Изменения отправлены на проверку в HealKap")); box.reload() } }
         }
         Title(tr("Место работы")); Work()
     } } }

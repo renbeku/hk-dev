@@ -62,6 +62,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
 import site.healk.core.int
+import site.healk.core.str
 
 /** Размеры как на сайте: он рисует экран шириной 439 точек и ужимает его под телефон (src/figma.css, rem). Окна и шторки берут ту же плотность. */
 private const val DESIGN = 439f
@@ -124,9 +125,11 @@ class MainActivity : FragmentActivity() {
         while (true) { runCatching { Hk.chats.refresh(); Hk.chats.flush(); Hk.unreadNotes = Hk.api.get("/app/notifications/count").int("unread") ?: 0 }; delay(20_000) }
     } }
     LaunchedEffect(owner) { owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { while (true) { runCatching { Calls.check() }; delay(4000) } } }
+    // Решение по анкете приходит, пока приложение свёрнуто: вернулся и видит его сразу.
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { if (Access.why != null) Hk.go { Hk.refresh() }; Hk.go { Hk.api.get("/public/config").let { paceRows(it.int("rowSpeed")); Hk.pref("row_speed", it.str("rowSpeed")) } } }
     // Ушли на другую страницу или вкладку: клавиатура прошлой закрывается.
     val focus = LocalFocusManager.current; LaunchedEffect(Nav.tab, Nav.stack.toList()) { focus.clearFocus() }
-    AskNotifications(); LinkLayer(); ConfirmLayer()
+    AskNotifications(); LinkLayer(); ConfirmLayer(); AccessLayer()
     Box(Modifier.fillMaxSize()) {
         // Пока поверх открыта страница, вкладки под ней не видны и для чтения с экрана.
         Box(if (Nav.stack.isEmpty()) Modifier.fillMaxSize() else Modifier.fillMaxSize().clearAndSetSemantics { }) {
@@ -156,7 +159,7 @@ class MainActivity : FragmentActivity() {
     is Route.Person -> PersonScreen(r.id); is Route.Post -> PostScreen(r.id); is Route.Room -> RoomScreen(r.id); is Route.PeerInfo -> PeerScreen(r.id); is Route.Product -> ProductScreen(r.id)
     is Route.Legal -> LegalView(r.kind) { Nav.back() }; is Route.Review -> ReviewScreen(r); is Route.Photo -> PhotoScreen(r)
     is Route.PostForm -> PostFormScreen(r.post); Route.MyPage -> MyPageScreen(); Route.Schedule -> ScheduleScreen(); Route.Diplomas -> DiplomasScreen(); Route.MyPosts -> MyPostsScreen(); Route.Sales -> SalesScreen(); Route.Subscription -> SubscriptionScreen()
-    Route.Hk -> HealKapScreen(); Route.Notes -> NotesScreen(); Route.Appts -> ApptsScreen(); Route.Docs -> DocsScreen(); Route.Favs -> FavsScreen(); Route.Orders -> OrdersScreen(); Route.HealPay -> HealPayScreen(); Route.Cart -> CartScreen(); Route.Edit -> EditScreen()
+    Route.Hk -> HealKapScreen(); Route.Notes -> NotesScreen(); Route.Appts -> ApptsScreen(); Route.Docs -> DocsScreen(); Route.Favs -> FavsScreen(); Route.Orders -> OrdersScreen(); Route.HealPay -> HealPayScreen(); Route.Cart -> CartScreen(); Route.Edit -> EditScreen(); Route.DoctorForm -> DoctorFormScreen()
     Route.Security -> SecurityScreen(); Route.Encryption -> EncryptionScreen(); Route.Privacy -> PrivacyScreen(); Route.Devices -> DevicesScreen(); Route.PushPrefs -> PushPrefsScreen(); Route.Language -> Page(tr("Язык")) { Gap(6.dp); LangList() }
 }
 

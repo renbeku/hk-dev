@@ -64,7 +64,7 @@ private fun Chat.title() = docName(role, name)
             hk.value?.firstOrNull()?.takeIf { q.isBlank() }?.let { m -> item { ChatRow("HealKap", null, false, false, tr("Официальный аккаунт"), m.text("body"), instant(m.str("created_at")), hk.value.count { it.str("read_at") == null }, null, badge = { Badge(true, "pro", false) }) { Nav.go(Route.Hk) } } }
             if (list == null) item { Box(Modifier.fillMaxWidth().padding(60.dp), Alignment.Center) { Spin() } } else if (found.isEmpty() && (q.isNotBlank() || hk.value.isNullOrEmpty())) item { if (q.isBlank()) Empty(tr("Чатов пока нет"), tr("Напишите врачу или медцентру из их профиля"), action = tr("Найти врача")) { Nav.tab(1) } else Empty(tr("Ничего не найдено")) }
             items(found, { it.id }) { c -> val d = dir.value?.find { it.str("id") == c.peer }
-                ChatRow(if (c.hidden) "@" + c.nick else c.title(), c.avatar, c.role != "patient", c.online, "", if (c.request) tr("Запрос на переписку") else c.last?.let { (if (it.me && it.type != "call") tr("Вы") + ": " else "") + preview(it) }.orEmpty(), c.at, c.unread, if (c.last?.me == true) c.last else null, badge = { d?.let { Badge(it.bool("verified"), it.text("plan"), it.bool("celebrity"), 15.dp) } }) { Nav.go(Route.Room(c.id)) } }
+                ChatRow(if (c.hidden) "@" + c.nick else c.title(), c.avatar, c.role != "patient", c.online, "", if (c.request) tr("Запрос на переписку") else c.last?.let { (if (it.me && it.type != "call") tr("Вы") + ": " else "") + preview(it) }.orEmpty(), c.at, c.unread, if (c.last?.me == true) c.last else null, badge = { d?.let { Badge(it.ticked(), it.text("plan"), it.bool("celebrity"), 15.dp) } }) { Nav.go(Route.Room(c.id)) } }
         }
     }
 }
@@ -98,10 +98,10 @@ private fun Chat.title() = docName(role, name)
         Row(Modifier.statusBarsPadding().padding(12.dp, 8.dp).fillMaxWidth().glass(Pill).padding(6.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
             Box(Modifier.size(40.dp).tap(label = tr("Назад")) { Nav.back() }, Alignment.Center) { Ic(R.drawable.ic_back, 20.dp) }
             Row(Modifier.weight(1f).tap(label = tr("Открыть собеседника")) { Nav.go(Route.PeerInfo(id)) }, Arrangement.spacedBy(9.dp), Alignment.CenterVertically) { Avatar(name.removePrefix("@"), avatar, 40.dp, pro, r.online)
-                Column { Row(verticalAlignment = Alignment.CenterVertically) { Txt(name, 15.sp, weight = FontWeight.SemiBold, lines = 1, modifier = Modifier.weight(1f, false)); d?.let { Badge(it.bool("verified"), it.text("plan"), it.bool("celebrity"), 14.dp) } }
+                Column { Row(verticalAlignment = Alignment.CenterVertically) { Txt(name, 15.sp, weight = FontWeight.SemiBold, lines = 1, modifier = Modifier.weight(1f, false)); d?.let { Badge(it.ticked(), it.text("plan"), it.bool("celebrity"), 14.dp) } }
                     Txt(when (r.typing) { "voice" -> tr("записывает аудио…"); null -> seen(r.online, r.seen).ifEmpty { d?.let { about(it) } ?: tr("Пациент") }; else -> tr("печатает…") }, 12.sp, if (r.typing != null || r.online) Blue else Muted, lines = 1) } }
-            if (!r.request && !r.pending && !r.blocked) { Box(Modifier.size(40.dp).alpha(if (calls) 1f else .4f).tap(label = tr("Видеозвонок")) { if (calls) cam() else if (r.loaded) Hk.say(tr("Собеседник ограничил входящие звонки. Можно только писать")) }, Alignment.Center) { Ic(R.drawable.ic_video, 22.dp) }
-                Box(Modifier.size(40.dp).alpha(if (calls) 1f else .4f).tap(label = tr("Позвонить")) { if (calls) mic() else if (r.loaded) Hk.say(tr("Собеседник ограничил входящие звонки. Можно только писать")) }, Alignment.Center) { Ic(R.drawable.ic_phonef, 20.dp) } }
+            if (!r.request && !r.pending && !r.blocked) { Box(Modifier.size(40.dp).alpha(if (calls) 1f else .4f).tap(label = tr("Видеозвонок")) { if (calls) Access.gate { cam() } else if (r.loaded) Hk.say(tr("Собеседник ограничил входящие звонки. Можно только писать")) }, Alignment.Center) { Ic(R.drawable.ic_video, 22.dp) }
+                Box(Modifier.size(40.dp).alpha(if (calls) 1f else .4f).tap(label = tr("Позвонить")) { if (calls) Access.gate { mic() } else if (r.loaded) Hk.say(tr("Собеседник ограничил входящие звонки. Можно только писать")) }, Alignment.Center) { Ic(R.drawable.ic_phonef, 20.dp) } }
         }
         val msgs = r.msgs.asReversed(); val scroll = rememberLazyListState(); LaunchedEffect(r.msgs.lastOrNull()?.id) { if (scroll.firstVisibleItemIndex < 4 || r.msgs.lastOrNull()?.me == true) scroll.scrollToItem(0) }
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), scroll, reverseLayout = true, contentPadding = PaddingValues(10.dp, 8.dp)) {
@@ -209,7 +209,7 @@ private val BodyCache = object : LinkedHashMap<String, androidx.compose.ui.graph
             } else {
                 if (!only) IconBtn(R.drawable.ic_clip, tr("Прикрепить"), 46.dp) { attach = true }
                 Box(Modifier.weight(1f).heightIn(min = 46.dp, max = 150.dp).glass(RoundedCornerShape(23.dp)), Alignment.CenterStart) { Field("", text, { text = it.take(4000); Cache.put(key, text); val now = System.currentTimeMillis(); if (it.isNotEmpty() && now - typed > 3000) { typed = now; launchTyping("text") } }, tr("Сообщение"), single = false) }
-                if (text.isBlank() && !only) IconBtn(R.drawable.ic_mic, tr("Записать голосовое"), 46.dp) { mic() } else IconBtn(R.drawable.ic_sendup, tr("Отправить"), 46.dp, fill = Blue, enabled = text.isNotBlank()) { val t = text.trim(); text = ""; Cache.put(key, ""); send("text", t) }
+                if (text.isBlank() && !only) IconBtn(R.drawable.ic_mic, tr("Записать голосовое"), 46.dp) { mic() } else IconBtn(R.drawable.ic_sendup, tr("Отправить"), 46.dp, fill = Blue, enabled = text.isNotBlank()) { Access.gate { val t = text.trim(); text = ""; Cache.put(key, ""); send("text", t) } }
             }
         }
     }
