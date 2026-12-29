@@ -21,6 +21,7 @@ import { ORG } from '../org.js';
 import { DEMO } from '../names.js';
 import { CURRENCIES, platformCurrency, roundTo } from '../currency.js';
 import { branchScope, viewScope } from '../clinic.js';
+import { demoGoods, demoOnly, demoPhoto } from '../demo-content.js';
 import { SAVED_BODY, savedApply, savedClean, savedOf } from '../market-saved.js';
 
 const uuid = { type: 'string', format: 'uuid' };
@@ -146,7 +147,7 @@ export default async function (app) {
     const rows = (await db.query(`SELECT p.*, ${SELLER}, ${photosOf('p')} AS photos
       FROM products p JOIN users u ON u.id = p.seller_id LEFT JOIN profiles pr ON pr.user_id = u.id
       WHERE ${LIVE()} ORDER BY u.demo, p.published_at DESC LIMIT 500`)).rows;
-    return { categories: CATEGORIES, products: rows.map(card), places: many(await placesOf(db, [...new Set(rows.filter((r) => !r.demo).map((r) => r.seller_uid))])) };
+    return { categories: CATEGORIES, products: [...rows.map(card), ...await demoGoods(db)], places: many(await placesOf(db, [...new Set(rows.filter((r) => !r.demo).map((r) => r.seller_uid))])) };   // демо группа из панели всегда последняя
   });
   app.get('/public/market/rules', async () => ({ rules: MARKET_RULES, categories: CATEGORIES }));
   const sendPhoto = (reply, r) => reply.header('Content-Type', r.mime).header('X-Content-Type-Options', 'nosniff')
@@ -154,6 +155,7 @@ export default async function (app) {
   app.get('/public/market/photo/:id', { config: { rateLimit: { max: 600, timeWindow: '1 minute' } }, schema: { params: idParams } }, async (req, reply) => {
     const r = (await db.query(`SELECT ph.mime, ph.data FROM product_photos ph JOIN products p ON p.id = ph.product_id JOIN users u ON u.id = p.seller_id
       WHERE ph.id = $1 AND ph.live AND ${LIVE()}`, [req.params.id])).rows[0];
+    if (!r && await demoPhoto(db, reply, req.params.id, 'goods')) return reply;
     if (!r) throw new HttpError(404, 'not_found');
     return sendPhoto(reply, r);
   });
@@ -287,6 +289,7 @@ export default async function (app) {
   };
   app.post('/app/orders', { preHandler: auth(), config: { rateLimit: { max: 10, timeWindow: '1 minute' } }, schema: { body: orderBody } }, async (req) => {
     const uid = req.auth.user.id, b = req.body;
+    b.items.forEach((it) => demoOnly(it.id));
     const addr = (b.addr || '').trim(), comment = (b.comment || '').trim() || null;
     if (b.ship === 'delivery' && addr.length < 5) throw new HttpError(400, 'addr_required');
     const qty = new Map();

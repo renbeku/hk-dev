@@ -2,8 +2,8 @@ import { readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { audit, tx, HttpError } from './lib.js';
 import { requireConfirm } from './guards.js';
+import { BATCH as batch, addContent, contentState, demoAuthors, demoViews, dropContent } from './demo-content.js';
 
-const batch = 'HK-20261228-776';
 const digest = '957bb0ead67afef1b37cf16f5055ee6112143a7141228134b15566409d680289';
 const panel = '/api/panel/demo776';
 const directory = '/api/app/demo776';
@@ -41,10 +41,11 @@ export async function demoDirectory(db) {
   const { rows } = await db.query(`SELECT p.id,p.role,p.name,p.city,p.specialty,p.bio,p.hours,p.years,p.clinic
     FROM hk_demo_profiles p JOIN hk_demo_group g USING(batch)
     WHERE g.batch=$1 AND g.visible AND p.role IN ('doctor','clinic') ORDER BY p.role,p.name`, [batch]);
+  const authors = await demoAuthors(db);
   return rows.map((r) => { const p = view(r); return { id: p.id, kind: p.role, name: `${p.name} · Демо`, demo: true, city: p.city, cityWords: r.city, nick: '', page: false,
     specialty: p.specialty || '', specialtiesExtra: [], experience: p.years, address: '', phone: '', hours: p.hours, bio: p.bio, education: [], verified: false, celebrity: false, plan: 'pro',
     reviews: 0, rating: 0, avatar: `${directory}/${p.id}/avatar?v=2`, thumb: `${directory}/${p.id}/avatar?v=2&s=1`, staff: p.role === 'clinic' ? rows.filter((d) => d.clinic === p.id).map((d) => d.id) : [],
-    cabinet: false, hasPosts: false, hasServices: false, hasGallery: false, me: false, online: false }; });
+    cabinet: false, hasPosts: authors.has(p.id), hasServices: false, hasGallery: false, me: false, online: false }; });
 }
 
 export default async function demo776(app) {
@@ -56,7 +57,7 @@ export default async function demo776(app) {
       c.name AS workplace,p.years,p.hours,p.bio
       FROM hk_demo_group g JOIN hk_demo_profiles p USING(batch)
       LEFT JOIN hk_demo_profiles c ON c.id=p.clinic WHERE g.batch=$1 ORDER BY p.role,p.name`, [batch]);
-    return { batch, visible: rows[0]?.visible ?? false, revision: rows[0]?.revision ?? null,
+    return { batch, visible: rows[0]?.visible ?? false, revision: rows[0]?.revision ?? null, content: await contentState(db),
       profiles: rows.map(({ visible, revision, ...p }) => view(p)) };
   });
 
@@ -70,7 +71,7 @@ export default async function demo776(app) {
 
   app.post(panel, { preHandler: app.panel({ owner: true, stepup: true, noCooldown: true }),
     schema: { body: { type: 'object', required: ['action','revision','batch','reason','confirm'], additionalProperties: false,
-      properties: { action: { enum: ['create','show','hide','remove'] }, batch: { const: batch },
+      properties: { action: { enum: ['create','content','show','hide','remove'] }, batch: { const: batch },
         revision: { anyOf: [{ type: 'string', format: 'uuid' }, { type: 'null' }] },
         confirm: { const: true }, reason: { type: 'string', maxLength: 1000 } } } }
   }, async (req) => {
@@ -90,20 +91,31 @@ export default async function demo776(app) {
           SELECT $1,d.* FROM jsonb_to_recordset($2::jsonb) d(id uuid,role text,name text,city text,specialty text,
           bio text,hours text,years int,clinic uuid,img text)`, [batch, JSON.stringify(data)]);
         if (inserted.rowCount !== 776) throw new Error('Incomplete demo group');
+        await addContent(q);
+      } else if (action === 'content') {
+        // Группа уже создана и видна или скрыта как была: добавляются только посты и товары.
+        if (!await addContent(q)) throw new HttpError(409, 'demo_changed');
+        await q.query('UPDATE hk_demo_group SET revision=gen_random_uuid() WHERE batch=$1', [batch]);
       } else if (action === 'remove') {
         // Only this fixture can enter this table. Fail closed if its UUID set ever changes.
         const ids = new Set((await fixture()).map(x => x.id));
         const actual = (await q.query('SELECT id FROM hk_demo_profiles WHERE batch=$1 FOR UPDATE', [batch])).rows;
         if (actual.length !== ids.size || actual.some(x => !ids.has(x.id))) throw new HttpError(409, 'demo_changed');
+        await dropContent(q);
         await q.query('DELETE FROM hk_demo_group WHERE batch=$1', [batch]);
       } else {
         await q.query('UPDATE hk_demo_group SET visible=$2,revision=gen_random_uuid() WHERE batch=$1', [batch, action === 'show']);
       }
       await audit(q, { req, action: 'demo.' + action, targetType: 'demo', targetId: batch, before,
-        after: { count: action === 'remove' ? 0 : 776, visible: action === 'show' }, reason });
+        after: { count: action === 'remove' ? 0 : 776, visible: action === 'content' ? before.visible : action === 'show', ...(action === 'remove' ? {} : { content: !!(await contentState(q)).addedAt }) }, reason });
       return { ok: true };
     });
   });
+
+  // Просмотр демо товара: засчитывается один раз от человека, когда открыта его страница.
+  app.post('/api/app/demo776/goods/:id/view', { preHandler: app.appAuth(), config: { rateLimit: { max: 60, timeWindow: '1 minute' } },
+    schema: { params: { type: 'object', properties: { id: { type: 'string', format: 'uuid' } } } }
+  }, async (req) => { await demoViews(db, [req.params.id], req.auth.user.id); return { ok: true }; });
 
   // Фото для приложения: только врач или медцентр и только пока показ включён. Сам список идёт в справочнике (/app/directory).
   app.get(directory + '/:id/avatar', { preHandler: app.appAuth(), config: { rateLimit: { max: 600, timeWindow: '1 minute' } },
