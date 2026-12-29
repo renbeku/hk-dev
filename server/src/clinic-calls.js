@@ -9,13 +9,15 @@ export const isOrg = async (q, id) => (await q.query(`SELECT 1 FROM users WHERE 
 
 /** Это рабочее место открыто и услышит звонок. */
 export const heard = (q, auth) => q.query(`UPDATE sessions SET calls_seen_at = now() WHERE id = $1 AND (calls_seen_at IS NULL OR calls_seen_at < now() - interval '5 seconds')`, [auth.session.id]);
+/** Чем занят человек: говорит (сам ответил) или звонит и говорит (сам позвонил). seat это место, k это звонок. */
+const taken = (org, seat) => `((k.callee_id = ${org} AND k.status = 'active' AND coalesce(k.answered_member, k.answered_session) = ${seat}) OR (k.caller_id = ${org} AND k.status <> 'ended' AND coalesce(k.caller_member, k.caller_session) = ${seat}))`;
 /** Говорит ли этот человек сейчас. */
-export const talking = async (q, org, seat) => (await q.query(`SELECT 1 FROM chat_calls WHERE callee_id = $1 AND status = 'active' AND coalesce(answered_member, answered_session) = $2`, [org, seat])).rowCount > 0;
+export const talking = async (q, org, seat) => (await q.query(`SELECT 1 FROM chat_calls k WHERE ${taken('$1', '$2')}`, [org, seat])).rowCount > 0;
 
 /** Кто слышит звонок: все открытые места и сколько из них свободны. declined: кто уже отклонил. */
 export async function seats(q, org, declined = []) {
   const r = (await q.query(`WITH s AS (SELECT DISTINCT coalesce(member_id, id) AS seat FROM sessions WHERE user_id = $1 AND revoked_at IS NULL AND expires_at > now() AND calls_seen_at > now() - make_interval(secs => ${LISTEN_SEC}))
-    SELECT count(*)::int AS open, count(*) FILTER (WHERE seat <> ALL($2::uuid[]) AND NOT EXISTS (SELECT 1 FROM chat_calls k WHERE k.callee_id = $1 AND k.status = 'active' AND coalesce(k.answered_member, k.answered_session) = seat))::int AS free FROM s`, [org, declined])).rows[0];
+    SELECT count(*)::int AS open, count(*) FILTER (WHERE seat <> ALL($2::uuid[]) AND NOT EXISTS (SELECT 1 FROM chat_calls k WHERE ${taken('$1', 'seat')}))::int AS free FROM s`, [org, declined])).rows[0];
   return r;
 }
 /** Почему звонок в учреждение не начнётся: nobody (никто не слушает или тариф без переписки), busy (все говорят). null: можно звонить. */
@@ -34,10 +36,10 @@ export async function phonesOf(q, org, patient) {
   const seen = new Set(), out = rows.filter((r) => r.phone && !seen.has(r.phone) && seen.add(r.phone));
   return out.length > 1 ? out : out.map((r) => ({ ...r, name: '' }));
 }
-/** Звонок в журнал учреждения: кто говорил, с кем и сколько; пропущенный тоже. Видит только владелец. Содержания разговора нет.
+/** Звонок в журнал учреждения: кто говорил, с кем и сколько; пропущенный тоже. out: позвонило само учреждение. Видит только владелец. Содержания разговора нет.
  * Вместо имени пациента его номер: журнал не меняется, а имя должно исчезнуть вместе с аккаунтом. Не учреждению звонили: ничего не пишем. */
-export async function logCall(q, { org, patient, video, member = null, seconds, why }) {
+export async function logCall(q, { org, patient, video, member = null, seconds, why, out = false }) {
   if (!(await q.query('SELECT 1 FROM clinics WHERE user_id = $1', [org])).rowCount) return;
   const m = member && (await q.query('SELECT id, clinic_id, full_name, role, post FROM clinic_members WHERE id = $1', [member])).rows[0];
-  await clinicAudit(q, { clinicId: org, member: m || { id: null, full_name: '', role: '' }, action: seconds === null ? 'call.missed' : 'call.answered', after: { patient, video: !!video, ...(seconds === null ? { why } : { seconds }) } });
+  await clinicAudit(q, { clinicId: org, member: m || { id: null, full_name: '', role: '' }, action: out ? 'call.out' : seconds === null ? 'call.missed' : 'call.answered', after: { patient, video: !!video, ...(seconds === null ? { why: out ? 'out_' + why : why } : { seconds }) } });
 }
