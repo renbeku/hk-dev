@@ -3,7 +3,7 @@ import { html } from './core.mjs';
 import { KIND_RIGHTS, POSTS_OF, fitKind } from './kinds.mjs';
 import { KIND, center, tr, word } from './i18n.mjs';
 
-export const PERM = { 'appts.view': tr('Видеть записи пациентов'), 'appts.manage': tr('Записывать, переносить и отменять'), patients: tr('База пациентов и телефоны'), greet: tr('Поздравлять пациентов'), 'schedule.edit': tr('Менять график и окна'), chats: tr('Переписка с пациентами и врачами'), notices: tr('Уведомления медцентра'), 'doctors.manage': tr('Добавлять и исключать врачей'), 'profile.edit': tr('Страница, услуги и цены'), posts: tr('Посты в ленте'), orders: tr('Заказы и товары'), 'audit.view': tr('История действий'), 'staff.view': tr('Видеть своих сотрудников'), 'staff.manage': tr('Добавлять и менять своих сотрудников'), 'departments.manage': tr('Создавать и менять отделения'), pay: tr('Зарплаты и расходы') };
+export const PERM = { 'appts.view': tr('Видеть записи пациентов'), 'appts.manage': tr('Записывать, переносить и отменять'), patients: tr('База пациентов и телефоны'), greet: tr('Поздравлять пациентов'), 'schedule.edit': tr('Менять график и окна'), chats: tr('Переписка с пациентами и врачами'), notices: tr('Уведомления медцентра'), 'doctors.manage': tr('Добавлять и исключать врачей'), 'profile.edit': tr('Страница, услуги и цены'), posts: tr('Посты в ленте'), goods: tr('Товары и цены'), orders: tr('Заказы'), 'audit.view': tr('История действий'), 'staff.view': tr('Видеть своих сотрудников'), 'staff.manage': tr('Добавлять и менять своих сотрудников'), 'departments.manage': tr('Создавать и менять отделения'), pay: tr('Зарплаты и расходы') };
 export const ROLE = { owner: tr('Владелец'), admin: tr('Администратор'), custom: tr('Свои права'), healkap: 'HealKap' };
 // Должности, их права и подчинение: то же, что в server/src/clinic-posts.js (сверяет desktop/check.mjs).
 export const POST = { manager: tr('Управляющий филиалом'), chief: tr('Главврач'), head: tr('Заведующий отделением'), admin: tr('Администратор'), reception: tr('Регистратор'), other: tr('Другая должность') };
@@ -34,7 +34,7 @@ export const POST_ABOUT = {
 /** Должности этого учреждения. */
 export const POSTS = POSTS_OF[KIND];
 if (!center) Object.assign(POST_ABOUT, { manager: tr('Руководит филиалом: ведёт часы работы, товары и заказы, принимает администратора. Управляющий в филиале один.'),
-  admin: KIND === 'lab' ? tr('Ведёт базу пациентов и переписку. Остальное открывает владелец. Администратор в филиале один.') : tr('Ведёт переписку. Заказы и остальное открывает владелец. Администратор в филиале один.') });
+  admin: KIND === 'lab' ? tr('Ведёт базу пациентов, переписку и заказы. Остальное открывает владелец. Администратор в филиале один.') : tr('Ведёт переписку и заказы. Остальное открывает владелец. Администратор в филиале один.') });
 /** Кем управляет этот человек и кого он может принять. */
 export const appoints = (me) => (me.role === 'owner' ? POSTS : (UNDER[me.post] || []).filter((p) => POSTS.includes(p)));
 export const hires = (me) => (me.role === 'owner' ? POSTS : (HIRES[me.post] || []).filter((p) => POSTS.includes(p)));
