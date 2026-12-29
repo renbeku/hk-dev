@@ -19,6 +19,7 @@ import { AUDIT_COLS, AUDIT_FROM, describeAudit } from '../audit-view.js';
 import { DEMO, careName } from '../names.js';
 import { PANEL_PHOTO } from './app-avatar.js';
 import { ORG } from '../org.js';
+import { endOnClose } from './chat-calls.js';
 import { STEPS, tryOpen } from '../read-only.js';
 
 const uuid = { type: 'string', format: 'uuid' };
@@ -108,6 +109,7 @@ export default async function (app) {
       if (!u.closed_at !== close) throw new HttpError(409, 'already_decided');
       const open = (await q.query(`UPDATE users SET closed_at = CASE WHEN $2 THEN now() END, closed_by = CASE WHEN $2 THEN $3::uuid END, closed_reason = CASE WHEN $2 THEN $4 END WHERE id = $1 RETURNING is_open`, [req.params.id, close, req.auth.user.id, reason])).rows[0].is_open;
       await audit(q, { req, action: close ? 'account.close' : 'account.return', targetType: 'user', targetId: req.params.id, reason });
+      if (close) await endOnClose(q, req.params.id);
       if (close) await notify(q, app, req.params.id, { kind: 'account_closed', title: 'Доступ закрыт', body: 'Вы можете читать, но не писать и не записываться. Причина: ' + reason });
       // Доступ закрыли раньше, чем человек выполнил все шаги: их он ещё должен закончить.
       else if (open) await notify(q, app, req.params.id, { kind: 'account_returned', title: 'Доступ возвращён', body: 'Вы снова можете пользоваться HealKap.' });

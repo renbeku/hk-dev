@@ -164,6 +164,27 @@ test('HealKap закрывает и возвращает доступ: пере�
   ok(await send(b)); ok(await send(a));
 });
 
+test('закрыли доступ: идущий разговор и вызов кончаются сразу, посты врача уходят из ленты вместе с комментариями', async () => {
+  const a = await person('talker'), b = await person('talkee'); await openAll(a); await openAll(b);
+  const chat = ok(await a.post('/api/app/chats', { to: b.id })).id, offer = 'v=0 test offer', url = `/api/panel/accounts/${b.id}/`;
+  ok(await a.post(`/api/app/chats/${chat}/messages`, { type: 'text', enc: 'x'.repeat(60) })); ok(await b.post(`/api/app/chats/${chat}/messages`, { type: 'text', enc: 'x'.repeat(60) }));
+  const close = async (yes) => { await fresh(); ok(await owner.post(url + (yes ? 'close-access' : 'return-access'), { reason: 'Проверка звонка' })); };
+  const c = ok(await a.post(`/api/app/chats/${chat}/calls`, { offer })).id; ok(await b.post(`/api/app/calls/${c}/answer`, { answer: offer }));
+  await close(true);
+  for (const x of [a, b]) { const s = ok(await x.get('/api/app/calls/' + c)); assert.deepEqual([s.status, s.endReason], ['ended', 'hangup']); }
+  await close(false);
+  const r = ok(await b.post(`/api/app/chats/${chat}/calls`, { offer })).id; await close(true);
+  assert.equal(ok(await a.get('/api/app/calls/' + r)).endReason, 'cancelled'); assert.deepEqual(ok(await a.get('/api/app/calls/incoming')), {});
+  await close(false);
+  // Пост врача: виден, пока доступ открыт.
+  await db.query(`UPDATE users SET role = 'doctor' WHERE id = $1`, [b.id]); await db.query(`INSERT INTO profiles(user_id, kind) VALUES($1,'doctor') ON CONFLICT DO NOTHING`, [b.id]);
+  const post = (await one(`INSERT INTO hk_posts(body, channels, audience, recipients, author_id) VALUES('Пост врача', '{feed}', '{"type":"all"}', 0, $1) RETURNING id`, [b.id])).id;
+  const sees = async () => ok(await a.get('/api/app/hk/feed')).some((x) => x.id === post), url2 = `/api/app/hk/posts/${post}/`;
+  assert.equal(await sees(), true); ok(await a.post(url2 + 'comments', { body: 'Спасибо' })); await close(true);
+  assert.equal(await sees(), false); assert.equal((await a.get(url2 + 'comments')).status, 404); assert.equal((await a.post(url2 + 'comments', { body: 'Ещё' })).status, 404); assert.equal((await a.post(url2 + 'like', { on: true })).status, 404);
+  await close(false); assert.equal(await sees(), true); assert.equal(ok(await a.get(url2 + 'comments')).length, 1);
+});
+
 test('закрыли до шагов: вернули, и открывает последний шаг; выключатель открывает остальных', async () => {
   const p = await person('later'), q1 = await person('waiting');
   await fresh(); ok(await owner.post(`/api/panel/accounts/${p.id}/close-access`, { reason: 'Подозрение' }));
