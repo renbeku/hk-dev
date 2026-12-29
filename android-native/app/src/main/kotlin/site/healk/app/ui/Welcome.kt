@@ -67,7 +67,7 @@ import androidx.compose.ui.unit.sp
         if (menu) Box(Modifier.fillMaxSize().tap(label = tr("Закрыть")) { menu = false }.statusBarsPadding().padding(top = 74.dp, end = 20.dp), Alignment.TopEnd) {
             Column(Modifier.width(286.dp).clip(RoundedCornerShape(22.dp)).background(Color(0xFF161618)).border(1.dp, Color(0x29FFFFFF), RoundedCornerShape(22.dp))) {
                 Row(Modifier.fillMaxWidth().tap { menu = false; link("https://healk.site/clinic/") }.padding(16.dp, 14.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-                    Ic(R.drawable.ic_clinic, 26.dp, Blue); Column { Txt(tr("Вход для медцентров"), 16.sp, weight = FontWeight.Medium); Txt(tr("Медцентр подключает HealKap"), 13.sp, Color(0xFF9E9E9E)) } }
+                    Ic(R.drawable.ic_clinic, 26.dp, Blue); Column { Txt(tr("Вход для медцентров"), 16.sp, weight = FontWeight.Medium); Txt(tr("Также для аптек и лабораторий"), 13.sp, Color(0xFF9E9E9E)) } }
                 listOf("terms" to "Условия использования", "privacy" to "Политика конфиденциальности").forEach { (k, t) -> Box(Modifier.fillMaxWidth().height(1.dp).background(Hair)); Txt(tr(t), 16.sp, weight = FontWeight.Medium, modifier = Modifier.fillMaxWidth().tap { menu = false; onDoc(k) }.padding(16.dp, 14.dp)) }
             }
         }

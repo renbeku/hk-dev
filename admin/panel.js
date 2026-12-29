@@ -570,7 +570,19 @@ function icon(name, size = 24) {
   return s;
 }
 const money = (minor, cur = 'RUB') => new Intl.NumberFormat(LOC, { style: 'currency', currency: cur, maximumFractionDigits: 2 }).format(minor / 100);
-const avatarNode = (url, name, cls = 'avatar') => h('span', { class: cls }, url ? h('img', { loading: 'lazy', src: url, alt: '', class: 'avimg', onerror: (e) => e.target.replaceWith(initial(name)) }) : initial(name));
+// Под фото всегда буква: видна, пока фото грузится, и остаётся, если оно не пришло. Загруженные раньше адреса показываем сразу, без мелькания буквы.
+const AV_OK = new Set();
+const avatarNode = (url, name, cls = 'avatar') => {
+  const ini = document.createTextNode(initial(name)), ok = url && AV_OK.has(url);
+  if (!url) return h('span', { class: cls }, ini);
+  const img = h('img', { loading: 'lazy', alt: '', class: 'avimg' + (ok ? '' : ' av-wait'),
+    onload: () => { clearTimeout(late); AV_OK.add(url); ini.remove(); img.classList.remove('av-wait'); },
+    onerror: () => { clearTimeout(late); AV_OK.delete(url); ini.remove(); img.replaceWith(ini); } });
+  // срок хранения фото вышел и оно едет заново: через четверть секунды возвращается буква
+  const late = ok && setTimeout(() => { img.classList.add('av-wait'); img.after(ini); }, 250);
+  img.src = url;
+  return h('span', { class: cls }, img, ok ? null : ini);
+};
 // Фото аккаунта приходит с сервера адресом внутри API панели; нет фото или права его смотреть — первая буква имени.
 const accAvatar = (photo, name, cls) => avatarNode(photo ? API + photo : null, name, cls);
 const initial = (n) => (String(n || '?').trim()[0] || '?').toUpperCase();

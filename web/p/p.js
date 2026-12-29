@@ -21,9 +21,13 @@ const TICKS = { free: ['green', 'Free'], light: ['silver', 'Light'], pro: ['gold
 function tickOf(d) { return d.celebrity ? ['blue', 'Медийная личность'] : (d.verified && TICKS[d.plan]) || null; }
 function ava(name, url, org, plan) {
   const u = safeMedia(url), pl = plan ? ` data-plan="${esc(plan)}"` : '';
-  if (u) return org ? `<span class="logo-ava"${pl}><img src="${u}" alt="${esc(name)}"></span>` : `<img${pl} src="${u}" alt="${esc(name)}">`;
-  return `<span class="ini"${pl} data-h="${hueOf(name)}">${esc(initials(name))}</span>`;
+  const ini = `<span class="ini"${pl} data-h="${hueOf(name)}">${esc(initials(name))}</span>`;
+  if (u) return (org ? `<span class="logo-ava"${pl} data-ph="wait"><img src="${u}" alt="${esc(name)}"></span>` : `<img${pl} src="${u}" alt="${esc(name)}" data-ph="wait">`) + ini;
+  return ini;
 }
+// Под фото всегда буквы: видны, пока фото грузится, и остаются, если оно не пришло. Загрузилось: буквы убираются, сквозь прозрачное фото не видны.
+document.addEventListener('load', (e) => { const b = e.target.closest && e.target.closest('[data-ph]'); if (b) { if (b.nextElementSibling) b.nextElementSibling.remove(); b.removeAttribute('data-ph'); } }, true);
+document.addEventListener('error', (e) => { const b = e.target.closest && e.target.closest('[data-ph]'); if (b) b.remove(); }, true);
 const stars = (n, label) => { const k = Math.max(0, Math.min(5, Math.round(n))); return `<span class="stars"><span class="lbl">${esc(label)}</span>${icon('star').repeat(k)}${icon('star', 'off').repeat(5 - k)}</span>`; };
 const row = (ico, title, sub, href) => `<${href ? 'a href="' + esc(href) + '"' : 'div'} class="row frost"><span class="row-ico">${icon(ico)}</span><span class="row-text"><b>${esc(title)}</b><small>${esc(sub)}</small></span>${href ? icon('chev', 'row-chev') : ''}</${href ? 'a' : 'div'}>`;
 // Разделы профиля (как в приложении): заголовок + один блок; строки внутри блока — общей группой с разделителями.
@@ -88,7 +92,7 @@ function render(d) {
     contacts.push(grow('clock', 'График работы', [b.allDay ? 'Круглосуточно' : [b.openTill ? 'Открыто до ' + b.openTill : 'Закрыто', weekText(b.week)].join('. '), b.duty && 'Дежурная аптека'].filter(Boolean).join('. ')));
     if (b.phone) contacts.push(grow('phone', 'Номер телефона', b.phone, 'tel:' + b.phone.replace(/[^\d+]/g, '')));
   }
-  if (contacts.length) about.push(sec('Контакты', grp(contacts)));
+  if (contacts.length) about.push(sec(places.length > 1 ? 'Филиалы' : 'Контакты', grp(contacts)));
   if ((d.clinics || []).length) about.push(sec('Место работы', grp(d.clinics.map((c) => grow('pinf', c.name, [c.city, c.address].filter(Boolean).join(', ') || 'Медцентр', '/' + encodeURIComponent(c.nick))))));
   if (d.education.length) about.push(sec('Образование и сертификаты', grp(d.education.map((e) => /^\/api\/public\/diplomas\/[0-9a-f-]{36}$/.test(e.photo || '') ? `<a class="row dipl-row" href="${esc(e.photo)}" target="_blank" rel="noopener"><span class="row-ico dipl-ph">${e.pdf ? icon('docs') : `<img src="${esc(e.photo)}" alt="" loading="lazy">`}</span><span class="row-text"><b>${esc(e.title)}</b><small>${esc([e.place, e.year].filter(Boolean).join(', ') || 'Фото документа проверено HealKap')}</small></span>${icon('chev', 'row-chev')}</a>` : grow('docs', e.title, [e.place, e.year].filter(Boolean).join(', ') || ' ')))));
   if (!about.length) about.push('<div class="empty glass"><b>Информация пока не добавлена</b></div>');

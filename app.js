@@ -31,7 +31,26 @@ const phoneOf = d => d.phone || '';
 // Строка рейтинга отдельно от специальности: звезда и оценка золотом, число отзывов — серым.
 const rateLine = d => d.reviews ? `<em class="rate">${icon('star')} ${Number(d.rating).toFixed(1)}</em> <span class="rate-n">· ${d.reviews.toLocaleString('en-US')} ${revWord(d.reviews)}</span>` : '<span class="rate-none">Рейтинга пока нет</span>';
 const rate = d => d.reviews ? `рейтинг <em class="rate">${d.rating} ${icon('star')}</em>` : 'рейтинга пока нет';
-const personAva = p => p.img ? `<img src="${A + p.img}" alt="${p.n}" loading="lazy">` : `<span class="ini" style="--h:${p.h}">${p.n.split(' ').map(w => w[0]).join('')}</span>`;
+/* Фото в круге: под ним всегда буквы (или значок), поэтому круг не бывает пустым. Пока фото грузится, видны буквы;
+   загрузилось: буквы убираются совсем и не просвечивают сквозь прозрачное фото; не пришло: убирается само фото.
+   src уже безопасен для атрибута. Адреса, которые в этом запуске загрузились, показываем сразу, чтобы при перерисовке буквы не мелькали.
+   Срок хранения фото вышел и оно едет заново: через четверть секунды возвращаются буквы. */
+const PH_OK = new Set();
+let phTimer = 0;
+const phLate = () => { phTimer = 0; document.querySelectorAll('[data-ph="ok"]').forEach(im => { im.dataset.ph = 'wait'; }); };
+const phAva = (src, attrs, fallback) => {
+  const ok = PH_OK.has(src.replace(/&amp;/g, '&')); if (ok) { clearTimeout(phTimer); phTimer = setTimeout(phLate, 250); }
+  return `<img${attrs} src="${src}" data-ph="${ok ? 'ok' : 'wait'}">${fallback}`;
+};
+document.addEventListener('load', e => {
+  const im = e.target; if (!im.dataset || !im.dataset.ph) return;
+  PH_OK.add(im.getAttribute('src')); if (im.nextElementSibling) im.nextElementSibling.remove(); im.removeAttribute('data-ph');
+}, true);
+document.addEventListener('error', e => {
+  const im = e.target; if (!im.dataset || !im.dataset.ph) return;
+  PH_OK.delete(im.getAttribute('src')); im.remove();
+}, true);
+const personAva = p => { const ini = `<span class="ini" style="--h:${p.h}">${p.n.split(' ').map(w => w[0]).join('')}</span>`; return p.img ? phAva(A + p.img, ` alt="${p.n}" loading="lazy"`, ini) : ini; };
 const CLINIC = null;
 /* данные пациента, общие для кабинета и мессенджера */
 const MYDOCS = [];
@@ -170,15 +189,15 @@ function toggleFav(id) {
   window.cabSync && cabSync();
   return on;
 }
-const initials = d => String(d.short || '').replace(/^Dr /, '').replace(/^@/, '').split(' ').slice(0, 2).map(w => w[0] || '').join('').toUpperCase();   // «Dr Zarema Magomedova» → ZM
+const initials = d => String(d.short || '').replace(/^Dr /, '').replace(/^@/, '').replace(/[«»"]/g, '').trim().split(/\s+/).slice(0, 2).map(w => w[0] || '').join('').toUpperCase();   // «Dr Zarema Magomedova» → ZM
 const hue = d => [24, 200, 280, 140, 340, 45, 260, 170, 10, 220][d.id % 10];
 const ONLINE_IDS = new Set();
 const avaHTML = d => {
   const pl = (d.plan ? ` data-plan="${d.plan}"` : '');
+  const ini = `<span class="ini"${pl} style="--h:${hue(d)}">${initials(d)}</span>`;
   return d.logo ? `<span class="logo-ava"${pl}><img src="${A + d.logo}" alt="${d.full}"></span>`
-    : d.photo ? `<img${pl} src="${d.photo}" alt="${d.short}" loading="lazy">`
-    : d.img ? `<img${pl} src="${A + d.img}" alt="${d.short}">`
-    : `<span class="ini"${pl} style="--h:${hue(d)}">${initials(d)}</span>`;
+    : d.photo ? phAva(d.photo, `${pl} alt="${d.short}" loading="lazy"`, ini)
+    : d.img ? phAva(A + d.img, `${pl} alt="${d.short}"`, ini) : ini;
 };
 const yrs = n => n % 10 === 1 && n % 100 !== 11 ? 'год' : (n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? 'года' : 'лет');
 const specsOf = d => (d.specs && d.specs.length ? d.specs : [d.spec]);
@@ -303,7 +322,7 @@ function renderDoctors() {
   // первое сообщение станет запросом. Врач или медцентр, который уже есть в списке выше, второй раз не показывается.
   const hit = nickHit && nickHit.nick === q.replace(/^@/, '') && !list.some(d => d.uid === nickHit.id) ? `
     <button class="doc glass nick-hit" data-nick-chat="${nickHit.id}">
-      <span class="doc-ava">${nickHit.avatar ? `<img src="${esc(nickHit.avatar)}" alt="">` : `<span class="ini" style="--h:200">${esc(nickHit.nick[0].toUpperCase())}</span>`}</span>
+      <span class="doc-ava">${(i => (nickHit.avatar ? phAva(esc(nickHit.avatar), ' alt=""', i) : i))(`<span class="ini" style="--h:200">${esc(nickHit.nick[0].toUpperCase())}</span>`)}</span>
       <span class="doc-info"><b>${nickHit.pro ? esc(nickHit.name) : '@' + esc(nickHit.nick)}</b>${nickHit.pro ? `<small class="nick">@${esc(nickHit.nick)}</small>` : ''}<small>${{ doctor: 'Врач', clinic: orgName(nickHit.org) }[nickHit.role] || 'Пациент'}</small><span class="doc-rate">Написать</span></span>
       ${icon('chev', 'row-chev')}
     </button>` : '';
@@ -487,14 +506,12 @@ function fillProfile(d) {
     rvBox.innerHTML = offBtn + (list.length ? list.map(r => `
     <article class="review glass" data-review="${r.id}">
       <div class="review-head">
-        <span class="ava">${RV_PHOTO.test(r.photo || '') ? `<img src="${r.photo}" alt="" loading="lazy">` : ''}<i class="rv-ini"${RV_PHOTO.test(r.photo || '') ? ' hidden' : ''}>${E((r.author || '?')[0])}</i></span>
+        <span class="ava">${(i => (RV_PHOTO.test(r.photo || '') ? phAva(r.photo, ' alt="" loading="lazy"', i) : i))(`<i class="rv-ini">${E((r.author || '?')[0])}</i>`)}</span>
         <span class="who"><b>${E(r.author)}</b><small>${r.kind === 'order' ? 'Покупка в HealMarket' : r.kind === 'visit' ? 'Приём подтверждён документом' : r.kind === 'appointment' ? (d.org ? 'Визит в медцентр' : 'Приём у врача') : 'Отзыв'}</small></span>
       </div>
       <p data-no-i18n>${E(r.body).replace(/\n/g, '<br>')}</p>
       <div class="review-foot"><span>${ago(r.created_at)}</span>${stars(r.rating, 'Оценка:')}</div>
     </article>`).join('') : `<div class="empty glass"><b>Отзывов пока нет</b><small>${d.org && !isCenter(d) ? 'Отзыв появится после заказа и проверки HealKap' : 'Отзыв появится после приёма или заказа и проверки HealKap'}</small></div>`);
-    // Фото автора не загрузилось — вместо него первая буква имени.
-    rvBox.querySelectorAll('.review-head .ava img').forEach(img => img.addEventListener('error', () => { img.nextElementSibling.hidden = false; img.remove(); }, { once: true }));
     const ob = $id('rvoOpen'); if (ob) ob.onclick = () => window.hkOfflineReview.open(d);
   });
 

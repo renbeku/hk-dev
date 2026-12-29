@@ -97,7 +97,7 @@ suspend fun directory(): List<JsonElement> = Hk.api.get("/app/directory").items(
     val list = all.filter { it.str("kind") == "clinic" }
     if (list.isNotEmpty()) LazyRow(contentPadding = PaddingValues(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 24.dp)) {
         items(list, { it.text("id") }) { c -> Row(Modifier.tap { Nav.go(Route.Person(c.text("id"))) }.glass(Pill).padding(6.dp, 5.dp, 17.dp, 5.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-            Avatar(c.text("name"), c.str("avatar"), 36.dp, true); Column { Txt(c.text("name"), 15.sp, weight = FontWeight.SemiBold, lines = 1); Txt(tr(c.text("city")), 13.sp, Muted, lines = 1) }
+            Avatar(c.text("name"), c.str("avatar"), 36.dp, true); Column { Txt(c.text("name"), 15.sp, weight = FontWeight.SemiBold, lines = 1); Txt(tr(if (c.center()) c.text("city") else orgName(c.str("org"))), 13.sp, Muted, lines = 1) }
         } }
     }
 }
@@ -143,7 +143,7 @@ private fun JsonElement.with(vararg f: Pair<String, Any?>) = JsonObject((this as
             if (a == null) AsyncImage(R.drawable.heart, null, Modifier.size(45.dp).clip(CircleShape)) else Avatar(name, a.str("avatar"), 45.dp, true)
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) { Txt(name, 15.sp, weight = FontWeight.SemiBold, lines = 1, modifier = Modifier.weight(1f, false)); if (a == null) Badge(true, "pro", false) else who?.let { Badge(it.bool("verified"), it.text("plan"), it.bool("celebrity")) } }
-                Txt(tr(if (a == null) "Официальный аккаунт" else if (a.str("role") == "clinic") "Медцентр" else "Врач"), 12.sp, if (a == null) Blue else Color(0xBDFFFFFF), FontWeight.Medium, lines = 1)
+                Txt(tr(if (a == null) "Официальный аккаунт" else if (a.str("role") == "clinic") orgName(a.str("org")) else "Врач"), 12.sp, if (a == null) Blue else Color(0xBDFFFFFF), FontWeight.Medium, lines = 1)
             }
             Box(Modifier.size(38.dp).tap(label = tr("Действия")) { menu = true }, Alignment.Center) { Ic(R.drawable.ic_more, 20.dp) }
         }

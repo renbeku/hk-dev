@@ -72,7 +72,7 @@ export default async function (el, { alive, go, can, me }) {
       const r = await (staff ? putJson('/app/clinic/branch-hours/' + cur.id, next) : putJson('/app/schedule/rules', { rules: { slot: rules.slot, horizon: +v.horizon, notice: +v.notice, maxPerDay: +v.maxPerDay, ...next } }));
       if (staff) await load();
       // На странице часы написаны текстом: сами они не меняются.
-      toast(can('profile.edit') ? tr('График сохранён. Часы работы на странице медцентра меняются отдельно, в разделе «Страница»') : tr('График сохранён')); warnOutside(r, staff && go);
+      toast(center && can('profile.edit') ? tr('График сохранён. Часы работы на странице медцентра меняются отдельно, в разделе «Страница»') : tr('График сохранён')); warnOutside(r, staff && go);
     });
   };
 }

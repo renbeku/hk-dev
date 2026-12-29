@@ -101,7 +101,7 @@
   });
 
   /* ---------- место работы / врачи медцентра ---------- */
-  const ava = p => p.avatar ? `<img src="${E(p.avatar)}" alt="">` : `<i>${E((p.name || '?').trim()[0] || '?')}</i>`;
+  const ava = p => (i => (p.avatar ? phAva(E(p.avatar), ' alt=""', i) : i))(`<i>${E((p.name || '?').trim()[0] || '?')}</i>`);
   const ST = { awaiting: ['Ждёт ответа', 'wait'], moderation: ['На проверке HealKap', 'wait'], declined: ['Отклонено', 'off'], rejected: ['Не подтверждено HealKap', 'off'] };
   const WD = ['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'], MON = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
   const dayText = d => { const x = new Date(d + 'T12:00:00'); return `${WD[x.getDay()]}, ${x.getDate()} ${MON[x.getMonth()]}`; };

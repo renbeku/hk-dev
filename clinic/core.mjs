@@ -178,7 +178,22 @@ const IC = {
   ok: 'M5 12.500l4.500 4.500L19 7.500', bell: 'M6 17V11a6 6 0 0112 0v6l2 2H4zM10 21h4', x: 'M6 6l12 12M18 6L6 18', left: 'M15 5l-7 7 7 7', right: 'M9 5l7 7-7 7', clip: 'M20 11l-8 8a5 5 0 01-7-7l9-9a3.500 3.500 0 015 5l-9 9a2 2 0 01-3-3l8-8', send: 'M12 20V5M5 12l7-7 7 7', print: 'M7 8V3h10v5M7 17H4V8h16v9h-3M7 14h10v7H7z', lock: 'M6 11h12v10H6zM8 11V7a4 4 0 018 0v4', team: 'M8 11a4 4 0 100-8 4 4 0 000 8zM1 21c0-4 3-7 7-7s7 3 7 7M16 3a4 4 0 010 8M18 14c3 1 5 3 5 7', search: 'M11 4a7 7 0 100 14 7 7 0 000-14zM16 16l5 5', out: 'M10 4H4v16h6M9 12h12M17 8l4 4-4 4', menu: 'M4 7h16M4 12h16M4 17h16', side: 'M4 5h16v14H4zM9 5v14M16 9l-3 3 3 3', screen: 'M3 4h18v12H3zM8 21h8M12 16v5', log: 'M12 7v5l4 2M3 12a9 9 0 109-9 9 9 0 00-8 5M3 3v5h5',
 };
 export const icon = (n) => new Raw(`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${IC[n]}"/></svg>`);
-export const avatar = (name, url) => (url ? html`<img class="ava" src="${String(url).startsWith('/api/') ? fileUrl(url) : ''}" alt="">` : html`<span class="ava">${String(name || '?').replace(/^(@|Dr )/, '').slice(0, 1).toUpperCase()}</span>`);
+// Рядом с фото всегда буква: видна, пока фото грузится, и остаётся, если оно не пришло. Загруженные раньше адреса показываем сразу;
+// если срок хранения вышел и фото едет заново, через четверть секунды возвращается буква.
+const PH_OK = new Set();
+let phTimer = 0;
+const phLate = () => { phTimer = 0; document.querySelectorAll('[data-ph="ok"]').forEach((im) => { im.dataset.ph = 'wait'; }); };
+export const phImg = (src, cls, fallback) => {
+  const ok = PH_OK.has(src); if (ok) { clearTimeout(phTimer); phTimer = setTimeout(phLate, 250); }
+  return html`<img class="${cls}" src="${src}" alt="" data-ph="${ok ? 'ok' : 'wait'}">${fallback}`;
+};
+export const avatar = (name, url) => {
+  const ini = html`<span class="ava">${String(name || '?').replace(/^(@|Dr )/, '').slice(0, 1).toUpperCase()}</span>`;
+  if (!url || !String(url).startsWith('/api/')) return ini;
+  return phImg(fileUrl(url), 'ava', ini);
+};
+document.addEventListener('load', (e) => { const im = e.target; if (!im.dataset?.ph) return; PH_OK.add(im.getAttribute('src')); im.nextElementSibling?.remove(); im.removeAttribute('data-ph'); }, true);
+document.addEventListener('error', (e) => { const im = e.target; if (!im.dataset?.ph) return; PH_OK.delete(im.getAttribute('src')); im.remove(); }, true);
 export const empty = (text) => html`<p class="empty">${text}</p>`;
 // Время текстом: поле type=time на Windows с английским языком показывает AM и PM и не принимает 24:00.
 export const timeField = (value, label, name = '') => html`<input class="time-in" name="${name}" value="${value}" aria-label="${label}" inputmode="numeric" maxlength="5" placeholder="09:00" pattern="([01]?[0-9]|2[0-3]):[0-5][0-9]|24:00" title="Время в виде 09:00" required>`;

@@ -244,7 +244,8 @@ export default async function (app) {
     if (!p) throw new HttpError(404, 'not_found');
     const gallery = (await media(db, p.user_id)).filter((m) => m.kind === 'gallery').map((m) => `/api/app/profile-media/${m.id}`);
     reply.header('Cache-Control', 'no-store');
-    return { services: p.services || [], gallery, branches: await publicBranches(db, p.user_id) };
+    const branches = await publicBranches(db, p.user_id);   // только у аптеки и лаборатории
+    return { services: p.services || [], gallery, ...(branches.length ? { branches } : {}) };
   });
   // Фото профиля для приложения: любого активного врача или медцентра, даже если публичная веб-страница выключена.
   app.get('/app/profile-media/:id', { preHandler: app.appAuth(), config: { rateLimit: { max: 600, timeWindow: '1 minute' } }, ...params }, async (req, reply) => {

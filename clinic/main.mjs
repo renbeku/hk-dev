@@ -1,5 +1,5 @@
 // Вход, боковое меню, переключение разделов и опрос новых событий.
-import { $, $$, api, avatar, clock, confirmDialog, dayLong, dialog, draw, errText, fileUrl, get, getBranches, html, icon, loadPlace, localDay, place, post, run, setPlace, setHooks, setStaff, setTz, toast } from './core.mjs';
+import { $, $$, api, avatar, clock, confirmDialog, dayLong, dialog, draw, errText, fileUrl, get, getBranches, html, icon, loadPlace, localDay, phImg, place, post, run, setPlace, setHooks, setStaff, setTz, toast } from './core.mjs';
 import { confirmIdentity, lockScreen, welcome } from './access.mjs';
 import { jobOf } from './perms.mjs';
 import home from './pages/home.mjs';
@@ -100,12 +100,13 @@ function openNotice(open) {
 }
 
 /** Фото в шапке после замены, без перерисовки раздела. */
-export function drawMe() { const a = $('.top .me .ava'); if (a) { const t = document.createElement('template'); draw(t, avatar(me.member.name, me.member.photo)); a.replaceWith(t.content); } }
+export function drawMe() { const [a, ...rest] = $$('.top .me .ava'); rest.forEach((x) => x.remove()); if (a) { const t = document.createElement('template'); draw(t, avatar(me.member.name, me.member.photo)); a.replaceWith(t.content); } }
 
+const brandIcon = html`<img src="/assets/icons/clinic-192.png?v=1" alt="">`;
 let find = null, online = true;
 function shell() {
   const m = me.member, nav = menuOf();
-  draw(root, html`<div class="shell ${slim() ? 'slim' : ''}"><aside><div class="brand"><img src="${me.photo ? fileUrl(me.photo) : '/assets/icons/clinic-192.png?v=1'}" alt=""><div><span class="wm" role="img" aria-label="HealKap"></span><small title="${me.name}">${me.name}</small></div></div>
+  draw(root, html`<div class="shell ${slim() ? 'slim' : ''}"><aside><div class="brand">${me.photo ? phImg(fileUrl(me.photo), '', brandIcon) : brandIcon}<div><span class="wm" role="img" aria-label="HealKap"></span><small title="${me.name}">${me.name}</small></div></div>
     ${me.branches?.length > 0 && (picks() ? html`<button class="place" id="place" title="${tr('Филиал')}: ${placeName()}">${icon('pin')}<span><small>Филиал</small><b>${placeName()}</b></span>${icon('down')}</button>` : html`<div class="place" id="place" title="${tr('Филиал')}: ${placeName()}">${icon('pin')}<span><small>Филиал</small><b>${placeName()}</b></span></div>`)}
     <nav id="nav" aria-label="Разделы">${nav.map(([k, i, t]) => html`<button data-go="${k}" title="${t}">${icon(i)}<span>${t}</span><i class="cnt" data-cnt="${k}" hidden></i></button>`)}</nav>
     <div class="foot"><button data-slim title="Свернуть или развернуть меню">${icon('side')}<span>Свернуть меню</span></button><button data-exit title="Выйти">${icon('out')}<span>Выйти</span></button></div></aside>
