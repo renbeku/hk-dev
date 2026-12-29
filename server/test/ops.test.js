@@ -1,5 +1,6 @@
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { setup, Client, Authenticator, cli, tokenFrom } from './helpers.js';
 import { payout, csvSafe } from '../src/routes/ops.js';
 
@@ -291,6 +292,9 @@ test('публичные страницы врача и медцентра', asy
   const og = /<meta property="og:image" content="https:\/\/healk\.site(\/api\/public\/user-avatar\/[0-9a-f-]{36}\?v=\d+)">/.exec(html2);
   assert.ok(og, 'превью — фото из приложения');
   const ua = await app.inject({ method: 'GET', url: og[1] }); assert.equal(ua.statusCode, 200); assert.equal(ua.headers['content-type'], 'image/png');
+  // Сама страница показывает то же фото, что и превью, и её скрипт этот адрес принимает.
+  const shown = (await anon.get('/api/public/profile/dr.test')).json.avatar; assert.equal(shown, og[1]);
+  const media = /const MEDIA = \/(.+)\/i;/.exec(readFileSync(new URL('../../web/p/p.js', import.meta.url), 'utf8')); assert.ok(new RegExp(media[1]).test(shown), 'страница примет адрес фото');
   const none = await app.inject({ method: 'GET', url: '/api/public/page/nobody' });
   assert.equal(none.statusCode, 200); assert.ok(!none.body.includes('og:image'), 'чужой ник — оболочка без превью');
   assert.ok(!(await app.inject({ method: 'GET', url: '/api/public/page/%3Cscript%3E' })).body.includes('<script>alert'));
