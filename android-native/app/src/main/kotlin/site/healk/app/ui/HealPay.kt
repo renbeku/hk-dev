@@ -1,5 +1,7 @@
 package site.healk.app
 
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -20,7 +22,8 @@ private val WHY = mapOf("inviter" to "За приглашение", "invitee" to
     val box = load("coins") { Hk.api.get("/app/coins") }
     Column(Modifier.fillMaxSize()) { Top("HealPay"); box.Show { s ->
         val on = s.bool("on"); val r = s.at("rules"); val n = s.at("invites"); val log = s.list("history")
-        Column(Modifier.fillMaxSize().scroll().padding(horizontal = 23.dp).padding(top = 6.dp), Arrangement.spacedBy(10.dp)) {
+        val at = rememberScrollState()
+        Column(Modifier.fillMaxSize().underTop { at.value }.verticalScroll(at).padding(horizontal = 23.dp).padding(top = 6.dp), Arrangement.spacedBy(10.dp)) {
             if (on) {
                 Block { Column(Modifier.padding(16.dp)) { Txt(tr("Ваш баланс"), 13.sp, Muted); Txt(s.text("balance"), 32.sp, weight = FontWeight.Bold) } }
                 Info(tr("Пригласите друзей"), tr("Вам {1} HealKoin, другу {2}. Монеты придут через {3} ч после его регистрации, если HealKap не отклонит приглашение.", r.text("inviter"), r.text("invitee"), r.text("holdHours"))) {

@@ -169,6 +169,13 @@ class Walk(private val ui: ComposeTestRule, private val base: String, private va
         tool("sql", "q" to "UPDATE users SET status = 'active', opened_at = now() WHERE login = 'rd$n'"); again(); see("Теперь доступны все функции"); tap("Понятно"); leave()
     } finally { mode(false) }
 
+    /** Верх экрана не двигается: листаем список вниз, а кнопка или надпись сверху остаётся там же и на виду. */
+    private fun fixedTop(name: String, top: SemanticsMatcher) {
+        fun y() = ui.onAllNodes(top).fetchSemanticsNodes(false).minOf { it.boundsInRoot.top }
+        val axis = androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange; val lists = ui.onAllNodes(SemanticsMatcher.keyIsDefined(axis)); fun at() = lists.fetchSemanticsNodes().last().config[axis].value()
+        ui.waitForIdle(); val was = y(); val from = at(); lists.onLast().performTouchInput { swipeUp(bottom * .7f, bottom * .15f) }; ui.waitForIdle()
+        check(at() != from) { "$name: список не сдвинулся" }; check(y() == was) { "$name: верх сдвинулся, был $was, стал ${y()}" }; shot("94-верх-$name"); lists.onLast().performTouchInput { swipeDown(bottom * .15f, bottom * .9f) }; ui.waitForIdle()
+    }
     /** Меню именно этого поста: кнопка ближайшая сверху к его тексту. Последней в дереве бывает кнопка поста, который список приготовил заранее и ещё не показал. */
     private fun menuOf(text: String) {
         val top = ui.onAllNodes(hasText(text, substring = true)).onFirst().fetchSemanticsNode().boundsInRoot.top; val all = ui.onAllNodes(hasContentDescription("Действия"))
@@ -179,6 +186,8 @@ class Walk(private val ui: ComposeTestRule, private val base: String, private va
     fun demo() = try {
         tool("demo", "on" to true); val me = tool("person", "role" to "patient"); enter("Пациент", me.text("login"))
         fun saved(kind: String) = tool("sql", "q" to "SELECT m.item_id FROM hk_demo_marks m JOIN users u ON u.id = m.user_id WHERE u.login = '${me.text("login")}' AND m.mark = '$kind'").items().size
+        see("Измеряйте давление"); fixedTop("лента", hasText("Нова Клиника")); press("Поиск"); see("Найдено:"); fixedTop("поиск", hasText("Нова Клиника")); type("Врач, клиника, город или @ник", "Aram"); see("Найдено: 1"); tap("Dr Aram"); see("Документы проверены!"); fixedTop("врач", hasContentDescription("Поделиться")); home()
+        press("HealMarket"); see("Тонометр автоматический"); fixedTop("маркет", hasContentDescription("Корзина")); press("Профиль и настройки"); see("Моё"); fixedTop("настройки", hasText("Настройки")); press("Лента")
         see("Измеряйте давление"); ui.onAllNodes(SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange)).onLast().performScrollToNode(hasText("Во дворе у нас", substring = true)); see("· Демо"); shot("90-демо-пост"); wait("просмотр поста") { saved("view") > 0 }
         menuOf("Во дворе у нас"); see("Скопировать текст"); check(!find(hasText("Пожаловаться"))) { "жалоба на демо пост" }; tap("Скопировать текст")
         press("HealMarket"); see("· Демо"); shot("91-маркет-капсулы"); type("Товар, категория или продавец", "лавандой"); see("Найдено: 1"); shot("91-демо-товар"); tap("Мыло ручной работы"); see("Демо товар, купить нельзя"); see("Не продаётся"); check(!find(hasText("Пожаловаться на товар"))) { "жалоба на демо товар" }

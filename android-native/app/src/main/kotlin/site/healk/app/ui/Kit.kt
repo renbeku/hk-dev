@@ -64,6 +64,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.alpha
+import kotlinx.coroutines.flow.drop
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.onFocusChanged
@@ -231,10 +239,20 @@ fun kotlinx.serialization.json.JsonElement.ticked() = bool("verified") || bool("
         if (back) Box(Modifier.widthIn(min = 44.dp), Alignment.CenterEnd) { Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { actions() } } else actions()
     }
 
+/** Верх экрана стоит на месте, список уходит под него и гаснет на последних 12 точках, как на сайте. Фон везде чёрный, поэтому хватает полоски поверх списка.
+ *  [passed] сколько пикселей пролистано: у нетронутого списка первая строка остаётся чистой. */
+fun Modifier.underTop(passed: () -> Int) = drawWithContent { drawContent(); val h = 12.dp.toPx(); val a = (passed() / h).coerceIn(0f, 1f); if (a > 0f) drawRect(Brush.verticalGradient(listOf(Color.Black, Color.Transparent), endY = h), size = Size(size.width, h), alpha = a) }
+/** Список под неподвижным верхом. [fresh] поменялся (поиск, фильтр): показать начало. */
+@Composable fun TopList(modifier: Modifier = Modifier, contentPadding: PaddingValues = PaddingValues(bottom = 130.dp), verticalArrangement: Arrangement.Vertical = Arrangement.Top, state: LazyListState = rememberLazyListState(), fresh: () -> Any? = { null }, content: LazyListScope.() -> Unit) {
+    LaunchedEffect(state) { snapshotFlow(fresh).drop(1).collect { state.scrollToItem(0) } }
+    LazyColumn(modifier.fillMaxWidth().underTop { if (state.firstVisibleItemIndex > 0) 999 else state.firstVisibleItemScrollOffset }, state, contentPadding, verticalArrangement = verticalArrangement, content = content)
+}
+
 @Composable fun Page(title: String, actions: @Composable RowScope.() -> Unit = {}, bottom: @Composable (ColumnScope.() -> Unit)? = null, onBack: () -> Unit = { Nav.back() }, content: @Composable ColumnScope.() -> Unit) =
     Column(Modifier.fillMaxSize().background(Color.Black).imePadding()) {
         Top(title, onBack = onBack, actions = actions)
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 23.dp)) { content(); Gap(if (bottom == null) 112.dp else 24.dp); if (bottom == null) Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars)) }
+        val at = rememberScrollState()
+        Column(Modifier.weight(1f).underTop { at.value }.verticalScroll(at).padding(horizontal = 23.dp)) { content(); Gap(if (bottom == null) 112.dp else 24.dp); if (bottom == null) Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars)) }
         if (bottom != null) Column(Modifier.fillMaxWidth().padding(horizontal = 23.dp, vertical = 10.dp)) { bottom(); Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars)) }
     }
 

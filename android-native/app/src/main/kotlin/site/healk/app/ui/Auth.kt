@@ -108,59 +108,62 @@ private enum class Step { WELCOME, MAIL, CODE, PASSWORD, TWOFA, SIGNUP, FORGOT, 
         Txt(tr("Заявка отправлена"), 30.sp, weight = FontWeight.Bold, align = TextAlign.Center); Txt(tr("Заявка врача передана в HealKap. После проверки вы сможете войти по коду из письма."), 16.sp, Muted, align = TextAlign.Center, modifier = Modifier.padding(top = 8.dp, bottom = 26.dp))
         Btn(tr("Понятно"), Modifier.fillMaxWidth()) { id = ""; to(Step.WELCOME) } }; return }
 
-    Column(Modifier.fillMaxSize().background(Color.Black).statusBarsPadding().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
-        Row(Modifier.fillMaxWidth().padding(top = 14.dp).height(44.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+    Column(Modifier.fillMaxSize().background(Color.Black).statusBarsPadding().navigationBarsPadding().imePadding()) {
+        Row(Modifier.fillMaxWidth().padding(20.dp, 14.dp, 20.dp, 0.dp).height(44.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
             IconBtn(R.drawable.ic_back, tr("Назад")) { back() }
             if (step == Step.MAIL || step == Step.PASSWORD) LangPill { langs = true }
         }
-        if (step == Step.MAIL || step == Step.PASSWORD) Ic(R.drawable.logo, 0.dp, desc = "HealKap", modifier = Modifier.padding(top = 22.dp).size(191.dp, 46.dp))
-        Gap(if (step == Step.MAIL || step == Step.PASSWORD) 32.dp else 24.dp)
-        Txt(tr(when (step) { Step.CODE -> "Введите код из письма"; Step.TWOFA -> "Подтвердите вход"; Step.FORGOT -> "Восстановление пароля"; else -> if (doctor) "Вход для врачей" else "Вход для пациентов" }), 30.sp, weight = FontWeight.Bold)
-        Txt(when (step) {
-            Step.MAIL -> tr("Пришлём код на почту. Если аккаунта ещё нет, поможем его создать."); Step.PASSWORD -> tr("Введите логин и пароль.")
-            Step.CODE -> tr("Мы отправили 6 цифр на") + " " + (if ('@' in id) id.trim() else tr("почту аккаунта")) + ". " + tr("Код действует 10 минут.")
-            Step.TWOFA -> tr("Введите шестизначный код из приложения аутентификатора"); else -> tr("Отправим ссылку на почту аккаунта. Новый пароль вы зададите на странице по ссылке.")
-        }, 15.sp, Muted, modifier = Modifier.padding(top = 7.dp, bottom = 22.dp))
+        val at = rememberScrollState()
+        Column(Modifier.weight(1f).underTop { at.value }.verticalScroll(at).padding(horizontal = 20.dp)) {
+            if (step == Step.MAIL || step == Step.PASSWORD) Ic(R.drawable.logo, 0.dp, desc = "HealKap", modifier = Modifier.padding(top = 22.dp).size(191.dp, 46.dp))
+            Gap(if (step == Step.MAIL || step == Step.PASSWORD) 32.dp else 24.dp)
+            Txt(tr(when (step) { Step.CODE -> "Введите код из письма"; Step.TWOFA -> "Подтвердите вход"; Step.FORGOT -> "Восстановление пароля"; else -> if (doctor) "Вход для врачей" else "Вход для пациентов" }), 30.sp, weight = FontWeight.Bold)
+            Txt(when (step) {
+                Step.MAIL -> tr("Пришлём код на почту. Если аккаунта ещё нет, поможем его создать."); Step.PASSWORD -> tr("Введите логин и пароль.")
+                Step.CODE -> tr("Мы отправили 6 цифр на") + " " + (if ('@' in id) id.trim() else tr("почту аккаунта")) + ". " + tr("Код действует 10 минут.")
+                Step.TWOFA -> tr("Введите шестизначный код из приложения аутентификатора"); else -> tr("Отправим ссылку на почту аккаунта. Новый пароль вы зададите на странице по ссылке.")
+            }, 15.sp, Muted, modifier = Modifier.padding(top = 7.dp, bottom = 22.dp))
 
-        when (step) {
-            Step.MAIL -> {
-                Block { Field(tr("Почта или логин"), id, { id = it }, "name@example.com", type = KeyboardType.Email, action = ImeAction.Go, onDone = { if (id.isNotBlank()) ask() }) }
-                Human(captcha, answer, { answer = it }) { run { picture() } }; Fault(error)
-                Btn(tr("Получить код"), Modifier.fillMaxWidth(), busy = busy, enabled = id.isNotBlank()) { ask() }
-                Link(tr("Войти по паролю"), Modifier.align(Alignment.CenterHorizontally).padding(top = 6.dp)) { to(Step.PASSWORD) }
-            }
-            Step.CODE, Step.TWOFA -> {
-                fun check() = run { next(if (step == Step.CODE) Hk.api.post("/app/auth/code/verify", obj("ticket" to ticket, "code" to code)) else Hk.api.post("/app/auth/login/2fa", obj("ticket" to ticket, "code" to code.trim()))) }
-                if (step == Step.CODE) Digits(code, tr("Код из письма")) { v -> code = v; if (v.length == 6) check() }
-                else Block { Field(tr("Код из приложения"), code, { code = it.take(12) }, "000000", action = ImeAction.Go, onDone = { check() }) }
-                Fault(error); if (step == Step.TWOFA) Btn(tr("Войти"), Modifier.fillMaxWidth(), busy = busy, enabled = code.length >= 6, onClick = { check() }) else Box(Modifier.fillMaxWidth().height(30.dp), Alignment.Center) { if (busy) Spin(22.dp) }
-                if (step == Step.CODE) {
-                    Link(if (wait > 0) tr("Отправить снова через") + " " + mmss(wait) else tr("Отправить снова"), Modifier.align(Alignment.CenterHorizontally).padding(top = 6.dp), enabled = wait == 0) { ask() }
-                    Link(tr("Другая почта"), Modifier.align(Alignment.CenterHorizontally)) { to(Step.MAIL) }
-                    Txt(tr("Письма нет? Проверьте папку «Спам» и нет ли опечатки в почте или логине."), 13.sp, Muted, align = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
-                } else Txt(tr("Подойдёт и запасной код для входа"), 13.sp, Muted, align = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 14.dp))
-            }
-            Step.PASSWORD -> {
-                fun login() = run { next(Hk.api.post("/app/auth/login", obj("login" to id.trim(), "password" to pass, *human()))) }
-                Block {
-                    Field(tr("Логин"), id, { id = it }, tr("Ваш логин"), type = KeyboardType.Email); Line()
-                    Field(tr("Пароль"), pass, { pass = it }, tr("Пароль от аккаунта"), type = KeyboardType.Password, secret = true, action = ImeAction.Go, onDone = { login() })
+            when (step) {
+                Step.MAIL -> {
+                    Block { Field(tr("Почта или логин"), id, { id = it }, "name@example.com", type = KeyboardType.Email, action = ImeAction.Go, onDone = { if (id.isNotBlank()) ask() }) }
+                    Human(captcha, answer, { answer = it }) { run { picture() } }; Fault(error)
+                    Btn(tr("Получить код"), Modifier.fillMaxWidth(), busy = busy, enabled = id.isNotBlank()) { ask() }
+                    Link(tr("Войти по паролю"), Modifier.align(Alignment.CenterHorizontally).padding(top = 6.dp)) { to(Step.PASSWORD) }
                 }
-                Human(captcha, answer, { answer = it }) { run { picture() } }; Fault(error)
-                Btn(tr("Войти"), Modifier.fillMaxWidth(), busy = busy, enabled = id.isNotBlank() && pass.isNotEmpty(), onClick = { login() })
-                Link(tr("Нет аккаунта? Зарегистрироваться"), Modifier.align(Alignment.CenterHorizontally).padding(top = 6.dp)) { to(Step.MAIL) }
-                Link(tr("Войти по коду из письма"), Modifier.align(Alignment.CenterHorizontally)) { to(Step.MAIL) }
-                Link(tr("Забыли пароль?"), Modifier.align(Alignment.CenterHorizontally)) { to(Step.FORGOT) }
+                Step.CODE, Step.TWOFA -> {
+                    fun check() = run { next(if (step == Step.CODE) Hk.api.post("/app/auth/code/verify", obj("ticket" to ticket, "code" to code)) else Hk.api.post("/app/auth/login/2fa", obj("ticket" to ticket, "code" to code.trim()))) }
+                    if (step == Step.CODE) Digits(code, tr("Код из письма")) { v -> code = v; if (v.length == 6) check() }
+                    else Block { Field(tr("Код из приложения"), code, { code = it.take(12) }, "000000", action = ImeAction.Go, onDone = { check() }) }
+                    Fault(error); if (step == Step.TWOFA) Btn(tr("Войти"), Modifier.fillMaxWidth(), busy = busy, enabled = code.length >= 6, onClick = { check() }) else Box(Modifier.fillMaxWidth().height(30.dp), Alignment.Center) { if (busy) Spin(22.dp) }
+                    if (step == Step.CODE) {
+                        Link(if (wait > 0) tr("Отправить снова через") + " " + mmss(wait) else tr("Отправить снова"), Modifier.align(Alignment.CenterHorizontally).padding(top = 6.dp), enabled = wait == 0) { ask() }
+                        Link(tr("Другая почта"), Modifier.align(Alignment.CenterHorizontally)) { to(Step.MAIL) }
+                        Txt(tr("Письма нет? Проверьте папку «Спам» и нет ли опечатки в почте или логине."), 13.sp, Muted, align = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
+                    } else Txt(tr("Подойдёт и запасной код для входа"), 13.sp, Muted, align = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 14.dp))
+                }
+                Step.PASSWORD -> {
+                    fun login() = run { next(Hk.api.post("/app/auth/login", obj("login" to id.trim(), "password" to pass, *human()))) }
+                    Block {
+                        Field(tr("Логин"), id, { id = it }, tr("Ваш логин"), type = KeyboardType.Email); Line()
+                        Field(tr("Пароль"), pass, { pass = it }, tr("Пароль от аккаунта"), type = KeyboardType.Password, secret = true, action = ImeAction.Go, onDone = { login() })
+                    }
+                    Human(captcha, answer, { answer = it }) { run { picture() } }; Fault(error)
+                    Btn(tr("Войти"), Modifier.fillMaxWidth(), busy = busy, enabled = id.isNotBlank() && pass.isNotEmpty(), onClick = { login() })
+                    Link(tr("Нет аккаунта? Зарегистрироваться"), Modifier.align(Alignment.CenterHorizontally).padding(top = 6.dp)) { to(Step.MAIL) }
+                    Link(tr("Войти по коду из письма"), Modifier.align(Alignment.CenterHorizontally)) { to(Step.MAIL) }
+                    Link(tr("Забыли пароль?"), Modifier.align(Alignment.CenterHorizontally)) { to(Step.FORGOT) }
+                }
+                else -> {
+                    fun send() = run { Hk.api.post("/app/auth/reset/request", obj("email" to id.trim())); Hk.say(tr("Если такая почта есть у нас, письмо со ссылкой уже отправлено")); to(Step.PASSWORD) }
+                    Block { Field(tr("Почта"), id, { id = it }, "name@example.com", type = KeyboardType.Email, action = ImeAction.Go, onDone = { send() }) }
+                    Fault(error); Btn(tr("Отправить ссылку"), Modifier.fillMaxWidth(), busy = busy, enabled = '@' in id, onClick = { send() })
+                }
             }
-            else -> {
-                fun send() = run { Hk.api.post("/app/auth/reset/request", obj("email" to id.trim())); Hk.say(tr("Если такая почта есть у нас, письмо со ссылкой уже отправлено")); to(Step.PASSWORD) }
-                Block { Field(tr("Почта"), id, { id = it }, "name@example.com", type = KeyboardType.Email, action = ImeAction.Go, onDone = { send() }) }
-                Fault(error); Btn(tr("Отправить ссылку"), Modifier.fillMaxWidth(), busy = busy, enabled = '@' in id, onClick = { send() })
-            }
+            Spacer(Modifier.weight(1f)); Gap(28.dp)
+            Txt(tr("Продолжая, вы соглашаетесь с условиями использования и политикой конфиденциальности."), 12.sp, Muted, align = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp))
+            Papers { doc = it }
         }
-        Spacer(Modifier.weight(1f)); Gap(28.dp)
-        Txt(tr("Продолжая, вы соглашаетесь с условиями использования и политикой конфиденциальности."), 12.sp, Muted, align = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp))
-        Papers { doc = it }
     }
     if (langs) LangSheet { langs = false }
 }
@@ -230,8 +233,10 @@ private enum class Step { WELCOME, MAIL, CODE, PASSWORD, TWOFA, SIGNUP, FORGOT, 
     }
     // Кнопка стоит внизу всегда: на невысоком экране анкета длиннее его, и под краем кнопку не искали бы.
     Column(Modifier.fillMaxSize().background(Color.Black).statusBarsPadding().navigationBarsPadding().imePadding()) {
-      Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
-        Gap(14.dp); IconBtn(R.drawable.ic_back, tr("Назад"), onClick = onBack); Gap(16.dp)
+      Box(Modifier.padding(20.dp, 14.dp, 20.dp, 6.dp)) { IconBtn(R.drawable.ic_back, tr("Назад"), onClick = onBack) }
+      val at = rememberScrollState()
+      Column(Modifier.weight(1f).underTop { at.value }.verticalScroll(at).padding(horizontal = 20.dp)) {
+        Gap(10.dp)
         Txt(tr(if (doctor) "Регистрация врача" else "Регистрация пациента"), 30.sp, weight = FontWeight.Bold)
         Txt(tr("Почта подтверждена. Придумайте логин и расскажите немного о себе."), 15.sp, Muted, modifier = Modifier.padding(top = 7.dp, bottom = 22.dp))
         Block {

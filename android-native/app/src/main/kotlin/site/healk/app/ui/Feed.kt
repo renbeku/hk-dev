@@ -105,7 +105,7 @@ suspend fun directory(): List<JsonElement> = Hk.api.get("/app/directory").items(
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.statusBarsPadding().padding(top = 8.dp)) { People(dir.value.orEmpty(), 8.dp) }
         PullToRefreshBox(busy, { busy = true; n++; dir.reload() }, Modifier.fillMaxWidth().weight(1f)) {
-            LazyColumn(Modifier.fillMaxSize(), state, contentPadding = PaddingValues(top = 8.dp, bottom = 110.dp)) {
+            TopList(Modifier.fillMaxSize(), PaddingValues(top = 8.dp, bottom = 110.dp), state = state) {
                 item { AccessCard() }
                 val list = posts
                 if (list == null) item { if (error != null) Empty(tr("Не удалось загрузить"), error!!, action = tr("Повторить")) { n++ } else Box(Modifier.fillMaxWidth().padding(60.dp), Alignment.Center) { Spin() } }
@@ -224,7 +224,7 @@ fun sharePage(d: JsonElement) { if (d.text("nick").isNotEmpty() && d.bool("page"
     val talk = post.value != null && !post.value.bool("demo")   // под демо постом комментариев нет
     Column(Modifier.fillMaxSize().imePadding()) {
         Top(tr("Публикация"))
-        LazyColumn(Modifier.weight(1f)) {
+        TopList(Modifier.weight(1f), PaddingValues()) {
             item { post.Show { p -> PostCard(changed ?: p, dir.value.orEmpty(), true, { changed = it }) {} } }
             if (talk) item { Title(tr("Комментарии")) }
             if (talk) item { com.Show { l -> if (l.isEmpty()) Empty(tr("Комментариев пока нет"), tr("Напишите первым")) else Column { l.forEach { c -> Comment(c, { reply = c }) { com.reload() } } } } }
