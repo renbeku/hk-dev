@@ -19,13 +19,17 @@ export async function publicServices(q, clinic) {
     const item = { id: s.id, name: s.name, note: s.descr, price: min / 100, cur };
     if (all.some((x) => x !== min)) item.from = true;   // у врачей или филиалов цены разные: показываем «от»
     else if (c.sale != null) item.old = c.price / 100;
+    // Только у анализов: подготовка, срок результата и «можно без записи». Проверяются вместе со страницей.
+    if (s.prep) item.prep = s.prep;
+    if (s.ready_days != null) item.ready = s.ready_days;
+    if (s.walk_in) item.walkIn = true;
     if (!groups.has(title)) groups.set(title, []);
     groups.get(title).push(item);
   }
   return [...groups].map(([title, items]) => ({ title, items }));
 }
 /** Одно ли и то же на странице и в каталоге. */
-export const sameServices = (a, b) => { const n = (x) => JSON.stringify((x || []).map((g) => [g.title, g.items.map((i) => [i.id, i.name, i.note || '', i.price, i.cur, !!i.from, i.old ?? null])])); return n(a) === n(b); };
+export const sameServices = (a, b) => { const n = (x) => JSON.stringify((x || []).map((g) => [g.title, g.items.map((i) => [i.id, i.name, i.note || '', i.price, i.cur, !!i.from, i.old ?? null, i.prep || '', i.ready ?? null, !!i.walkIn])])); return n(a) === n(b); };
 
 const lines = (groups) => new Map((groups || []).flatMap((g) => g.items.map((i) => [i.id, i])));
 /** То же на странице или в заявке: меняются только услуги, которых коснулся уход, и только если там стоит прежняя строка каталога. */

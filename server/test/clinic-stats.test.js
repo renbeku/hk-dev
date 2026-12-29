@@ -59,13 +59,13 @@ test('медцентр: записи, филиалы, прошлый перио�
   assert.equal(s.days.length, 30); assert.equal(s.days.at(-1).done, 1); assert.equal(s.days[0].cancelled, 1);
   assert.equal(s.branches.find((b) => b.id === main).appts, 2); assert.equal(s.branches.find((b) => b.id === north).missed, 1);
   assert.ok(!/Тайное|secretname|statdoc/.test(JSON.stringify(s)));
-  const one = good(await c.get(`${A}/stats?branch=${north}`)); assert.equal(one.shared, false); assert.deepEqual(one.total, { appts: 1, done: 0, cancelled: 0, missed: 1, app: 0, patients: 0 }); assert.equal(one.branches.length, 1);
+  const one = good(await c.get(`${A}/stats?branch=${north}`)); assert.equal(one.shared, false); assert.deepEqual(one.total, { appts: 1, done: 0, cancelled: 0, missed: 1, app: 0, patients: 0, orders: 0, ordersDone: 0, ordersCancelled: 0 }); assert.equal(one.branches.length, 1);
   bad(await c.get(`${A}/stats?branch=${X.lab.main}`), 404, 'branch_not_found'); bad(await c.get(`${A}/stats?from=2020-13-01`), 400); bad(await c.get(`${A}/stats?to=${addDays(today, 1)}`), 400, 'bad_period');
 });
 
 test('права: управляющий видит только свой филиал, остальные ничего', async () => {
   const { c, main, north } = X.clinic, m = await hire(X.clinic, 'manager', [north]), s = good(await m.get(A + '/stats'));
-  assert.equal(s.total.appts, 1); assert.ok(!('orders' in s.total)); assert.deepEqual(s.branches.map((b) => b.id), [north]); bad(await m.get(`${A}/stats?branch=${main}`), 404, 'branch_not_found');
+  assert.equal(s.total.appts, 1); assert.equal(s.total.orders, 0); assert.ok(!('reviews' in s.total)); assert.deepEqual(s.branches.map((b) => b.id), [north]); bad(await m.get(`${A}/stats?branch=${main}`), 404, 'branch_not_found');
   for (const post of ['chief', 'admin']) bad(await (await hire(X.clinic, post, [north])).get(A + '/stats'), 403, 'missing_permission');
   // Пока администратор замещает управляющего, статистика его филиала открыта.
   const people = good(await c.get(A + '/members')), id = (post) => people.find((x) => x.post === post).id, stand = `${A}/members/${id('manager')}/acting`;
@@ -74,9 +74,19 @@ test('права: управляющий видит только свой фил
   good(await c.post(stand + '/end')); bad(await a.get(A + '/stats'), 403);
 });
 
-test('аптека и лаборатория: записей нет, пациенты только в лаборатории, у единственного филиала общее видно управляющему', async () => {
-  const ph = good(await X.pharmacy.c.get(A + '/stats')); assert.deepEqual(Object.keys(ph.total), ['orders', 'ordersDone', 'ordersCancelled', 'reviews', 'stars', 'chats']); assert.deepEqual(ph.branches, []); assert.equal(ph.total.orders, 3);
-  const lab = good(await X.lab.c.get(A + '/stats')); assert.ok('patients' in lab.total); assert.ok(!('appts' in lab.total));
+test('аптека и лаборатория: записи и пациенты только в лаборатории, у единственного филиала общее видно управляющему', async () => {
+  const ph = good(await X.pharmacy.c.get(A + '/stats')); assert.deepEqual(Object.keys(ph.total), ['orders', 'ordersDone', 'ordersCancelled', 'reviews', 'stars', 'chats']); assert.equal(ph.total.orders, 3);
+  assert.deepEqual(ph.branches.map((b) => [b.id, b.orders]), [[X.pharmacy.main, 0], [null, 3]], 'доставка и старые заказы без филиала');
+  const lab = good(await X.lab.c.get(A + '/stats')); assert.ok('patients' in lab.total); assert.ok('appts' in lab.total);
   const m = await hire(X.pharmacy, 'manager', [X.pharmacy.main]); assert.equal(good(await m.get(A + '/stats')).total.orders, 3);
   bad(await (await hire(X.pharmacy, 'admin', [X.pharmacy.main])).get(A + '/stats'), 403, 'missing_permission');
+});
+
+test('заказы по филиалам: самовывоз у своего филиала, доставка только в общем итоге', async () => {
+  const { id, c, main } = X.pharmacy, north = good(await c.post(A + '/branches', { name: 'Север', address: 'ул. Туманяна 1', phone: '', tz: T })).id, m = await hire(X.pharmacy, 'manager', [north]);
+  await db.query(`UPDATE orders SET branch_id = CASE status WHEN 'new' THEN $2::uuid WHEN 'cancelled' THEN $3::uuid END WHERE seller_id = $1`, [id, north, main]);
+  const all = good(await c.get(A + '/stats')), own = good(await m.get(A + '/stats'));
+  assert.equal(all.total.orders, 3); assert.deepEqual(all.branches.map((b) => [b.id, b.orders]), [[main, 1], [north, 1], [null, 1]]);
+  assert.equal(own.shared, false); assert.deepEqual(own.total, { orders: 1, ordersDone: 0, ordersCancelled: 0 }); assert.deepEqual(own.branches.map((b) => b.id), [north]);
+  assert.equal(good(await c.get(`${A}/stats?branch=${main}`)).total.ordersCancelled, 1);
 });

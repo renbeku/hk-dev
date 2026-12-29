@@ -130,7 +130,7 @@ private fun noteIcon(k: String) = if (k.startsWith("appt") || k.startsWith("sche
 /* ---------- мои записи ---------- */
 
 @Composable fun ApptsScreen() {
-    val box = load("appts") { Hk.api.get("/app/appointments").items() }; val dir = load("dir") { directory() }; var past by remember { mutableStateOf(false) }; var cancel by remember { mutableStateOf<JsonElement?>(null) }; var move by remember { mutableStateOf<JsonElement?>(null) }; var again by remember { mutableStateOf<JsonElement?>(null) }
+    val box = load("appts") { Hk.api.get("/app/appointments").items() }; val dir = load("dir") { directory() }; var past by remember { mutableStateOf(false) }; var cancel by remember { mutableStateOf<JsonElement?>(null) }; var move by remember { mutableStateOf<JsonElement?>(null) }; var again by remember { mutableStateOf<Pair<JsonElement, List<String>>?>(null) }
     Column(Modifier.fillMaxSize()) {
         Top(tr("Мои записи")) { IconBtn(R.drawable.ic_plus, tr("Новая запись")) { Nav.tab(1) } }; Tabs(listOf(tr("Предстоящие"), tr("Прошедшие")), if (past) 1 else 0, Modifier.padding(23.dp, 14.dp, 23.dp, 14.dp)) { past = it == 1 }
         box.Show { all -> val l = all.filter { (it.str("status") != "booked" || it.bool("past")) == past }.let { x -> if (past) x.sortedByDescending { it.text("at") } else x.sortedBy { it.text("at") } }
@@ -141,12 +141,14 @@ private fun noteIcon(k: String) = if (k.startsWith("appt") || k.startsWith("sche
                     Row(Modifier.tap(d != null) { Nav.go(Route.Person(doc.text("id"))) }, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Avatar(doc.text("name"), d?.str("avatar"), 50.dp, true); Column(Modifier.weight(1f)) { Row(verticalAlignment = Alignment.CenterVertically) { Txt(d?.title() ?: docName(doc.text("role"), doc.text("name")), 15.5.sp, weight = FontWeight.SemiBold, lines = 1, modifier = Modifier.weight(1f, false)); d?.let { Badge(it.ticked(), it.text("plan"), it.bool("celebrity"), 15.dp) } }; d?.let { Txt(about(it), 12.5.sp, Muted, lines = 1) } } }
                     Gap(12.dp); val st = if (off) "Отменена" to Red else if (past) "Приём состоялся" to Muted else if (a.bool("wait")) "Ожидает подтверждения" to Muted else "Подтверждена" to Green; Txt(tr(st.first), 13.5.sp, st.second, FontWeight.SemiBold)
                     val day = runCatching { LocalDate.parse(a.text("day")) }.getOrNull(); Info(R.drawable.ic_calendar, (day?.let { dayName(it) + ", " + weekday(it) + ", " } ?: "") + a.text("t") + (a.int("minutes")?.let { " · " + tr("{1} мин", it) } ?: ""), true)
-                    listOf(a.at("clinic").str("name") ?: a.text("clinic").takeIf { !it.startsWith("{") }, a.str("address")).filter { !it.isNullOrEmpty() }.joinToString(", ").let { if (it.isNotEmpty()) Info(R.drawable.ic_pinf, it) }; Info(R.drawable.ic_docs, a.text("service").let { s -> if (s.startsWith("Консультация: ")) tr("Консультация") + ": " + tr(s.substringAfter(": ").replaceFirstChar { it.uppercase() }).replaceFirstChar { it.lowercase() } else tr(s) })
+                    listOf(a.at("clinic").str("name") ?: a.text("clinic").takeIf { !it.startsWith("{") }, a.str("address")).filter { !it.isNullOrEmpty() }.joinToString(", ").let { if (it.isNotEmpty()) Info(R.drawable.ic_pinf, it) }
+                    if (a.bool("lab")) a.list("tests").forEach { t -> Info(R.drawable.ic_docs, t.text("name")); if (!past) Column(Modifier.padding(start = 26.dp)) { TestHints(t) } }
+                    else Info(R.drawable.ic_docs, a.text("service").let { s -> if (s.startsWith("Консультация: ")) tr("Консультация") + ": " + tr(s.substringAfter(": ").replaceFirstChar { it.uppercase() }).replaceFirstChar { it.lowercase() } else tr(s) })
                     Gap(12.dp); val rv = a.at("review")
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         if (!past) { if (a.bool("movable") && a.str("clinic") == null && a.at("clinic") == null && d != null) Btn(tr("Перенести"), Modifier.weight(1f), Kind.GLASS, height = 42.dp) { Access.gate(true) { move = a } }; Btn(tr("Отменить"), Modifier.weight(1f), Kind.RED, height = 42.dp) { cancel = a } }
-                        else { if (d != null) Btn(tr("Записаться снова"), Modifier.weight(1f), Kind.GLASS, height = 42.dp) { Access.gate(true) { again = d } }; if (!off && rv == null && a.bool("finished")) Btn(tr("Оставить отзыв"), Modifier.weight(1f), height = 42.dp) { Nav.go(Route.Review("appointment", a.text("id"), d?.title() ?: doc.text("name"))) } }
-                        IconBtn(R.drawable.ic_chat, tr("Написать врачу")) { Access.gate { Hk.act { Nav.go(Route.Room(Hk.chats.start(doc.text("id")))) } } }
+                        else { if (d != null) Btn(tr("Записаться снова"), Modifier.weight(1f), Kind.GLASS, height = 42.dp) { Access.gate(true) { again = d to a.list("tests").map { it.text("name") } } }; if (!off && rv == null && a.bool("finished")) Btn(tr("Оставить отзыв"), Modifier.weight(1f), height = 42.dp) { Nav.go(Route.Review("appointment", a.text("id"), d?.title() ?: doc.text("name"))) } }
+                        IconBtn(R.drawable.ic_chat, tr(if (a.bool("lab")) "Написать" else "Написать врачу")) { Access.gate { Hk.act { Nav.go(Route.Room(Hk.chats.start(doc.text("id")))) } } }
                     }
                     if (rv != null) Row(Modifier.padding(top = 10.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { Txt(tr(if (rv.str("status") == "pending") "На проверке" else "Ваша оценка"), 13.sp, Muted); Stars(rv.int("rating") ?: 0, 14.dp) }
                 } }
@@ -155,7 +157,7 @@ private fun noteIcon(k: String) = if (k.startsWith("appt") || k.startsWith("sche
     }
     cancel?.let { a -> Ask(tr("Отменить запись?"), tr("Время снова станет свободным для других пациентов."), tr("Отменить запись"), true, tr("Назад"), { cancel = null }) { Hk.act { Hk.api.post("/app/appointments/${a.text("id")}/cancel"); box.reload(); Hk.say(tr("Запись отменена")) } } }
     move?.let { a -> dir.value?.find { it.str("id") == a.at("doctor").str("id") }?.let { d -> BookSheet(d, dir.value, a.text("id")) { move = null; box.reload() } } }
-    again?.let { d -> BookSheet(d, dir.value.orEmpty()) { again = null; box.reload() } }
+    again?.let { (d, tests) -> if (d.lab()) LabSheet(d, tests) { again = null; box.reload() } else BookSheet(d, dir.value.orEmpty()) { again = null; box.reload() } }
 }
 @Composable private fun Info(ic: Int, t: String, bold: Boolean = false) = Row(Modifier.padding(top = 8.dp), Arrangement.spacedBy(9.dp), Alignment.CenterVertically) { Ic(ic, 17.dp, Muted); Txt(t, 14.5.sp, weight = if (bold) FontWeight.SemiBold else FontWeight.Normal) }
 

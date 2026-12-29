@@ -1282,6 +1282,8 @@ async function callAsHK(p, video) {
 const linesToEdu = (t) => t.split('\n').map((l) => l.trim()).filter(Boolean).map((l) => { const [title, place = '', year = ''] = l.split('|').map((x) => x.trim()); return { title, place, year: /^\d{4}$/.test(year) ? Number(year) : null }; });
 const eduToLines = (e) => e.map((x) => [x.title, x.place, x.year || ''].join(' | ').replace(/( \| )+$/, '')).join('\n');
 // Цена услуги: у каталога медцентра есть валюта, цена «от» и прежняя цена.
+/* Анализ лаборатории: подготовка, срок и «без записи» видны на странице, поэтому их тоже проверяют. */
+const svcMore = (i) => { const x = [i.prep && 'подготовка: ' + i.prep, i.ready != null && (i.ready ? `результат через ${i.ready} дн.` : 'результат в тот же день'), i.walkIn && 'можно без записи'].filter(Boolean); return x.length ? ` (${x.join('; ')})` : ''; };
 const svcPrice = (i) => (i.price == null ? '' : ' · ' + (i.from ? 'цена от ' : '') + i.price + (i.cur ? ' ' + i.cur : '') + (i.old ? ` (было ${i.old})` : ''));
 // Услуги: строка «# Категория» начинает раздел, остальные строки «Название | примечание | цена».
 const servicesToText = (sv) => sv.map((c) => `# ${c.title}\n` + c.items.map((i) => [i.name, i.note, i.price ?? ''].join(' | ').replace(/( \| )+$/, '')).join('\n')).join('\n');
@@ -1311,7 +1313,7 @@ async function profilePageEditor(a) {
   // Содержимое страницы заполняет сам врач или медцентр в приложении (через модерацию «Изменения данных»),
   // врачи медцентра — по согласию сторон через модерацию «Место работы». Здесь — только просмотр.
   const ro = (label, val) => (val ? h('div', { class: 'reg-line' }, h('span', { class: 'muted' }, label), h('span', { style: 'white-space:pre-wrap' }, val)) : null);
-  const svcText = (p.services || []).map((c) => c.title + ': ' + c.items.map((i) => i.name + svcPrice(i)).join(', ')).join('\n');
+  const svcText = (p.services || []).map((c) => c.title + ': ' + c.items.map((i) => i.name + svcPrice(i) + svcMore(i)).join(', ')).join('\n');
   const content = h('div', { class: 'card', style: 'margin:8px 0' }, h('b', {}, p.kind === 'clinic' ? 'Заполняет медцентр в приложении' : 'Заполняет врач в приложении'),
     h('p', { class: 'muted', style: 'margin:4px 0 8px' }, 'Изменения приходят в «Модерация → Изменения данных». Изменения места работы приходят в «Модерация → Место работы».'),
     h('div', { class: 'reg-lines' }, ro('Специальность', p.specialty), ro('Город', p.city), ro('Стаж', p.experienceYears != null ? p.experienceYears + ' лет' : ''), ro('Адрес', p.address), ro('Телефон', p.publicPhone),
@@ -1751,7 +1753,7 @@ async function pgModeration(el) {
           Array.isArray(d.specialties) ? line('Специальности', (r.specialties || []).join(', '), d.specialties.map((x, i) => i ? x : x + ' (основная)').join(', ')) : null,
           ...(d.page ? (() => {
             const now = r.page_now || {}, L = { bio: 'Описание', experienceYears: 'Стаж, лет', address: 'Адрес', publicPhone: 'Телефон для пациентов', hours: 'График', languages: 'Языки', services: 'Услуги' };
-            const txt = (k, v) => (v == null ? '' : k === 'languages' ? v.join(', ') : k === 'services' ? v.map((c) => c.title + ': ' + c.items.map((i) => i.name + svcPrice(i)).join(', ')).join('; ') : String(v));
+            const txt = (k, v) => (v == null ? '' : k === 'languages' ? v.join(', ') : k === 'services' ? v.map((c) => c.title + ': ' + c.items.map((i) => i.name + svcPrice(i) + svcMore(i)).join(', ')).join('; ') : String(v));
             return Object.entries(d.page).map(([k, v]) => line(L[k] || k, txt(k, now[k]), txt(k, v) || '(пусто)'));
           })() : []),
           r.remove_photo ? h('div', { class: 'reg-line' }, h('span', { class: 'muted' }, 'Фото'), h('b', {}, 'убрать фото')) : null),

@@ -5,7 +5,7 @@ import { hm, local } from '../day.mjs';
 import { deptLine } from '../perms.mjs';
 import { OCCASION } from './greetings.mjs';
 import { ageText, filterForm, numeric } from '../patient-filters.mjs';
-import { center, has, serviceText, tr, word } from '../i18n.mjs';
+import { LAB, center, has, serviceText, tr, word } from '../i18n.mjs';
 
 const PAGE = 50;
 export default async function (el, { me, can, go, arg, alive }) {
@@ -29,10 +29,10 @@ export default async function (el, { me, can, go, arg, alive }) {
   async function open(id) {
     const p = await get('/app/clinic/patients/' + id);
     dialog(tr`Пациент № ${p.number}`, html`${patientFields(p)}${many && p.branches.length > 0 && html`<p class="muted small">${tr`Филиал: ${p.branches.map(word).join(', ')}`}</p>`}<label>Заметка администратора<textarea name="note" rows="2" maxlength="2000">${p.note}</textarea></label>
-      <div class="actions">${can('appts.manage') && html`<button type="button" class="btn" data-k="book">Записать к врачу</button><button type="button" class="btn" data-k="wait">В лист ожидания</button>`}<button type="button" class="btn primary" data-k="save">Сохранить</button></div>
+      <div class="actions">${can('appts.manage') && html`<button type="button" class="btn" data-k="book">${LAB ? tr('Записать на анализы') : tr('Записать к врачу')}</button>${!LAB && html`<button type="button" class="btn" data-k="wait">В лист ожидания</button>`}`}<button type="button" class="btn primary" data-k="save">Сохранить</button></div>
       ${p.greet.length > 0 && html`<div class="actions wrap">${p.greet.map((k) => html`<button type="button" class="btn" data-k="greet" data-id="${k}">${tr`Поздравить: ${OCCASION[k]}`}</button>`)}</div>`}
       ${p.greetings.length > 0 && html`<h3>Поздравления</h3><ul class="rows">${p.greetings.map((g) => html`<li><div><b>${OCCASION[g.occasion] || g.occasion}</b><small>${when(g.at)}</small></div></li>`)}</ul>`}
-      ${has('booking') && html`<h3>Записи</h3>${p.appts.length ? html`<ul class="rows">${p.appts.map((a) => { const t = local(a.at, a.tz); return html`<li><button type="button" data-k="appt" data-id="${a.id}" data-day="${a.day}"><div><b>${dayShort(t.day)}, ${hm(t.min)}</b><small>${[a.doctor, serviceText(a.service)].filter(Boolean).join(', ')}</small></div>${statusTag(a.status)}</button></li>`; })}</ul>` : empty(tr('Записей нет'))}`}
+      ${has('booking') && html`<h3>Записи</h3>${p.appts.length ? html`<ul class="rows">${p.appts.map((a) => { const t = local(a.at, a.tz); return html`<li><button type="button" data-k="appt" data-id="${a.id}" data-day="${a.day}"><div><b>${dayShort(t.day)}, ${hm(t.min)}</b><small>${[!LAB && a.doctor, serviceText(a.service)].filter(Boolean).join(', ')}</small></div>${statusTag(a.status)}</button></li>`; })}</ul>` : empty(tr('Записей нет'))}`}
       ${can('owner') && html`<div class="actions erase"><button type="button" class="btn" data-k="remove">Стереть по просьбе пациента</button></div>`}`, {
       onClick: (b, close, d) => {
         const k = b.dataset.k;
