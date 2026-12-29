@@ -7,6 +7,7 @@ import { FRESH_MIN, isFresh, needFresh, waysOf } from '../fresh.js';
 import { deviceOf, mailLater } from '../mail-notify.js';
 import { MAIL } from '../mail-texts.js';
 import { notify } from '../notify.js';
+import { emailVerified, tryOpen } from '../read-only.js';
 
 const MAX_KEYS = 10;
 const uuid = { type: 'string', format: 'uuid' };
@@ -95,7 +96,10 @@ export function passkeyRoutes(app, { csrf, statusGate, useCode, countFail, verif
         method = 'login';
       }
       if (u.twofa && !(await tx(db, (q) => useCode(q, me, b.totp)))) { await countFail(me); return fail('bad_2fa_code'); }
-      if (mail) await codes.use(mail);   // письмо гасим последним: ошибка в коде 2FA не заставит ждать новое
+      if (mail) {   // письмо гасим последним: ошибка в коде 2FA не заставит ждать новое
+        await codes.use(mail);
+        await tx(db, (q) => emailVerified(q, app, me, mail.email_hash, req));
+      }
       await db.query('UPDATE users SET login_failures = 0, step_failures = 0, login_locked_until = NULL WHERE id = $1', [me]);
     }
     await db.query(`UPDATE sessions SET stepup_until = now() + make_interval(mins => $2) WHERE id = $1`, [req.auth.session.id, FRESH_MIN]);
@@ -132,11 +136,23 @@ export function passkeyRoutes(app, { csrf, statusGate, useCode, countFail, verif
       if (!r.rowCount) throw new HttpError(400, 'passkey_failed');
       await audit(q, { req, action: 'app.passkey_add', targetType: 'user', targetId: me, after: { device: ua(req) } });
       await notify(q, app, me, { kind: 'account_passkey', title: 'Добавлен ключ для входа', body: `${ua(req)}. Если это были не вы, удалите ключ в настройках.`, open: 'settings' });
+      await q.query('UPDATE users SET no_key_at = NULL WHERE id = $1 AND no_key_at IS NOT NULL', [me]);
+      await tryOpen(q, app, me, req);
       return r.rows[0].id;
     });
     mailLater(db, app, me, (lang) => MAIL[lang].newPasskey({ device: ua(req), ip: req.ip }));
     return { ok: true, id };
   });
+  // Устройство не умеет создать ключ (решение владельца от 29.12.2026): шаг засчитан без него. Сервер верит приложению, панель показывает «без ключа».
+  app.post('/app/me/no-key', { preHandler: person, config: limit }, async (req) => tx(db, async (q) => {
+    const me = req.auth.user.id;
+    await q.query('SELECT 1 FROM users WHERE id = $1 FOR UPDATE', [me]);
+    if (!(await keysOf(q, me)).length && (await q.query('UPDATE users SET no_key_at = now() WHERE id = $1 AND no_key_at IS NULL AND opened_at IS NULL', [me])).rowCount) {
+      await audit(q, { req, action: 'account.no_key', targetType: 'user', targetId: me, after: { device: ua(req) } });
+      await tryOpen(q, app, me, req);
+    }
+    return { ok: true };
+  }));
   app.delete('/app/me/passkeys/:id', { preHandler: person, config: limit, schema: { params: { type: 'object', required: ['id'], properties: { id: uuid } } } }, async (req) => {
     await needFresh(app, req);
     const me = req.auth.user.id, ways = await waysOf(app, me);

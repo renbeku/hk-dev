@@ -9,6 +9,7 @@ import { langOf, userLang } from '../lang.js';
 import { MAIL } from '../mail-texts.js';
 import { mailEnabled, sendMail } from '../mail.js';
 import { emailOf } from '../mail-notify.js';
+import { emailVerified } from '../read-only.js';
 
 const CODE_MIN = 10, TRIES = 5, WAIT_SEC = 60;
 // На одну почту или логин не больше 5 кодов в час, на один аккаунт (вход и по почте, и по логину) не больше 8.
@@ -131,11 +132,12 @@ export function codeRoutes(app, { csrf, captchaFields, checkCaptcha, statusGate,
       return { ok: true, signup };
     }
     await statusGate(u);
+    await tx(db, (q) => emailVerified(q, app, u.id, c.email_hash, req));   // код из письма доказывает почту
     const t2 = await secondStep(u.id, 'mail_code'); if (t2) return t2;
     const s = await createSession(db, cfg, req, u.id, 'app');
     await audit(db, { req, actor: u, action: 'app.login', targetType: 'user', targetId: u.id, after: { method: 'mail_code' } });
     reply.setCookie(APP_COOKIE, s.token, appCookie());
-    return { ok: true, me: meOf(u) };
+    return { ok: true, me: meOf((await db.query(`SELECT ${ME_COLS} FROM users WHERE id = $1`, [u.id])).rows[0]) };
   });
 
   return { check, use, confirmCode };

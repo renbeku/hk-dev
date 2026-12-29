@@ -4,6 +4,7 @@ import { HttpError } from '../lib.js';
 import { sniff } from './hk-messages.js';
 import { upsertChange } from './profile-changes.js';
 import { tx } from '../lib.js';
+import { tryOpen } from '../read-only.js';
 
 const MAX = 2 * 1024 * 1024;
 /** SQL: адрес фото пользователя (u — псевдоним таблицы users): сначала фото страницы профиля, затем фото из приложения. */
@@ -25,7 +26,8 @@ export default async function (app) {
     const t = sniff(req.body, 'x.jpg');
     if (!t || t.kind !== 'image' || t.mime === 'image/gif') throw new HttpError(400, 'bad_media');
     // Фото меняется только через модерацию (у всех: пациент, врач, медцентр): фото уходит в заявку.
-    await tx(db, (q) => upsertChange(q, req.auth.user.id, {}, { mime: t.mime, data: req.body }));
+    // Для режима чтения шаг «фото» засчитан уже при загрузке; другие увидят фото после одобрения.
+    await tx(db, async (q) => { await upsertChange(q, req.auth.user.id, {}, { mime: t.mime, data: req.body }); await tryOpen(q, app, req.auth.user.id, req); });
     return { pending: true };
   });
   // Удалить фото нельзя: его можно только заменить новым (через модерацию).

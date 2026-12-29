@@ -1,6 +1,7 @@
 import { sha256 } from './crypto.js';
 import { audit, HttpError, ADMIN_PERMISSIONS } from './lib.js';
 import { CLINIC_COOKIE, clinicGuard } from './clinic.js';
+import { readOnlyGuard } from './read-only.js';
 
 export const PANEL_COOKIE = 'hk_panel';
 export const APP_COOKIE = 'hk_app';
@@ -18,24 +19,30 @@ async function loadAuth(app, req, cookieName, kind) {
   const token = req.cookies?.[cookieName];
   if (!token) return null;
   const { rows } = await app.db.query(
-    `SELECT s.id sid, s.stepup_until, s.expires_at, u.id, u.role, u.status, u.display_name,
+    `SELECT s.id sid, s.stepup_until, s.expires_at, u.id, u.role, u.status, u.display_name, u.is_open,
             coalesce(a.permissions, '{}') perms, coalesce(a.head, false) AS head, a.deleted_at
        FROM sessions s JOIN users u ON u.id = s.user_id LEFT JOIN admin_profiles a ON a.user_id = u.id
       WHERE s.token_hash = $1 AND s.kind = $2 AND s.revoked_at IS NULL AND s.expires_at > now() AND NOT u.demo`,
     [sha256(token), kind]);
   const r = rows[0];
-  if (!r || r.status !== 'active' || r.deleted_at) return null;
+  // Врач на проверке и отклонённый врач входят в приложение и читают (режим чтения, read-only.js). В панель и в кабинет медцентра так не войти.
+  const reading = kind === 'app' && r?.role === 'doctor' && ['pending', 'rejected'].includes(r.status);
+  if (!r || (r.status !== 'active' && !reading) || r.deleted_at) return null;
   app.db.query('UPDATE sessions SET last_seen_at = now() WHERE id = $1', [r.sid]).catch(() => {});
   // Главный админ — руководитель персонала: у него все права обычного админа.
   const head = r.role === 'admin' && r.head;
-  return { user: { id: r.id, role: r.role, display_name: r.display_name }, session: { id: r.sid, stepup_until: r.stepup_until }, perms: head ? [...ADMIN_PERMISSIONS] : r.perms, head };
+  return { user: { id: r.id, role: r.role, display_name: r.display_name, open: r.is_open }, session: { id: r.sid, stepup_until: r.stepup_until }, perms: head ? [...ADMIN_PERMISSIONS] : r.perms, head };
 }
 
 export function registerGuards(app) {
   const { cfg } = app;
 
+  // Все адреса приложения на запись: у каждого должно быть решение для режима чтения (test/read-only.test.js).
+  const writes = new Set();
+  app.decorate('appWrites', writes);
   // Сначала проверка прав, потом проверка тела запроса: чужой запрос получает 401/403, а не подсказки о формате.
   app.addHook('onRoute', (opts) => {
+    for (const m of [].concat(opts.method)) if (!['GET', 'HEAD', 'OPTIONS'].includes(m) && opts.url.startsWith('/api/app/')) writes.add(`${m} ${opts.url.slice(4)}`);
     if (opts.preHandler) { opts.preValidation = [].concat(opts.preValidation || [], opts.preHandler); delete opts.preHandler; }
   });
 
@@ -90,6 +97,7 @@ export function registerGuards(app) {
     const { auth } = req;
     if (!auth) throw new HttpError(401, 'unauthorized');
     if (auth.session.locked) return;
+    if (auth.user.open === false) await readOnlyGuard(app, req);
     // «В сети»: отмечаем не чаще раза в 20 секунд на пользователя, не задерживая ответ.
     const id = auth.user.id, now = Date.now();
     if (now - (seen.get(id) || 0) > 20000) {

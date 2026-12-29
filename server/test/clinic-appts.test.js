@@ -283,3 +283,19 @@ test('база одна на медцентр: филиал карточки, ф
   assert.deepEqual((await find(O, 'База', main.id)).map((p) => p.id).sort(), [id, free].sort(), 'отбор по филиалу'); assert.equal((await find(O, 'База', north)).length, 2);
   bad(await N.post(A + '/patients/search?branch=' + main.id, {}), 404, 'branch_not_found');
 });
+
+test('HealKap закрыл врачу доступ: к нему не записывают и смен не ставят, прежние записи в списке «врач недоступен»', async () => {
+  const u = `UPDATE users SET closed_at = CASE WHEN $2 THEN now() END WHERE id = $1`, day = addDays(mon, 21), shift = (d = day) => O.post(A + '/shifts', { doctorId: d2, branchId: north, from: d, start: '09:00', end: '12:00' });
+  const go = (hm) => book(O, hm, { doctorId: d2, branchId: north, at: at(hm, day) });
+  good(await shift()); const id = good(await go('09:00')).id;
+  const list = async () => good(await O.get(`${A}/shifts?from=${day}&days=1`)), s = (await list()).shifts.find((x) => x.doctorId === d2);
+  await db.query(u, [d2, true]);
+  bad(await go('10:00'), 409, 'doctor_away'); bad(await shift(addDays(day, 1)), 409, 'doctor_away');
+  bad(await O.patch(`${A}/shifts/${s.id}`, { start: '09:00', end: '13:00' }), 409, 'doctor_away'); good(await O.patch(`${A}/shifts/${s.id}`, { start: '09:00', end: '11:00' }));
+  bad(await O.put(`${A}/doctors/${d2}/days/${addDays(day, 1)}`, { branchId: north, ranges: [{ from: '09:00', to: '10:00' }] }), 409, 'doctor_away');
+  bad(await O.post(A + '/shifts/copy', { branchId: north, from: day, weeks: 1 }), 400, 'nothing_to_copy');
+  assert.equal((await list()).doctors.find((x) => x.id === d2).off, 'away');
+  assert.equal(good(await O.get(A + '/appts/lost')).find((x) => x.id === id)?.off, 'away');
+  await db.query(u, [d2, false]);
+  good(await go('10:00')); assert.ok(!good(await O.get(A + '/appts/lost')).some((x) => x.id === id));
+});
