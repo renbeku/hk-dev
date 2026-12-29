@@ -5,6 +5,7 @@ CREATE TABLE lab_result_keys (
   lab_id     uuid PRIMARY KEY,
   n          int   NOT NULL,
   st         jsonb NOT NULL,
+  chain      jsonb,                -- аккаунт лаборатории стёрли: подписанные смены её ключа HKS, чтобы пациент мог их проверить
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 -- Ключ результатов, упакованный для компьютеров сотрудников (ключи компьютеров общие с чатом сотрудников, миграция 130).

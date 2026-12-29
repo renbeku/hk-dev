@@ -4,10 +4,11 @@ import { tx, HttpError } from '../lib.js';
 import { branchScope, clinicAudit } from '../clinic.js';
 import { ENTRY } from '../clinic-posts.js';
 import { unconfirmed } from '../clinic-book.js';
+import { signedBy } from '../crypto.js';
 import { sendStored } from '../media.js';
 import { notify } from '../notify.js';
 import { notDemo } from '../demo.js';
-import { ALLOWED_BY, MAX_FILES, MAX_MB, ROW, accountKey, resultsOn, rowOut } from '../lab-results.js';
+import { ALLOWED_BY, MAX_FILES, MAX_MB, ROW, accountKey, keysText, resultsOn, rowOut } from '../lab-results.js';
 
 const uuid = { type: 'string', format: 'uuid' }, B64 = (min, max) => ({ type: 'string', minLength: min, maxLength: max, pattern: '^[A-Za-z0-9+/]+=*$' }), num = { type: 'integer', minimum: 1, maximum: 1e6 };
 const obj = (properties, required = Object.keys(properties)) => ({ type: 'object', additionalProperties: false, required, properties });
@@ -48,9 +49,12 @@ export default async function (app) {
     await mustOn(q); await q.query('SELECT 1 FROM clinics WHERE user_id = $1 FOR UPDATE', [lab(req)]);
     const { st, wraps } = req.body, was = await state(q, lab(req)), by = await myKey(q, req), all = await holders(q, req);
     // Прежние ключи остаются в списке: ими подписаны уже отправленные файлы.
-    const past = was?.st.keys || [], grown = st.keys.length === past.length + 1 && past.every((k, i) => k.n === st.keys[i].n && k.sig === st.keys[i].sig && k.copy === st.keys[i].copy) && st.keys.at(-1).n === st.n;
+    // Заново список начинают, только если прежнего ключа не осталось ни на одном действующем компьютере.
+    const lost = !!was && !(await q.query(`SELECT 1 FROM lab_result_wraps w JOIN clinic_chat_devices k ON k.id = w.key_id WHERE w.lab_id = $1 AND w.n = $2 AND k.member_id = ANY($3) AND ${LIVE_KEY}`, [lab(req), was.n, all])).rowCount;
+    const past = lost && st.keys.length === 1 ? [] : was?.st.keys || [], grown = st.keys.length === past.length + 1 && past.every((k, i) => k.n === st.keys[i].n && k.sig === st.keys[i].sig && k.copy === st.keys[i].copy) && st.keys.at(-1).n === st.n;
     if (st.n !== (was?.n || 0) + 1 || !grown || !st.members.includes(req.auth.member.id) || st.members.some((id) => !all.includes(id))) throw new HttpError(409, 'res_key_old');
     if ((await q.query('SELECT sig_pub FROM e2ee_keys WHERE user_id = $1', [lab(req)])).rows[0]?.sig_pub !== st.signer) throw new HttpError(409, 'res_key_old');
+    if (!signedBy(st.signer, keysText(lab(req), st), st.proof)) throw new HttpError(400, 'bad_proof');
     const live = (await q.query(`SELECT k.id FROM clinic_chat_devices k WHERE k.member_id = ANY($1) AND ${LIVE_KEY}`, [st.members])).rows.map((r) => r.id), to = wraps.map((w) => w.key);
     if (!to.includes(by) || to.some((id) => !live.includes(id)) || new Set(to).size !== to.length) throw new HttpError(409, 'res_key_old');
     await q.query('INSERT INTO lab_result_keys(lab_id, n, st) VALUES($1,$2,$3) ON CONFLICT (lab_id) DO UPDATE SET n = EXCLUDED.n, st = EXCLUDED.st, updated_at = now()', [lab(req), st.n, JSON.stringify(st)]);

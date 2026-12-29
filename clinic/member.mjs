@@ -1,6 +1,6 @@
 // Сотрудник: форма, карточка, ключ подключения и сброс входа. Кто что может, решает сервер (server/src/clinic-posts.js), сюда приходит готовый список m.can.
 import { $, $$, addDays, api, confirmDialog, dialog, draw, html, localDay, post, run, toast } from './core.mjs';
-import { POST_ABOUT, POST_REACH, PERM, POST, SHARED, BY_POST, appoints, fits, hires, permBoxes, postOf, readPerms, rightsOf } from './perms.mjs';
+import { OWN, POST_ABOUT, POST_REACH, PERM, POST, SHARED, BY_POST, appoints, fits, hires, permBoxes, postOf, readPerms, rightsOf } from './perms.mjs';
 import { afterCut, codeLost } from './secure.mjs';
 import { center, tr, word } from './i18n.mjs';
 

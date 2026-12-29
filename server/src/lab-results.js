@@ -25,6 +25,9 @@ export async function accountKey(q, id) {
   return { key, chain };
 }
 
+/** То, что подписано под списком ключей результатов. Тот же текст, что RES.keys в e2ee.js. */
+export const keysText = (lab, st) => ['hk-res', 'keys', lab, st.signer, st.n, st.keys.map((k) => [k.n, k.sig, k.copy].join(':')).join(','), [...st.members].sort().join(',')].join('|');
+
 export const ROW = `r.id, r.lab_id, r.lab_name, r.patient_id, r.appt_id, r.tests, r.v, r.prev, r.n, r.at, r.env, r.hash, r.sig, r.size, r.created_at, r.opened_at, r.stop, (SELECT z.id FROM lab_results z WHERE z.prev = r.id AND z.stop IS NULL) AS next`;
 /** Строка результата в том виде, в каком её подписали. */
 export const rowOut = (r) => ({ id: r.id, lab: r.lab_id, appt: r.appt_id, tests: r.tests, v: r.v, prev: r.prev, n: r.n, at: r.at.toISOString(), env: r.env, hash: r.hash, sig: r.sig, size: r.size, createdAt: r.created_at, openedAt: r.opened_at, stop: r.stop, next: r.next });

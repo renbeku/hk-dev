@@ -74,6 +74,7 @@ async function renew(c, members) {
   const st = await HKS().signResultKeys({ n, keys: [...(c.st?.keys || []), { n, sig, copy: await sha(raw) }], members: m });
   const bundle = te.encode(JSON.stringify({ n, d, k: [...k, b64(raw)], m })), to = [...c.crew.keys.values()].filter((x) => x.live && c.crew.trusted.has(x.id) && m.includes(x.member));
   await post(U + '/keys', { st, wraps: await Promise.all(to.map((x) => Crew.wrapFor(space(c.lab), n, bundle, x))) });
+  localStorage.setItem(seenAt(c.lab), JSON.stringify({ signer: st.signer, n, keys: st.keys }));
 }
 /** Ключ устарел: у кого то право забрали, место закрыли или сменился ключ HKS лаборатории. */
 const stale = (c) => !!c.own && (c.dead || c.own.m.some((id) => !c.roster.includes(id)) || c.st.signer !== HKS().server()?.sigPub);
@@ -87,7 +88,7 @@ const tend = (member) => once(async () => { const c = { ...await load(member), m
 /** Владелец выдаёт ключ тем, кому открыл результаты. again: прежний ключ потерян вместе со всеми компьютерами. */
 const grant = (member, ids = [], again = false) => once(async () => {
   const c = { ...await load(member), member };
-  if (c.st && !c.own && !again) throw fail('res_no_lab_key');
+  if (c.st && !c.own) { if (!again) throw fail('res_no_lab_key'); c.st = { n: c.st.n, keys: [] }; c.keys = new Map(); }
   const m = [...(c.own?.m || []), ...ids].filter((id) => c.roster.includes(id));
   if (!c.own || stale(c) || m.some((id) => !c.own.m.includes(id))) await renew(c, m);
 });
@@ -139,6 +140,10 @@ async function seal(c, patient, r, file, ok) {
 async function fileKey(c, r) { const raw = c.keys.get(r.ln); if (!raw || !r.lk) throw fail('res_closed'); return unshut(raw, unb64(r.lk), labText(c.lab, { id: r.id, n: r.ln })); }
 /** Подпись строки: её ставил один из ключей результатов этой лаборатории. */
 async function genuine(c, patient, r) { const k = c.st.keys.find((x) => x.n === r.n); if (!k || !await verified(k.sig, r.sig, await HKS().RES.file(c.lab, patient, r))) throw fail('res_forged'); }
+/** Номера строк, у которых подпись верна. */
+async function genuineOf(c, patient, rows) { const ok = new Set(); for (const r of rows) if (r.env) await genuine(c, patient, r).then(() => ok.add(r.id), () => {}); return ok; }
+/** Компьютеры сотрудника, которым будет передан ключ: { code, trusted }. */
+async function places(member, who) { const c = await load(member), out = []; for (const k of c.crew.keys.values()) if (k.live && k.member === who) out.push({ code: await Crew.code(k), trusted: c.crew.trusted.has(k.id) }); return out; }
 /** Отправить тот же файл ещё раз: пациент создал новый ключ. */
 async function again(c, patient, r, ok) {
   ready(c); await genuine(c, patient.id, r);
@@ -157,4 +162,4 @@ async function open(c, patient, r, buf) {
 /** Код для сверки с пациентом: такой же он видит в приложении. */
 const code = async (key) => { const h = new Uint8Array(await S.digest('SHA-256', te.encode(`hk-res|code|${key.encPub}|${key.sigPub}`))); return Array.from({ length: 6 }, (_, i) => String(((h[i * 3] << 16) | (h[i * 3 + 1] << 8) | h[i * 3 + 2]) % 10000).padStart(4, '0')).join(' '); };
 
-export const Results = { load, relist, tend, grant, share, waiting, stale, seal, again, stop, open, metaOf, code };
+export const Results = { load, relist, tend, grant, share, waiting, stale, seal, again, stop, open, metaOf, code, genuineOf, places };

@@ -56,7 +56,7 @@ const sendFrom = (p, appt, f = file(), extra = {}, ok = false) => as(p, async (K
 const mine = async (u) => good(await u.c.get('/api/app/me/results'));
 /** Пациент открывает результат: читает ответ сервера, проверяет и расшифровывает. tamper меняет то, что «прислал сервер». */
 async function read(u, id, tamper = () => {}) {
-  const l = await mine(u), r = l.items.find((x) => x.id === id), g = l.labs[r.lab], f = await raw(u.c, 'GET', `/api/app/me/results/${id}/file`), box = { r: { ...r, gone: g.gone }, st: g.st, buf: f.buf };
+  const l = await mine(u), r = l.items.find((x) => x.id === id), g = l.labs[r.lab], f = await raw(u.c, 'GET', `/api/app/me/results/${id}/file`), box = { r: { ...r, gone: g.gone, chain: g.chain }, st: g.st, buf: f.buf };
   tamper(box); const o = await u.e.openResult(box.r, box.st, box.buf); return { name: o.meta.name, text: await o.blob.text() };
 }
 async function person(phone, name, birth) {
@@ -150,6 +150,8 @@ test('сервер подсунул другой ключ пациента: от
   const old = (await db.query('SELECT enc_pub, sig_pub FROM e2ee_keys WHERE user_id = $1', [S.p.id])).rows[0], q = (await db.query('SELECT enc_pub, sig_pub FROM e2ee_keys WHERE user_id = $1', [S.q.id])).rows[0];
   const put = (k) => db.query('UPDATE e2ee_keys SET enc_pub = $2, sig_pub = $3 WHERE user_id = $1', [S.p.id, k.enc_pub, k.sig_pub]);
   await put(q); await assert.rejects(sendFrom(S.anna, S.a), code('res_patient_changed')); await put(old);
+  // В переписке на этом компьютере у пациента запомнен другой ключ: сервер об этом не спрашиваем, сравниваем сами.
+  const { pinned } = S.owner.hks; S.owner.hks.pinned = () => ({ encPub: q.enc_pub, sigPub: q.sig_pub }); await assert.rejects(sendFrom(S.owner, S.a), code('res_patient_changed')); S.owner.hks.pinned = pinned;
 });
 
 test('кабинет: дописанный сервером ключ, старый список и чужой ключ копий останавливают работу; страница под видом PDF не уйдёт', async () => {
@@ -173,10 +175,10 @@ test('кабинет: дописанный сервером ключ, стары
 
 test('исправление, отзыв и лишнее: прежний файл помечен, отозванный стёрт с подписанной отметкой', async () => {
   const fix = await sendFrom(S.owner, S.a, file('Глюкоза 5,4'), { prev: S.r }); assert.equal(fix.status, 200, JSON.stringify(fix.json));
-  assert.equal((await mine(S.p)).items.find((x) => x.id === S.r).next, fix.id); assert.equal((await read(S.p, fix.id)).text, 'Глюкоза 5,4'); bad(await sendFrom(S.owner, S.a, file(), { prev: S.r }), 409, 'changed');
+  { const l = await mine(S.p), st = await S.p.e.resultStates(l.items, l.labs); assert.equal(st.get(S.r), 'next'); assert.equal(st.get(fix.id), 'ok'); l.items.find((x) => x.id === fix.id).prev = null; assert.equal((await S.p.e.resultStates(l.items, l.labs)).get(S.r), 'ok', 'со слов сервера «Заменён» не ставится'); } assert.equal((await read(S.p, fix.id)).text, 'Глюкоза 5,4'); bad(await sendFrom(S.owner, S.a, file(), { prev: S.r }), 409, 'changed');
   bad(await sendFrom(S.anna, S.a, file(), { tests: [[T1[0], 'Другое']] }), 409, 'changed'); bad(await raw(S.anna.c, 'POST', R, Buffer.from('мусор')), 400, 'bad_media');
   const s = await as(S.anna, async (K) => K.stop(await K.load(S.anna.member), fix.id, 'error')); good(await S.anna.c.post(`${R}/${fix.id}/stop`, s));
-  const l = await mine(S.p), x = l.items.find((i) => i.id === fix.id); assert.deepEqual({ ...await S.p.e.checkResult(x, await S.p.e.resultKeys(lab, l.labs[lab].st)) }, { stop: true }); assert.equal(x.env, null); assert.equal(l.items.find((i) => i.id === S.r).next, null);
+  const l = await mine(S.p), x = l.items.find((i) => i.id === fix.id); assert.deepEqual({ ...await S.p.e.checkResult(x, await S.p.e.resultKeys(lab, l.labs[lab].st)) }, { stop: true }); assert.equal(x.env, null);
   assert.equal((await db.query('SELECT data FROM lab_results WHERE id = $1', [fix.id])).rows[0].data, null); bad(await raw(S.p.c, 'GET', `/api/app/me/results/${fix.id}/file`), 410);
 });
 
@@ -185,7 +187,7 @@ test('пациент создал новый ключ: прежний файл �
   await assert.rejects(read(S.p, S.r), code('res_no_key'));
   const i = await info(S.anna, S.a), row = i.results.find((x) => x.id === S.r);
   await assert.rejects(as(S.anna, async (K) => K.again(await K.load(S.anna.member), i.patient, row)), code('res_patient_changed'));
-  const b = await as(S.anna, async (K) => K.again(await K.load(S.anna.member), i.patient, row, i.patient.key)); good(await S.anna.c.post(`${R}/${S.r}/again`, b)); bad(await S.anna.c.post(`${R}/${S.r}/again`, b), 409, 'changed');
+  const b = await as(S.anna, async (K) => K.again(await K.load(S.anna.member), i.patient, row, i.patient.key)); good(await S.anna.c.post(`${R}/${S.r}/again`, b)); bad(await S.anna.c.post(`${R}/${S.r}/again`, b), 409, 'changed'); assert.equal(await as(S.anna, (K) => K.code(i.patient.key)), await S.p.e.resultCode(), 'код для сверки одинаковый');
   assert.equal((await read(S.p, S.r)).text, 'Глюкоза 5,1');
 });
 
@@ -217,6 +219,10 @@ test('сроки и удаление: через 12 месяцев копия л
 
 test('выключили: новое не отправить, отзыв и чтение работают. Лабораторию стёрли: пациент по прежнему открывает файл', async () => {
   const r = await sendFrom(S.owner, S.a, file(), {}, true); assert.equal(r.status, 200); await flag(false); bad(await sendFrom(S.owner, S.a), 409, 'results_off'); assert.equal((await read(S.p, r.id)).text, 'Глюкоза 5,1');
+  // До удаления лаборатория ещё раз сменила ключ HKS, а пациент этого не видел: проверит смену по сохранённым подписям.
+  await db.query('UPDATE e2ee_keys SET rotate_at = now() WHERE user_id = $1', [lab]); cur = S.owner; assert.equal(await S.owner.hks.rotateIfDue(), 'done'); await flag(true); await as(S.owner, (K) => K.tend(S.owner.member));
   await tx(db, (q) => purgeUser(q, lab, app, null)); assert.equal((await mine(S.p)).labs[lab].gone, true); assert.equal((await read(S.p, r.id)).text, 'Глюкоза 5,1');
   assert.equal((await db.query('SELECT lk FROM lab_results WHERE id = $1', [r.id])).rows[0].lk, null);
+  // Пациент, который раньше эту лабораторию не встречал, запоминает первый ключ: другой потом не примет.
+  const l = (await mine(S.p)).labs[lab]; await S.q.e.resultKeys(webcrypto.randomUUID(), l.st, true, l.chain).then(() => assert.fail(), code('res_forged')); await S.kid.c.get('/api/app/me'); const k = await hks(S.kid.c, S.kid.d); await k.resultKeys(lab, l.st, true, []); await assert.rejects(k.resultKeys(lab, { ...l.st, signer: l.st.keys[0].sig }, true, []), code('res_key_wait'));
 });

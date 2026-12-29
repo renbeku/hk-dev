@@ -5,8 +5,10 @@ import { PERM, positionOf, postOf } from '../perms.mjs';
 import { staffPhoto } from '../photo.mjs';
 import { afterCut, codeLost } from '../secure.mjs';
 import { center, tr, word } from '../i18n.mjs';
+import { giveResults, keepResults, withoutKey } from '../results.mjs';
 
-export default async function (el, { me: { member: me }, arg, can, go, alive }) {
+export default async function (el, { me: who, arg, can, go, alive }) {
+  const me = who.member;
   draw(el, loading);
   const owner = me.role === 'owner', ctx = { me, history: can('audit.view'), done: async (text) => { if (text) toast(text); await load(); } };
   let m = null;
@@ -28,7 +30,7 @@ export default async function (el, { me: { member: me }, arg, can, go, alive }) 
     const plain = owner && m.post === 'other' && !m.doctorId && here, pays = can('pay') && here && (owner || (m.post !== 'manager' && m.id !== me.id));
     const info = [[tr('Должность'), postOf(m)], [tr('Уточнение'), positionOf(m)], [tr('Отделение'), m.departments.join(', ')], ctx.branches.length > 1 && [tr('Филиалы'), places], [tr('Подчиняется'), m.boss], [tr('Телефон'), m.phone], [tr('Почта'), m.email], [tr('Работает с'), m.startedOn && day(m.startedOn)], [tr('Доступ до'), m.accessUntil && day(m.accessUntil)], [tr('Права'), !ok('edit') && (m.permissions.map((p) => PERM[p]).join(', ') || tr('Нет'))]].filter((x) => x && x[1]);
     draw(el, html`<header class="head"><div class="doc-head"><button class="round" data-a="back" aria-label="Назад к персоналу">${icon('left')}</button>${avatar(m.name, m.photo)}<div><h2>${m.name}</h2><p class="muted small">${postOf(m)}</p></div>${tag(...status(m))}</div></header>
-      ${owner && here && html`<section class="card calls-on"><label class="switch"><span><b>${PERM.chats}</b><small class="muted">Звонок пациента слышат все, у кого это включено, и отвечает первый. Кто говорил, видно в истории действий. Переписка с пациентами у медцентра одна: сотрудник увидит её всю, по всем филиалам.</small></span><input type="checkbox" role="switch" data-chats ${chats ? 'checked' : ''}></label>${me.results && html`<label class="switch"><span><b>${PERM.results}</b><small class="muted">Сотрудник отправляет пациентам файлы с результатами и открывает их, только в своём филиале. Переписку с пациентами это не открывает.</small></span><input type="checkbox" role="switch" data-results ${m.permissions.includes('results') ? 'checked' : ''}></label><div id="reskey"></div>`}</section>`}
+      ${owner && here && html`<section class="card calls-on"><label class="switch"><span><b>${PERM.chats}</b><small class="muted">Звонок пациента слышат все, у кого это включено, и отвечает первый. Кто говорил, видно в истории действий. Переписка с пациентами у медцентра одна: сотрудник увидит её всю, по всем филиалам.</small></span><input type="checkbox" role="switch" data-chats ${chats ? 'checked' : ''}></label>${who.results && html`<label class="switch"><span><b>${PERM.results}</b><small class="muted">Сотрудник отправляет пациентам файлы с результатами и открывает их, только в своём филиале. Переписку с пациентами это не открывает.</small></span><input type="checkbox" role="switch" data-results ${m.permissions.includes('results') ? 'checked' : ''}></label><div id="reskey"></div>`}</section>`}
       <div class="cols"><div>${ok('edit') && html`<section class="card"><h2>${tr('Должность и права')}</h2><div id="form"></div></section>`}${!ok('edit') && group(tr('Карточка'), html`<dl>${info.map(([t, v]) => html`<dt>${t}</dt><dd>${v}</dd>`)}</dl>`, [])}</div>
       <div><section class="card" id="photo"><div class="photo own"></div></section>
         ${here && group(tr('Вход в кабинет'), html`<dl><dt>Был в кабинете</dt><dd>${m.lastSeenAt ? when(m.lastSeenAt) : tr('Ещё не входил')}</dd>${m.boss && html`<dt>Подчиняется</dt><dd>${m.boss}</dd>`}</dl>
@@ -46,13 +48,13 @@ export default async function (el, { me: { member: me }, arg, can, go, alive }) 
     const on = box.checked; box.disabled = true;
     const ok = await run(null, async () => { await api('PATCH', `${U}/${m.id}`, { permissions: [...m.permissions.filter((p) => p !== 'results'), ...(on ? ['results'] : [])] }); await load(); });
     if (!ok) { box.checked = !on; box.disabled = false; return; }
-    if (on) await giveResults(me, [m.id]); else { toast(tr('Выключено')); await keepResults(me); }
+    if (on) await giveResults(who, m, resKey); else { toast(tr('Выключено')); await keepResults(who); }
     resKey();
   }
   /** Право есть, а ключа ещё нет: например, его включили на компьютере без ключа переписки. */
   async function resKey() {
-    if (!owner || !me.results || !m.permissions.includes('results')) return;
-    const need = (await withoutKey(me).catch(() => [])).includes(m.id), at = $('#reskey', el);
+    if (!owner || !who.results || !m.permissions.includes('results')) return;
+    const need = (await withoutKey(who).catch(() => [])).includes(m.id), at = $('#reskey', el);
     if (at) draw(at, need && html`<p class="note">Ключ результатов этому сотруднику ещё не выдан, отправлять он не может.</p><button type="button" class="btn" data-a="reskey">Выдать ключ результатов</button>`);
   }
   function chats(box) {
@@ -61,7 +63,7 @@ export default async function (el, { me: { member: me }, arg, can, go, alive }) 
     confirmDialog(tr('Выключить звонки и сообщения?'), tr`${m.name}: звонки и переписка с пациентами закроются сразу, ключ переписки сменится.` + codeLost(), tr('Выключить'), async () => { await setChats(false); toast(tr('Выключено')); setTimeout(afterCut, 300); });
   }
   const act = {
-    reskey: (b) => run(b, async () => { await giveResults(me, [m.id]); await resKey(); }),
+    reskey: (b) => run(b, async () => { await giveResults(who, m, resKey); }),
     back, act: () => actingForm(ctx, m), pay: () => go('staff', { person: 'm:' + m.id }), log: () => go('history', m.id), key: () => giveKey(ctx, m), reset: () => resetEntry(ctx, m),
     unact: () => confirmDialog(tr('Закончить замещение?'), tr`${m.substitute.name} сразу потеряет права этой должности.`, tr('Закончить'), () => did('acting/end', tr('Замещение закончено'))),
     plain: () => unlogin(m, async (text) => { toast(text); back(); }),

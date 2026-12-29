@@ -422,14 +422,20 @@
   async function openWithAd(ck, iv, data, ad) { return S.decrypt({ name: 'AES-GCM', iv: unb64(iv), additionalData: te.encode(ad) }, ck, data); }
   const resAt = () => 'hk_e2ee_res:' + at();
   // Ключи результатов лаборатории, которым можно верить: Map(номер -> ключ подписи). Ошибка res_key_changed: ключ лаборатории сменился без подписи прежним.
-  async function resultKeys(lab, st, gone) {
+  async function resultKeys(lab, st, gone, chain) {
     if (!st || !Array.isArray(st.keys) || !Array.isArray(st.members)) throw err('res_forged');
     let c = gone ? null : await peerKey(lab);
     if (c && c.key && c.key.sigPub !== st.signer) c = await peerKey(lab, true);   // ключ могли сменить минуту назад
     const pin = pinOf(lab);
     if (c && c.changed) throw err('res_key_changed');
-    // Лаборатории в HealKap уже нет: сверяем с ключом, который запомнили, а если не встречались, верим первому, как и при любой первой встрече.
-    const trusted = c ? c.key && c.key.sigPub : pin && typeof pin === 'object' ? pin.sigPub : st.signer;
+    // Лаборатории в HealKap уже нет: сверяем с ключом, который запомнили (смену принимаем по подписям), а если не встречались, верим первому и запоминаем его.
+    let trusted = c && c.key && c.key.sigPub;
+    if (gone) {
+      trusted = pin && typeof pin === 'object' ? pin.sigPub : st.signer;
+      const last = trusted !== st.signer && (Array.isArray(chain) ? chain : []).find(r => r.newSig === st.signer);
+      if (last && await walk(lab, k => k.sigPub === pin.sigPub, { encPub: last.newEnc, sigPub: last.newSig }, chain)) { trusted = st.signer; pinSet(lab, { ...pin, encPub: last.newEnc, sigPub: last.newSig, olds: [pin.sigPub, ...(pin.olds || [])].slice(0, 15) }); }
+      if (!pin && await verifyStr(st.signer, RES.keys(lab, st), st.proof)) pinSet(lab, { encPub: '', sigPub: st.signer, olds: [] });
+    }
     if (!trusted) throw err('res_forged');
     if (st.signer !== trusted) throw err('res_key_wait');   // лаборатория сменила ключ, а список ещё не подписала заново
     if (!(await verifyStr(trusted, RES.keys(lab, st), st.proof))) throw err('res_forged');
@@ -454,6 +460,18 @@
     if (buf && await sha(buf) !== r.hash) throw err('res_forged');
     return { ok: true };
   }
+  // Что показать в списке: Map(id -> 'stop' | 'next' (заменён) | 'ok' | код ошибки). «Заменён» ставим по проверенной подписи новой строки, а не со слов сервера.
+  async function resultStates(items, labs) {
+    const keys = {}, out = new Map();
+    for (const r of items) {
+      const g = labs[r.lab];
+      try { keys[r.lab] = keys[r.lab] || resultKeys(r.lab, g.st, g.gone, g.chain); out.set(r.id, (await checkResult(r, await keys[r.lab])).stop ? 'stop' : 'ok'); } catch (e) { out.set(r.id, e.code || 'res_forged'); }
+    }
+    for (const r of items) if (r.prev && out.get(r.id) === 'ok' && out.get(r.prev) === 'ok') out.set(r.prev, 'next');
+    return out;
+  }
+  // Код моего ключа: его называют лаборатории, когда она переспрашивает после смены телефона.
+  async function resultCode() { if (!K) return ''; const h = new Uint8Array(await S.digest('SHA-256', te.encode(`hk-res|code|${K.rec.encPub}|${K.rec.sigPub}`))); return Array.from({ length: 6 }, (_, i) => String(((h[i * 3] << 16) | (h[i * 3 + 1] << 8) | h[i * 3 + 2]) % 10000).padStart(4, '0')).join(' '); }
   async function resultKey(r) {
     if (!K) throw err('e2ee_restore');
     const env = JSON.parse(r.env), raw = unb64(env.w), eB = unb64(env.e);
@@ -467,7 +485,7 @@
   }
   async function resultMeta(r) { const { env, ck } = await resultKey(r); return JSON.parse(td.decode(await openWithAd(ck, env.miv, unb64(env.m), RES.meta(r.id)))); }
   async function openResult(r, st, buf) {
-    if ((await checkResult(r, await resultKeys(r.lab, st, r.gone), buf)).stop) throw err('res_stopped');
+    if ((await checkResult(r, await resultKeys(r.lab, st, r.gone, r.chain), buf)).stop) throw err('res_stopped');
     const { env, ck } = await resultKey(r), meta = await resultMeta(r);
     return { meta, blob: new Blob([await openWithAd(ck, env.iv, buf, RES.ad(r.id))], { type: RES.mime(meta.mime) }) };
   }
@@ -1141,7 +1159,7 @@
     init, state: () => state, me: () => me, server: () => srv, on: f => { listeners.add(f); return () => listeners.delete(f); },
     peerKey, peerReady, trustPeer, seal, open, encFile, fileURL, fileReady, fileSet, safetyCode, sealDoc, docMeta, openDoc,
     RES, resultKeys, signResultKeys, myResultKeys, pinned: uid => { const p = state === 'ready' ? pinOf(uid) : null; return p && typeof p === 'object' ? { encPub: p.encPub, sigPub: p.sigPub } : null; },
-    checkResult, resultMeta, openResult,
+    checkResult, resultMeta, openResult, resultStates, resultCode,
     makeBackup, restoreWithCode, resetKey, requestLink, pendingLinks, approveLink, declineLink, gather, resumeLink, linkNow: () => linkJob && linkJob.now, outbox,
     encrypt, keep, cached: recGet, histFetch, rotateIfDue, takeLostBackup, myDevices, revokeDevice, deviceFull: () => full && state === 'ready', deviceId: () => DEV && DEV.id,
   };

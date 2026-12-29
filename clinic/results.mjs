@@ -34,9 +34,12 @@ async function sure(e, name, fn) {
 export async function resultsBlock(el, ctx, a, reopen) {
   const d = await get(`${U}/appt/${a.id}`); if (!el.isConnected || (!d.on && !d.results.length)) return;
   const sent = new Set(d.results.filter((r) => !r.stop && !r.next).flatMap((r) => r.tests.map(([id]) => id))), left = a.tests.filter((t) => !sent.has(t.id));
-  const c = d.results.length ? await Results.load(ctx.me.member.id).catch(() => null) : null, names = new Map();
+  let anew = false; const c = await Results.load(ctx.me.member.id).catch((e) => { anew = e.code === 'res_list_new'; return null; }), names = new Map();
   for (const r of d.results) if (c && r.lk && r.env) names.set(r.id, (await Results.metaOf(c, r).catch(() => null))?.name);
   if (!el.isConnected) return;
+  // «Заменён» ставим по проверенной подписи новой строки.
+  const good = c ? await Results.genuineOf(c, d.patient?.id, d.results) : new Set(), next = new Set(d.results.filter((r) => r.prev && !r.stop && good.has(r.id)).map((r) => r.prev));
+  for (const r of d.results) r.next = next.has(r.id);
   const what = (r) => r.tests.map(([, n]) => n).join(', ');
   const state = (r) => (r.stop ? tr`Отозван: ${REASONS[r.stop.reason]}` : [tr`Отправлен ${when(r.at)}`, r.member, r.next ? tr('заменён') : r.openedAt ? tr('пациент открыл') : tr('пациент ещё не открывал'), size(r.size)].filter(Boolean).join(', '));
   const ready = (t) => (t.ready == null ? tr('Ещё не отправлен') : tr`Готов ${dayShort(localDay(+new Date(a.at) + t.ready * 864e5))}`);
@@ -44,12 +47,13 @@ export async function resultsBlock(el, ctx, a, reopen) {
     <ul class="rows">${d.results.map((r) => html`<li><div><b>${names.get(r.id) || what(r)}</b><small>${names.get(r.id) && what(r) + '. '}${state(r)}</small>${!r.stop && !r.lk && html`<small>${tr('Прошло 12 месяцев: файл открывает только пациент')}</small>`}</div>
       ${!r.stop && html`<span class="acts">${r.lk && html`<button type="button" class="btn small" data-r="open" data-id="${r.id}">Открыть</button>${!r.next && html`<button type="button" class="btn small" data-r="more" data-id="${r.id}">Ещё</button>`}`}</span>`}</li>`)}
       ${d.results.length > 0 && left.map((t) => html`<li><div><b>${t.name}</b><small>${ready(t)}</small></div></li>`)}</ul>
-    ${d.why ? html`<p class="note">${WHY[d.why] || tr('Сейчас отправить нельзя')}</p>` : d.left > 0 ? html`<div class="actions"><button type="button" class="btn primary" data-r="add">Добавить результат</button></div>` : html`<p class="note">По одной записи можно отправить до 10 файлов</p>`}</div>`);
+    ${anew ? html`<p class="note">${tr('Владелец начал ключи результатов заново. Уточните это у него')}</p><div class="actions"><button type="button" class="btn" data-r="anew">Владелец подтвердил</button></div>` : d.why ? html`<p class="note">${WHY[d.why] || tr('Сейчас отправить нельзя')}</p>` : d.left > 0 ? html`<div class="actions"><button type="button" class="btn primary" data-r="add">Добавить результат</button></div>` : html`<p class="note">По одной записи можно отправить до 10 файлов</p>`}</div>`);
   el.onclick = (e) => {
     const b = e.target.closest('[data-r]'); if (!b) return; e.stopPropagation();
     const r = d.results.find((x) => x.id === b.dataset.id);
     if (b.dataset.r === 'add') sendForm(ctx, a, d, null, reopen);
     if (b.dataset.r === 'open') run(b, async () => { show((await openOwn(ctx, d, r)).blob); });
+    if (b.dataset.r === 'anew') run(b, async () => { await Results.relist(ctx.me.member.id); await resultsBlock(el, ctx, a, reopen); });
     if (b.dataset.r === 'more') more(ctx, a, d, r, reopen);
   };
 }
@@ -96,14 +100,20 @@ const stopForm = (ctx, r, reopen) => { const w = dialog(tr('Отозвать р�
 } }); };
 
 // ---- Право сотрудника ----
-/** Владелец открыл сотруднику результаты: выдать ему ключ. Если ключа нет и у владельца, предлагаем создать новый. */
-export async function giveResults(me, ids) {
+/** Владелец открыл сотруднику результаты: показать код его компьютера и выдать ключ. Если ключа нет и у владельца, предлагаем создать новый. */
+export async function giveResults(me, m, done) {
   await window.HKE2EE.init();
-  try { await Results.grant(me.member.id, ids); toast(tr('Ключ результатов выдан')); }
-  catch (e) {
-    if (e.code !== 'res_no_lab_key') return toast(errText(e));
-    confirmDialog(tr('Создать новый ключ результатов?'), tr('На этом компьютере нет действующего ключа. Если другой компьютер с ключом ещё работает, просто откройте на нём кабинет. Если такого компьютера нет, создайте новый ключ: прежние файлы откроют только пациенты.'), tr('Создать'), () => Results.grant(me.member.id, ids, true), { danger: false });
-  }
+  const give = async (again) => { await Results.grant(me.member.id, [m.id], again); toast(tr('Ключ результатов выдан')); await done(); };
+  let list; try { list = await Results.places(me.member.id, m.id); } catch (e) { return toast(errText(e)); }
+  dialog(tr('Выдать ключ результатов?'), html`<p class="muted">${tr`${m.name} сможет отправлять пациентам результаты и открывать отправленные.`}</p>
+    ${list.length ? html`<p class="muted">Сверьте код компьютера лично или по телефону. У сотрудника он виден в «Сообщениях», «Сотрудники», значок замка.</p>${list.map((x) => html`<p class="code">${x.code}</p>${!x.trusted && html`<p class="note">Этот компьютер новый. Сначала подтвердите его в чате сотрудников, потом ключ придёт сам.</p>`}`)}` : html`<p class="muted">Сотрудник ещё не входил в кабинет. Ключ придёт на его компьютер сам, когда он войдёт.</p>`}
+    <div class="actions"><button type="button" class="btn" data-k="close">Не сейчас</button><button type="button" class="btn primary" data-k="ok">Выдать ключ</button></div>`, { onClick: (b, close) => run(b, async () => {
+    try { await give(false); close(); }
+    catch (e) {
+      if (e.code !== 'res_no_lab_key') throw e;
+      confirmDialog(tr('Создать новый ключ результатов?'), tr('На этом компьютере нет действующего ключа. Если другой компьютер с ключом ещё работает, просто откройте на нём кабинет. Если такого компьютера нет, создайте новый ключ: прежние файлы в кабинете больше не откроются, у пациентов они останутся.'), tr('Создать'), () => give(true), { danger: false });
+    }
+  }) });
 }
 /** Кому право открыли, а ключ ещё не выдали. */
 export const withoutKey = async (me) => Results.waiting({ ...await Results.load(me.member.id), member: me.member.id });

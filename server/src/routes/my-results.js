@@ -10,8 +10,8 @@ export default async function (app) {
   const { db } = app, auth = () => app.appAuth(), me = (req) => req.auth.user.id;
   // st: список ключей результатов с подписью лаборатории. gone: аккаунта лаборатории в HealKap уже нет.
   app.get('/app/me/results', { preHandler: auth() }, async (req, reply) => {
-    const rows = (await db.query(`SELECT ${ROW}, s.st, NOT EXISTS (SELECT 1 FROM users u WHERE u.id = r.lab_id) AS gone FROM lab_results r LEFT JOIN lab_result_keys s ON s.lab_id = r.lab_id WHERE r.patient_id = $1 AND r.hidden_at IS NULL ORDER BY r.created_at DESC LIMIT 500`, [me(req)])).rows, labs = {};
-    for (const r of rows) labs[r.lab_id] ||= { name: r.lab_name, st: r.st, ...(r.gone ? { gone: true } : {}) };
+    const rows = (await db.query(`SELECT ${ROW}, s.st, s.chain, NOT EXISTS (SELECT 1 FROM users u WHERE u.id = r.lab_id) AS gone FROM lab_results r LEFT JOIN lab_result_keys s ON s.lab_id = r.lab_id WHERE r.patient_id = $1 AND r.hidden_at IS NULL ORDER BY r.created_at DESC LIMIT 500`, [me(req)])).rows, labs = {};
+    for (const r of rows) labs[r.lab_id] ||= { name: r.lab_name, st: r.st, ...(r.gone ? { gone: true, chain: r.chain || [] } : {}) };
     reply.header('Cache-Control', 'no-store');
     return { labs, items: rows.map(rowOut) };
   });
