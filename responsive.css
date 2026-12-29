@@ -2708,5 +2708,8 @@ html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#
    68PX: отступы и три строки по 16, 1.5rem: имя и промежутки. Фото подгоняет под высоту app.js (--avs). */
 html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7) .doc{min-height:calc(68PX + 1.5rem)}
 
-/* Бегущие капсулы: дорожку внутри ряда двигает app.js через transform. Она шириной с ряд, поэтому капсула по прежнему не шире 80% экрана. */
+/* Бегущие капсулы: дорожку внутри ряда двигает app.js через transform, палец вбок ведёт ряд, вверх и вниз листает страницу.
+   Дорожка шириной с ряд, поэтому капсула по прежнему не шире 80% экрана. */
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .stories{overflow:hidden}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) :is(.stories,.stories .story){touch-action:pan-y;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 .s-track{display:flex;flex:0 0 100%;min-width:0;gap:inherit}

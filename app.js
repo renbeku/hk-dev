@@ -1072,96 +1072,135 @@ document.querySelectorAll('.scroll > .topbar').forEach(tb => {
   vv.addEventListener('resize', () => { apply(); if (isField(document.activeElement)) watch(); }); vv.addEventListener('scroll', apply);
 })();
 
-/* Бегущие капсулы: ряд едет сам и повторяется без шва. Медцентры и товары плывут влево, врачи вправо.
-   Скорость и плавность как в записи владельца от 29.12.2026. Ряд двигает transform через Web Animations: браузер
-   ведёт его сам, без пересчёта каждый кадр. scrollLeft для этого не годится: Safari округляет его до целой точки,
-   и медленный ряд идёт рывками. Пальцем ряд листается обычной прокруткой: при касании сдвиг переходит
-   в scrollLeft, после паузы обратно, капсулы при этом стоят на том же месте. */
+/* Бегущие капсулы: ряды едут сами и повторяются без шва. Скорость, плавность и движение за пальцем как в двух записях
+   владельца от 29.12.2026.
+   Медленный ход ведёт браузер через Web Animations, без пересчёта каждый кадр. Палец ведёт свой ряд один к одному, соседние
+   сцеплены с ним, как шестерёнки: каждый следующий едет в обратную сторону с долей GEAR. Отпустили: скорость плавно гаснет
+   и сама переходит в медленный ход туда, куда толкнули. Кадры считаются только в эти секунды.
+   Прокруткой (scrollLeft) ряд не двигаем: Safari округляет её до целой точки, и медленный ряд шёл бы рывками. */
 (function(){
-  const SPEED={stories:8,chips:8,storiesDoc:-20/3,chipsDoc:-20/3,marketStories:10};   // точек в секунду, минус это вправо
-  const st=[];
-  const calm=matchMedia('(prefers-reduced-motion: reduce)');   // «Уменьшение движения»: лента стоит, листают её пальцем
-  const at=x=>x?`translate3d(${-x}px,0,0)`:'';
-  for(const id in SPEED){
-    const el=document.getElementById(id); if(!el) continue;
-    const speed=Math.abs(SPEED[id]), left=SPEED[id]>0;
-    let track=null, anim=null, n=0, loop=0, width=0, rest=0, paused=false, seen=false, timer=0, until=0;
-    // Место ряда: сколько точек от начала уехало за левый край.
-    const place=()=>anim?el.scrollLeft+(anim.effect.getComputedTiming().progress||0)*loop:el.scrollLeft+rest;
-    const drop=()=>{if(anim){anim.cancel();anim=null}};
-    // Ряд стоит на месте x и листается пальцем. Остаток, который округлила прокрутка, держит transform.
-    function hold(x){
-      if(loop){ x=(x%loop+loop)%loop; if(x<1) x+=loop; }   // от самого начала ряд листается и вправо
-      drop(); el.scrollLeft=x; rest=loop?x-el.scrollLeft:0;
-      if(track) track.style.transform=at(rest);
-    }
-    function run(x){
-      x=(x%loop+loop)%loop; drop(); rest=0;
-      const time=loop/speed*1000;
-      track.style.transform=at(x);
-      anim=track.animate([{transform:'translate3d(0,0,0)'},{transform:at(loop)}],{duration:time,iterations:Infinity,direction:left?'normal':'reverse'});
+  const GROUPS=[{stories:8,storiesDoc:-20/3},{chips:8,chipsDoc:-20/3},{marketStories:10}];   // точек в секунду, минус это вправо
+  const GEAR=-.35, FADE=.45, PUSH=20, SLOP=4;   // доля соседа; за сколько секунд гаснет толчок; слабее PUSH направление не меняет; сдвиг пальца, с которого это уже не нажатие
+  const calm=matchMedia('(prefers-reduced-motion: reduce)');   // «Уменьшение движения»: сами ряды стоят, листают их пальцем
+  const at=x=>`translate3d(${-x}px,0,0)`;
+  const all=[];
+
+  function makeRow(id,speed,group){
+    const el=document.getElementById(id); if(!el) return null;
+    let track=null, anim=null, n=0, loop=0, end=0, width=0, x=0;   // x: сколько точек ряда уехало за левый край
+    const r={el,speed:Math.abs(speed),dir:Math.sign(speed),v:0,seen:false};
+    const place=()=>anim?(anim.effect.getComputedTiming().progress||0)*loop:x;
+    const put=v=>{x=loop?(v%loop+loop)%loop:Math.min(end,Math.max(0,v)); if(track) track.style.transform=x||loop?at(x):''};
+    r.stop=()=>{if(anim){const v=place();anim.cancel();anim=null;put(v)}};
+    r.move=d=>put(x+d);
+    r.run=()=>{   // медленный ход
+      if(!loop) return;
+      if(anim){ if(anim.playState!=='running') anim.play(); return; }
+      const time=loop/r.speed*1000, left=r.dir>0;
+      anim=track.animate([{transform:at(0)},{transform:at(loop)}],{duration:time,iterations:Infinity,direction:left?'normal':'reverse'});
       anim.currentTime=(left?x:loop-x)/loop*time;
-      el.scrollLeft=0;
-    }
-    // Едет, только пока лента на экране и приложение открыто; ряд короче экрана стоит: одинаковых капсул рядом нет.
-    function sync(){
-      const go=loop&&!paused&&seen&&!document.hidden&&!calm.matches&&!!el.closest('.screen.active');
-      if(!go){ if(anim&&anim.playState==='running') anim.pause(); }
-      else if(!anim) run(place());
-      else if(anim.playState!=='running') anim.play();
-    }
+    };
+    r.pause=()=>{if(anim&&anim.playState==='running') anim.pause()};
+    // Раз в 10 секунд отдаём браузеру текущее место: по нему он готовит капсулы, которые скоро выедут.
+    r.mark=()=>{if(anim&&anim.playState==='running') track.style.transform=at(place())};
+    // С клавиатуры капсула может быть за краем: подводим ряд к ней.
+    r.show=b=>{ const o=b.offsetLeft-track.firstElementChild.offsetLeft; el.scrollLeft=0; if(o<x||o+b.offsetWidth>x+width-28) put(o); };
     function build(){
-      const x=place(), fresh=!track||track.parentNode!==el||el.children.length!==1;
+      const was=place(), fresh=!track||track.parentNode!==el||el.children.length!==1;
       if(fresh){
-        drop(); track=null; loop=0; rest=0; ro.disconnect(); ro.observe(el);
+        if(anim){anim.cancel();anim=null} x=was; track=null; loop=0; ro.disconnect(); ro.observe(el);
         const kids=[...el.children]; if(!(n=kids.length)) return;
         track=document.createElement('div'); track.className='s-track'; track.append(...kids); el.append(track);
         kids.forEach(k=>ro.observe(k));
       }
       if(!el.clientWidth) return;   // экран скрыт, мерить нечего: размер придёт, когда его откроют
-      const orig=[...track.children].slice(0,n), last=orig[n-1];
-      let len=n>1?last.offsetLeft+last.offsetWidth+(parseFloat(getComputedStyle(el).columnGap)||0)-orig[0].offsetLeft:0;
-      if(len<=el.clientWidth) len=0;   // слишком короткий ряд не зацикливаем
+      const orig=[...track.children].slice(0,n), last=orig[n-1], full=last.offsetLeft+last.offsetWidth-orig[0].offsetLeft;
+      let len=n>1?full+(parseFloat(getComputedStyle(el).columnGap)||0):0;
+      if(len<=el.clientWidth) len=0;   // слишком короткий ряд не зацикливаем: одинаковых капсул рядом нет
       if(!fresh&&len===loop&&width===el.clientWidth) return;
-      width=el.clientWidth;
+      if(anim){anim.cancel();anim=null}
       track.querySelectorAll('[data-clone]').forEach(k=>k.remove());
       if(len) track.append(...orig.map(k=>{const c=k.cloneNode(true);c.setAttribute('data-clone','1');c.setAttribute('aria-hidden','true');c.tabIndex=-1;return c}));
-      drop(); loop=len; hold(len?x:0); sync();
+      width=el.clientWidth; loop=len; end=Math.max(0,full+28-width); put(was); group.sync();
     }
     // Ширина у капсул разная: после перевода, загрузки шрифта и поворота экрана длину ряда меряем заново.
     const ro=new ResizeObserver(build);
     new MutationObserver(()=>{ if(el.children.length!==(track?1:0)||el.firstElementChild!==track) build(); }).observe(el,{childList:true});
     el.addEventListener('click',e=>{
+      if(group.eaten&&e.detail){e.stopPropagation();e.preventDefault();return}   // это было листание, а не нажатие
       const c=e.target.closest('[data-clone]'); if(!c) return;
       const o=track.children[[...track.children].indexOf(c)%n];
       if(o){e.stopPropagation(); o.click();}
     },true);
-    const stop=()=>{clearTimeout(timer);timer=0;paused=true;if(anim)hold(place())};
-    const go=d=>{clearTimeout(timer);until=performance.now()+d;timer=setTimeout(()=>{timer=0;paused=false;sync()},d)};
-    el.addEventListener('touchstart',stop,{passive:true});
-    el.addEventListener('touchend',()=>go(900),{passive:true});
-    el.addEventListener('touchcancel',()=>go(900),{passive:true});
-    el.addEventListener('wheel',()=>{stop();go(900)},{passive:true});
-    // Только настоящая мышь: iPhone после касания тоже присылает mouseenter, а mouseleave нет, и ряд вставал навсегда.
-    el.addEventListener('pointerenter',e=>{if(e.pointerType==='mouse')stop()});
-    el.addEventListener('pointerleave',e=>{if(e.pointerType==='mouse')go(300)});
-    el.addEventListener('scroll',()=>{
-      if(!loop) return;
-      if(anim){ if(!el.scrollLeft) return; stop(); go(900); return; }   // прокрутили без касания, например клавишей Tab
-      if(el.scrollLeft<1) el.scrollLeft+=loop; else if(el.scrollLeft>loop+4) el.scrollLeft-=loop;   // листают по кругу
-      if(timer) go(Math.max(250,until-performance.now()));   // после броска пальцем ждём, пока ряд остановится сам
-    },{passive:true});
-    new IntersectionObserver(es=>{seen=es[es.length-1].isIntersecting;sync()}).observe(el);
-    ro.observe(el); build();
-    // Вернулись на экран: пауза от прошлого касания снята, ряд едет с того же места.
-    st.push({sync, screen(){clearTimeout(timer);timer=0;paused=false;sync()},
-      // Раз в 10 секунд отдаём браузеру текущее место: по нему он готовит капсулы, которые скоро выедут.
-      mark(){if(anim&&anim.playState==='running')track.style.transform=at(place())}});
+    // Экранный диктор и поиск по странице сами прокручивают ряд к капсуле: переводим прокрутку в сдвиг.
+    el.addEventListener('scroll',()=>{const d=el.scrollLeft; if(!d) return; group.halt(); el.scrollLeft=0; put(x+d); if(!group.drag) group.coast(r,0);},{passive:true});
+    r.start=()=>{ro.observe(el);build()};
+    return r;
   }
-  addEventListener('screen',()=>st.forEach(s=>s.screen()));
-  document.addEventListener('visibilitychange',()=>st.forEach(s=>s.sync()));
-  if(calm.addEventListener) calm.addEventListener('change',()=>st.forEach(s=>s.sync()));
-  setInterval(()=>{if(!document.hidden)st.forEach(s=>s.mark())},10000);
+
+  for(const ids of GROUPS){
+    const g={drag:null,eaten:false}, rows=[]; let raf=0, wheel=0, hover=false, focus=false;
+    const far=(a,b)=>GEAR**Math.abs(rows.indexOf(a)-rows.indexOf(b));
+    const push=(lead,d)=>rows.forEach(r=>{ if(r===lead) r.move(d); else if(!calm.matches) r.move(d*far(r,lead)); });
+    // Едет, только пока ряд на экране и приложение открыто.
+    g.sync=()=>{
+      if(raf||g.drag||wheel) return;
+      rows.forEach(r=>{ if(!hover&&!focus&&r.seen&&!document.hidden&&!calm.matches&&r.el.closest('.screen.active')) r.run(); else r.pause(); });
+    };
+    g.halt=()=>{cancelAnimationFrame(raf);raf=0;clearTimeout(wheel);wheel=0;rows.forEach(r=>r.stop())};
+    // Отпустили ряд lead со скоростью v: она гаснет до медленного хода.
+    g.coast=(lead,v)=>{
+      g.halt();
+      rows.forEach(r=>{ const k=far(r,lead); if(Math.abs(v)>=PUSH) r.dir=Math.sign(v*k); r.v=r===lead?v:calm.matches?0:v*k; });
+      let last=performance.now();
+      const step=now=>{
+        const dt=Math.min(.1,Math.max(0,now-last)/1000), e=Math.exp(-dt/FADE); last=now; raf=0;
+        let more=false;
+        rows.forEach(r=>{ const goal=calm.matches||hover||focus?0:r.dir*r.speed, d=r.v-goal; r.move(goal*dt+d*FADE*(1-e)); r.v=goal+d*e; if(Math.abs(d*e)>.5) more=true; });
+        if(more) raf=requestAnimationFrame(step); else g.sync();
+      };
+      raf=requestAnimationFrame(step);
+    };
+    const reset=()=>{g.halt();g.drag=null;hover=focus=false;g.sync()};
+    for(const id in ids){
+      const r=makeRow(id,ids[id],g); if(!r) continue; rows.push(r); const el=r.el;
+      el.addEventListener('pointerdown',e=>{
+        if(e.pointerType==='mouse'||!e.isPrimary) return;
+        g.eaten=!!raf&&Math.abs(r.v)>60;   // ряд ещё летит от толчка: касание его только останавливает
+        g.halt(); g.drag={id:e.pointerId,row:r,x:e.clientX,from:e.clientX,on:false,way:[[e.timeStamp,e.clientX]]};
+      });
+      el.addEventListener('pointermove',e=>{
+        const d=g.drag; if(!d||d.id!==e.pointerId||d.row!==r) return;
+        d.way.push([e.timeStamp,e.clientX]); while(d.way.length>2&&e.timeStamp-d.way[0][0]>100) d.way.shift();
+        if(!d.on){ if(Math.abs(e.clientX-d.from)<SLOP) return; d.on=g.eaten=true; d.x=e.clientX; return; }
+        push(r,d.x-e.clientX); d.x=e.clientX;
+      });
+      const up=e=>{
+        const d=g.drag; if(!d||d.id!==e.pointerId||d.row!==r) return; g.drag=null;
+        const a=d.way[0], b=d.way[d.way.length-1], t=b[0]-a[0];
+        g.coast(r,d.on&&t>0&&e.timeStamp-b[0]<80?(a[1]-b[1])/t*1000:0);   // палец замер перед тем, как отпустить: толчка нет
+      };
+      addEventListener('pointerup',up,true); addEventListener('pointercancel',up,true);   // ряд могли перерисовать под пальцем
+      // Мышь над рядом: ряды стоят, чтобы успеть нажать. Касание тоже присылает pointerenter, поэтому смотрим на тип.
+      el.addEventListener('pointerenter',e=>{if(e.pointerType==='mouse'){hover=true;if(!raf)g.halt()}});
+      el.addEventListener('pointerleave',e=>{if(e.pointerType==='mouse'&&hover){hover=false;g.coast(r,0)}});
+      el.addEventListener('wheel',e=>{
+        const d=(e.shiftKey&&!e.deltaX?e.deltaY:e.deltaX)*(e.deltaMode===1?16:1); if(!d||!e.shiftKey&&Math.abs(d)<=Math.abs(e.deltaY)) return;   // вниз и вверх листается страница
+        e.preventDefault(); g.halt(); push(r,d);
+        wheel=setTimeout(()=>{wheel=0;const s=Math.sign(d);rows.forEach(q=>q.dir=s*Math.sign(far(q,r)));g.coast(r,0)},150);
+      },{passive:false});
+      el.addEventListener('focusin',e=>{ const b=e.target.closest('.story'); if(!b||b.dataset.clone||!b.matches(':focus-visible')) return; focus=true; g.halt(); r.show(b); });
+      el.addEventListener('focusout',()=>{if(focus){focus=false;g.coast(r,0)}});
+      new IntersectionObserver(es=>{r.seen=es[es.length-1].isIntersecting;g.sync()}).observe(el);
+    }
+    rows.forEach(r=>r.start());
+    all.push({sync:g.sync,reset,rows});
+  }
+  // Вернулись на экран: пауза от прошлого касания снята, ряд едет с того же места.
+  addEventListener('screen',()=>all.forEach(g=>g.reset()));
+  document.addEventListener('visibilitychange',()=>all.forEach(g=>g.sync()));
+  if(calm.addEventListener) calm.addEventListener('change',()=>all.forEach(g=>g.sync()));
+  setInterval(()=>{if(!document.hidden) all.forEach(g=>g.rows.forEach(r=>r.mark()))},10000);
 })();
 
 /* ползунок переключателей теперь в slide.js (общий с панелью); здесь только запасная заглушка */
