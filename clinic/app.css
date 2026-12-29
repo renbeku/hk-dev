@@ -92,7 +92,7 @@ nav button[data-go=board] span{white-space:normal;line-height:1.15}
 .now-at{margin-left:auto;text-align:right;line-height:1.25;white-space:nowrap}.now-at b{display:block;font-variant-numeric:tabular-nums}
 .net{display:flex;align-items:center;gap:7px;font-size:13px;color:var(--muted);white-space:nowrap}.net::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--green)}.net.off{color:var(--err)}.net.off::before{background:var(--err)}
 .top .round{position:relative}.top .round{overflow:visible}.top .round .cnt{position:absolute;top:-4px;right:-5px}
-.me{display:flex;align-items:center;gap:10px;min-width:0;max-width:260px;border-radius:21px;padding-right:10px}.me:hover{background:rgb(var(--ink)/.06)}.me>span:last-child{min-width:0;line-height:1.25}.me b,.me small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.me small{font-size:12px}
+.top .me{display:flex;align-items:center;gap:10px;min-width:0;max-width:260px;border-radius:21px;padding-right:10px}.top .me:hover{background:rgb(var(--ink)/.06)}.top .me>span:last-child{min-width:0;line-height:1.25}.top .me b,.top .me small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.top .me small{font-size:12px}
 .page{max-width:1240px;margin:0 auto;padding:20px 28px 40px}
 /* Название раздела стоит в верхней панели; в разделе оно остаётся для программ чтения с экрана. */
 .page:not(.page-home) h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
@@ -250,8 +250,8 @@ input.pin{text-align:center;letter-spacing:.5em;font-size:22px}
 .cols>*{min-width:0}.cols .tools{flex-wrap:wrap}.photo.own{margin-bottom:14px;flex-wrap:wrap;gap:12px}.photo.own>div{flex:1 1 150px}.photo.own .ava{width:56px;height:56px;font-size:22px}.photo.own .btns{display:flex;flex-wrap:wrap;gap:8px}.photo.own label.btn{font-size:13px}
 .crop{display:block;width:min(260px,60vw);aspect-ratio:1;border-radius:50%;object-fit:cover;margin:4px auto 16px}
 
-@media (max-width:1360px){.top{gap:11px;padding:11px 28px}.net span{display:none}.top>h2{flex-shrink:0}.me{max-width:190px;flex:none}}
-@media (max-width:1120px){.now-at small{display:none}.me>span:last-child{display:none}.me{padding:0;flex:none}.page-hours .cols,.page-settings .cols,.page-doctors .cols{grid-template-columns:minmax(0,1fr)}.chats{grid-template-columns:270px 1fr}}
+@media (max-width:1360px){.top{gap:11px;padding:11px 28px}.net span{display:none}.top>h2{flex-shrink:0}.top .me{max-width:190px;flex:none}}
+@media (max-width:1120px){.now-at small{display:none}.top .me>span:last-child{display:none}.top .me{padding:0;flex:none}.page-hours .cols,.page-settings .cols,.page-doctors .cols{grid-template-columns:minmax(0,1fr)}.chats{grid-template-columns:270px 1fr}}
 .print-only{display:none}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 /* Вид кабинета и язык на экране входа */
@@ -364,3 +364,6 @@ body:has(>#upd>*) .login{align-items:flex-start;padding:76px 0 16px}body:has(>#u
 /* Статистика: таблицы внутри карточки, без своей рамки. */
 .stat-table{overflow-x:auto;margin-bottom:18px}.stat-table tr:last-child td{border-bottom:0}.stat>.bar{align-items:center}.stat>.bar h2{margin:0}
 @media (max-width:640px){.page-stats>.bar>.chips{flex:1 1 100%;flex-wrap:nowrap}.page-stats>.bar>.chips .chip{flex:1 1 auto;padding:0 6px;white-space:nowrap}.stat-table th,.stat-table td{padding:8px 4px}.stat-table th{font-size:12px}}
+.tabs .cnt{display:inline-block;margin-left:7px}.tabs .cnt[hidden]{display:none}#view:has(>.page-chats){display:flex;flex-direction:column}#view>.page-chats{flex:1;min-height:0;height:auto;width:100%}#view:has(>.page-chats)>.tabs{width:100%;max-width:none;padding-bottom:0}
+.page-crew .chat-list .banner,.page-crew #fresh .banner{margin:0 0 8px;text-align:left}#fresh:not(:empty){padding-top:10px}.page-crew .chat .ava svg,.page-crew .thread .ava svg{width:20px;height:20px}.msg .from{display:block;font-weight:600;margin-bottom:2px;color:var(--link)}.msg em{font-style:normal;opacity:.75}
+.msg [data-del]{font-size:11px;color:inherit;margin-right:8px;text-decoration:underline;opacity:0}.msg:hover [data-del],.msg [data-del]:focus-visible{opacity:1}@media (hover:none){.msg [data-del]{opacity:1}}.older{align-self:center;margin-bottom:10px}.mono{font-size:17px;letter-spacing:.04em;font-variant-numeric:tabular-nums;user-select:text}

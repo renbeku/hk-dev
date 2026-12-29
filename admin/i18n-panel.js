@@ -171,6 +171,9 @@
   K.push("Создан новый ключ переписки, прежняя закрыта");
   T.push.apply(T, L === 'en' ? ["New chat key created, earlier chats closed"]
     : ["Ստեղծվել է նամակագրության նոր բանալի, նախկինը փակված է"]);
+  K.push("Подтверждён новый компьютер коллеги", "Владелец удалил сообщение в общем чате");
+  T.push.apply(T, L === 'en' ? ["A colleague’s new computer confirmed", "The owner deleted a message in the common chat"]
+    : ["Հաստատվել է գործընկերոջ նոր համակարգիչը", "Սեփականատերը ջնջել է հաղորդագրություն ընդհանուր չատում"]);
   K.push("Ключ переписки сменён, рабочие места остались подключены");
   T.push.apply(T, L === 'en' ? ["Message key replaced, workplaces stayed connected"]
     : ["Նամակագրության բանալին փոխվել է, աշխատատեղերը մնացել են միացված"]);

@@ -156,6 +156,10 @@ const ROUTES = new Map(Object.entries({
   'GET /app/clinic/people': ['staff.view'], 'POST /app/clinic/people': ['staff.manage'], 'PATCH /app/clinic/people/:id': ['staff.manage'], 'POST /app/clinic/people/:id/:act': ['staff.manage'], 'POST /app/clinic/people/from-member': ['owner'], 'POST /app/clinic/people/erase': ['owner'],
   'GET /app/clinic/pay': ['pay'], 'GET /app/clinic/pay/report': ['pay'], 'GET /app/clinic/pay/person/:key': ['pay'],
   'POST /app/clinic/pay/rates': ['pay'], 'POST /app/clinic/pay/accrue': ['pay'], 'POST /app/clinic/pay/entries': ['pay'], 'POST /app/clinic/pay/entries/:id/reverse': ['pay'],
+  // Чат сотрудников открыт всем, у кого есть свой вход: личный видят только двое, это проверяет routes/clinic-chat.js.
+  'GET /app/clinic/chat': [null], 'GET /app/clinic/chat/unread': [null], 'POST /app/clinic/chat/with': [null], 'GET /app/clinic/chat/device': [null], 'POST /app/clinic/chat/device': [null], 'POST /app/clinic/chat/vouch': [null],
+  'GET /app/clinic/chat/gaps': [null], 'POST /app/clinic/chat/wraps': [null], 'GET /app/clinic/chat/:id/keys': [null], 'POST /app/clinic/chat/:id/key': [null], 'GET /app/clinic/chat/:id/messages': [null], 'POST /app/clinic/chat/:id/messages': [null],
+  'POST /app/clinic/chat/:id/read': [null], 'POST /app/clinic/chat/:id/messages/:mid/delete': [null], 'POST /app/clinic/chat/:id/files': [null], 'GET /app/clinic/chat/file/:id': [null],
   'GET /app/clinic/audit': ['audit.view'], 'GET /app/clinic/settings': ['owner'], 'PUT /app/clinic/settings': ['owner'],
 }));
 // Чего нет в аптеке и лаборатории: адреса закрыты для всех, и для владельца тоже, даже если их зовёт старая программа.
