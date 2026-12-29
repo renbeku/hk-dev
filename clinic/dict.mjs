@@ -1784,4 +1784,12 @@ export default [
   ["Скрыта: нет врача", "Hidden: no doctor", "Թաքցված է՝ բժիշկ չկա"],
   ["Врачи, которые оказывали эту услугу, больше не работают в медцентре. Пока не отмечены другие, она скрыта от пациентов и из записи", "The doctors who provided this service no longer work at the medical center. Until others are ticked, it is hidden from patients and from booking", "Այս ծառայությունը մատուցող բժիշկներն այլևս չեն աշխատում բժշկական կենտրոնում։ Քանի դեռ ուրիշները նշված չեն, այն թաքցված է պացիենտներից և գրանցումից"],
   ["Запись не подтверждали. Её можно перенести или отменить", "The appointment was not confirmed. It can be moved or cancelled", "Գրանցումը չի հաստատվել։ Այն կարելի է տեղափոխել կամ չեղարկել"],
+  ["HealKoin ещё не запущен", "HealKoin has not launched yet", "HealKoin-ը դեռ չի գործարկվել"],
+  ["Монеты пока не начисляются.", "Coins are not being credited yet.", "Մետաղադրամները դեռ չեն հաշվեգրվում։"],
+  ["Что такое HealKoin", "What is HealKoin", "Ի՞նչ է HealKoin-ը"],
+  ["Это бонусные монеты HealKap. Их нельзя купить, передать другому или вывести деньгами.", "These are HealKap bonus coins. They cannot be bought, transferred to someone else or withdrawn as money.", "Դրանք HealKap-ի բոնուսային մետաղադրամներն են։ Դրանք հնարավոր չէ գնել, փոխանցել ուրիշին կամ կանխիկացնել։"],
+  ["Как получить монеты", "How to get coins", "Ինչպես ստանալ մետաղադրամներ"],
+  ["Монеты получают пациенты и врачи. Медцентрам они пока не начисляются.", "Patients and doctors receive coins. Medical centers do not receive them yet.", "Մետաղադրամներ ստանում են պացիենտներն ու բժիշկները։ Բժշկական կենտրոններին դրանք դեռ չեն հաշվեգրվում։"],
+  ["На что потратить", "What to spend them on", "Ինչի վրա ծախսել"],
+  ["Пока не на что: варианты ещё обсуждаются.", "Nothing yet: the options are still being discussed.", "Առայժմ ոչնչի. տարբերակները դեռ քննարկվում են։"],
 ];
