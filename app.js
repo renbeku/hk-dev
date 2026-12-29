@@ -777,7 +777,7 @@ function renderPromo() {
   $id('marketStories').innerHTML = list.map(p => `
   <button class="story glass promo" data-promo="${p.id}">
     <span class="s-ava"><img src="${pImg(p)}" alt=""></span>
-    <span class="s-txt"><b>${pEsc(p.title)}</b><small><em>${rub(p.price, p.currency)}</em>${p.oldPrice ? ` <s>${rub(p.oldPrice, p.currency)}</s>` : ''}</small></span>
+    <span class="s-txt"><b data-no-i18n>${pEsc(p.title)}</b><small><em>${rub(p.price, p.currency)}</em>${p.oldPrice ? ` <s>${rub(p.oldPrice, p.currency)}</s>` : ''}</small></span>
   </button>`).join('');
 }
 // Категории маркетплейса приходят с сервера (те же, что в форме товара).
@@ -949,7 +949,7 @@ function renderMarket() {
       </div>
       <div class="p-body">
         <div class="p-price"><b>${rub(p.price, p.currency)}</b>${p.oldPrice ? `<s>${rub(p.oldPrice, p.currency)}</s>` : ''}</div>
-        <p class="p-title"${p.tr ? ' data-no-i18n' : ''}>${pEsc(p.title)}</p>
+        <p class="p-title" data-no-i18n>${pEsc(p.title)}</p>
         ${goodStats(p)}
         <div class="p-foot">
           <button class="p-fav${FAVP.has(p.id) ? ' on' : ''}" data-pfav="${p.id}" aria-label="В избранное">${icon('heart')}</button>
@@ -975,7 +975,7 @@ async function fetchMarket() {
     const r = await fetch('/api/public/market', { credentials: 'same-origin', signal: stop.signal });
     if (!r.ok) return;
     const j = await r.json();
-    PRODUCTS = (j.products || []).map(inLang); window.HK_MARKET_LOADED = true;
+    PRODUCTS = (j.products || []).map(inLang); window.HK_PLACES = j.places || {}; window.HK_MARKET_LOADED = true;
     if (j.categories) cats = ['Все', ...j.categories];
     marketAt = Date.now();
     renderPromo(); renderMarket();

@@ -20,6 +20,7 @@ import { AVATAR_URL } from './app-avatar.js';
 import { ORG } from '../org.js';
 import { DEMO } from '../names.js';
 import { CURRENCIES, platformCurrency, roundTo } from '../currency.js';
+import { branchScope, viewScope } from '../clinic.js';
 import { demoGoods, demoOnly, demoPhoto } from '../demo-content.js';
 import { SAVED_BODY, savedApply, savedClean, savedOf } from '../market-saved.js';
 
@@ -132,12 +133,21 @@ export default async function (app) {
     seller: { uid: r.seller_uid, name: r.seller_name, login: r.seller_login, avatar: r.seller_avatar, verified: r.seller_verified }, promo: r.promo,
   });
 
+  /** Филиалы продавцов, у которых их несколько: { продавец: [{ id, name, address }] }. Покупатель выбирает, где забрать заказ. */
+  const placesOf = async (q, sellers) => {
+    const out = {};
+    for (const b of (await q.query(`SELECT b.id, b.clinic_id, b.name, CASE WHEN b.main THEN coalesce(p.address, '') ELSE b.address END AS address
+      FROM clinic_branches b LEFT JOIN profiles p ON p.user_id = b.clinic_id WHERE b.clinic_id = ANY($1) AND b.archived_at IS NULL ORDER BY b.main DESC, b.number`, [sellers])).rows) (out[b.clinic_id] ||= []).push({ id: b.id, name: b.name, address: b.address });
+    return out;
+  };
+  const many = (places) => Object.fromEntries(Object.entries(places).filter(([, l]) => l.length > 1));
+
   // ---- Витрина: видна всем, и без входа ----
   app.get('/public/market', { config: { rateLimit: { max: 120, timeWindow: '1 minute' } } }, async () => {
     const rows = (await db.query(`SELECT p.*, ${SELLER}, ${photosOf('p')} AS photos
       FROM products p JOIN users u ON u.id = p.seller_id LEFT JOIN profiles pr ON pr.user_id = u.id
       WHERE ${LIVE()} ORDER BY u.demo, p.published_at DESC LIMIT 500`)).rows;
-    return { categories: CATEGORIES, products: [...rows.map(card), ...await demoGoods(db)] };   // демо группа из панели всегда последняя
+    return { categories: CATEGORIES, products: [...rows.map(card), ...await demoGoods(db)], places: many(await placesOf(db, [...new Set(rows.filter((r) => !r.demo).map((r) => r.seller_uid))])) };   // демо группа из панели всегда последняя
   });
   app.get('/public/market/rules', async () => ({ rules: MARKET_RULES, categories: CATEGORIES }));
   const sendPhoto = (reply, r) => reply.header('Content-Type', r.mime).header('X-Content-Type-Options', 'nosniff')
@@ -238,6 +248,13 @@ export default async function (app) {
     req.clinicTarget = r.rows[0].title;
     return { ok: true };
   });
+  // Есть ли товар в наличии. Без новой проверки: ни описание, ни цена не меняются.
+  app.post('/app/market/products/:id/stock', { preHandler: auth(), schema: { params: idParams, body: { type: 'object', required: ['inStock'], additionalProperties: false, properties: { inStock: { type: 'boolean' } } } } }, async (req) => {
+    const r = await db.query(`UPDATE products SET in_stock = $3, draft = CASE WHEN draft IS NULL THEN NULL ELSE jsonb_set(draft, '{in_stock}', to_jsonb($3::boolean)) END, updated_at = now() WHERE id = $1 AND seller_id = $2 RETURNING title`, [req.params.id, req.auth.user.id, req.body.inStock]);
+    if (!r.rowCount) throw new HttpError(404, 'not_found');
+    req.clinicTarget = r.rows[0].title;
+    return { ok: true };
+  });
   // Отменить изменения на проверке — остаётся опубликованная версия.
   app.post('/app/market/products/:id/draft/cancel', { preHandler: auth(), schema: { params: idParams } }, async (req) => tx(db, async (q) => {
     const r = await q.query('UPDATE products SET draft = NULL WHERE id = $1 AND seller_id = $2 AND draft IS NOT NULL RETURNING title', [req.params.id, req.auth.user.id]);
@@ -267,6 +284,7 @@ export default async function (app) {
     properties: {
       items: { type: 'array', minItems: 1, maxItems: 50, items: { type: 'object', additionalProperties: false, required: ['id', 'qty'], properties: { id: uuid, qty: { type: 'integer', minimum: 1, maximum: 9 }, price: { type: 'number' }, currency: { enum: CURRENCIES } } } },
       ship: { enum: ['delivery', 'pickup'] }, addr: { type: 'string', maxLength: 300 }, comment: { type: 'string', maxLength: 500 },
+      places: { type: 'array', maxItems: 50, items: { type: 'object', additionalProperties: false, required: ['seller', 'branch'], properties: { seller: uuid, branch: uuid } } },   // где забрать: филиал каждого продавца
     },
   };
   app.post('/app/orders', { preHandler: auth(), config: { rateLimit: { max: 10, timeWindow: '1 minute' } }, schema: { body: orderBody } }, async (req) => {
@@ -291,13 +309,14 @@ export default async function (app) {
       const bySeller = new Map();
       for (const p of rows) { const k = p.seller_id + p.currency; if (!bySeller.has(k)) bySeller.set(k, []); bySeller.get(k).push(p); }   // разные валюты: отдельные заказы
       const buyer = (await q.query('SELECT display_name FROM users WHERE id = $1', [uid])).rows[0]?.display_name || 'Покупатель';
-      const out = [];
+      const out = [], places = b.ship === 'pickup' ? await placesOf(q, [...new Set(rows.map((p) => p.seller_id))]) : {}, picked = new Map((b.places || []).map((x) => [x.seller, x.branch]));
       for (const ps of bySeller.values()) {
-        const sid = ps[0].seller_id, currency = ps[0].currency;
+        const sid = ps[0].seller_id, currency = ps[0].currency, own = places[sid] || [], branch = picked.get(sid) || (own.length === 1 ? own[0].id : null);   // прежние версии приложения филиал не присылают: заказ увидят все филиалы
+        if (b.ship === 'pickup' && branch && !own.some((x) => x.id === branch)) throw new HttpError(409, 'place_closed', { title: ps[0].seller_name });
         const items = ps.map((p) => ({ id: p.id, title: p.title, kind: p.kind, price: p.price, qty: qty.get(p.id) }));
         const total = roundTo(items.reduce((s, x) => s + x.price * x.qty, 0), currency);
-        const o = (await q.query('INSERT INTO orders(buyer_id, seller_id, items, total, ship, addr, comment, currency) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id, no',
-          [uid, sid, JSON.stringify(items), total, b.ship, b.ship === 'delivery' ? addr : null, comment, currency])).rows[0];
+        const o = (await q.query('INSERT INTO orders(buyer_id, seller_id, items, total, ship, addr, comment, currency, branch_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id, no',
+          [uid, sid, JSON.stringify(items), total, b.ship, b.ship === 'delivery' ? addr : null, comment, currency, b.ship === 'pickup' ? branch : null])).rows[0];
         await notify(q, app, sid, { kind: 'order_new', title: `Новый заказ HK-${o.no}`, body: `${buyer}: ${items.map((x) => x.title + (x.qty > 1 ? ' × ' + x.qty : '')).join(', ')}`.slice(0, 300), open: 'sales', actor: uid, who: buyer, product: items[0].id });
         out.push({ id: o.id, no: o.no, total, currency, seller: ps[0].seller_name });
       }
@@ -306,16 +325,19 @@ export default async function (app) {
       return { orders: out };
     });
   });
-  const ORDER_COLS = (who) => `o.id, o.no, o.items, o.total::float8, o.currency, o.ship, o.status, o.cancel_reason, o.cancelled_by, o.comment, o.created_at, o.updated_at,
+  const ORDER_COLS = (who) => `o.id, o.no, o.items, o.total::float8, o.currency, o.ship, o.status, o.cancel_reason, o.cancelled_by, o.comment, o.created_at, o.updated_at, o.branch_id,
+    (SELECT json_build_object('id', b.id, 'name', b.name, 'address', CASE WHEN b.main THEN coalesce(p.address, '') ELSE b.address END, 'only', NOT EXISTS (SELECT 1 FROM clinic_branches y WHERE y.clinic_id = b.clinic_id AND y.id <> b.id AND y.archived_at IS NULL)) FROM clinic_branches b LEFT JOIN profiles p ON p.user_id = b.clinic_id WHERE b.id = o.branch_id) AS place,
     ${who === 'seller' ? 'o.addr,' : ''} x.id AS peer_id, ${who === 'seller' ? 'hk_care_name' : 'hk_pub_name'}(x.display_name, x.role) AS peer_name, ${AVATAR_URL('x')} AS peer_avatar`;
   const orderOut = (r) => ({ id: r.id, no: r.no, items: r.items, total: r.total, currency: r.currency, ship: r.ship, addr: r.addr, comment: r.comment, status: r.status,
-    cancelReason: r.cancel_reason, cancelledBy: r.cancelled_by, createdAt: r.created_at, updatedAt: r.updated_at,
+    cancelReason: r.cancel_reason, cancelledBy: r.cancelled_by, createdAt: r.created_at, updatedAt: r.updated_at, place: r.place || null,   // place: филиал, где заказ забирают; only: он у продавца один
     peer: r.peer_id ? { uid: r.peer_id, name: r.peer_name, avatar: r.peer_avatar } : null, ...(r.review !== undefined ? { review: r.review } : {}) });
   app.get('/app/orders', { preHandler: auth() }, async (req) => ({ orders: (await db.query(`SELECT ${ORDER_COLS('buyer')}, o.addr,
       (SELECT json_build_object('rating', r.rating, 'status', r.status) FROM reviews r WHERE r.order_id = o.id AND r.status <> 'rejected' LIMIT 1) AS review
     FROM orders o LEFT JOIN users x ON x.id = o.seller_id WHERE o.buyer_id = $1 ORDER BY o.created_at DESC LIMIT 200`, [req.auth.user.id])).rows.map(orderOut) }));
-  app.get('/app/sales', { preHandler: auth() }, async (req) => ({ orders: (await db.query(`SELECT ${ORDER_COLS('seller')}
-    FROM orders o LEFT JOIN users x ON x.id = o.buyer_id WHERE o.seller_id = $1 ORDER BY o.created_at DESC LIMIT 300`, [req.auth.user.id])).rows.map(orderOut) }));
+  /** Чьи заказы видит сотрудник: самовывоз своих филиалов, а доставку и заказы без филиала видят все. null: без границы. */
+  const salesScope = (req) => (req.auth.member ? viewScope(req) : null);
+  app.get('/app/sales', { preHandler: auth(), schema: { querystring: { type: 'object', properties: { branch: uuid } } } }, async (req) => ({ orders: (await db.query(`SELECT ${ORDER_COLS('seller')}
+    FROM orders o LEFT JOIN users x ON x.id = o.buyer_id WHERE o.seller_id = $1 AND ($2::uuid[] IS NULL OR o.branch_id IS NULL OR o.branch_id = ANY($2)) ORDER BY o.created_at DESC LIMIT 300`, [req.auth.user.id, salesScope(req)])).rows.map(orderOut) }));
 
   /** Первый товар заказа, если он ещё есть: его картинка стоит в уведомлении. */
   const goodOf = async (q, o) => (await q.query('SELECT id FROM products WHERE id::text = $1', [String(o.items?.[0]?.id)])).rows[0]?.id;
@@ -330,7 +352,7 @@ export default async function (app) {
   // Продавец ведёт заказ: новый → принят → отправлен (доставка) или готов к получению (самовывоз) → выполнен; отменить — с причиной, до выполнения.
   const NEXT = { new: ['accepted', 'cancelled'], accepted: ['sent', 'ready', 'cancelled'], sent: ['done', 'cancelled'], ready: ['done', 'cancelled'] };
   app.post('/app/sales/:id/status', { preHandler: auth(), schema: { params: idParams, body: { type: 'object', required: ['status'], additionalProperties: false, properties: { status: { enum: ['accepted', 'sent', 'ready', 'done', 'cancelled'] }, reason: { type: 'string', maxLength: 500 } } } } }, async (req) => tx(db, async (q) => {
-    const o = (await q.query('SELECT * FROM orders WHERE id = $1 AND seller_id = $2 FOR UPDATE', [req.params.id, req.auth.user.id])).rows[0];
+    const o = (await q.query('SELECT * FROM orders WHERE id = $1 AND seller_id = $2 AND ($3::uuid[] IS NULL OR branch_id IS NULL OR branch_id = ANY($3)) FOR UPDATE', [req.params.id, req.auth.user.id, req.auth.member ? branchScope(req) : null])).rows[0];
     if (!o) throw new HttpError(404, 'not_found');
     const to = req.body.status;
     if (!(NEXT[o.status] || []).includes(to)) throw new HttpError(409, 'bad_transition');

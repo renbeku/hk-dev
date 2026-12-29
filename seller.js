@@ -223,9 +223,9 @@
       return `<article class="review ord frost" data-sl="${o.id}">
         <div class="ord-head"><span><b>Заказ HK-${o.no}</b><small>${when(o.createdAt)} · ${H(o.peer ? o.peer.name : 'Аккаунт удалён')}</small></span><span class="appt-st ${cls}">${st}</span></div>
         <div class="ord-det">
-          ${o.items.map(x => `<p><span>${H(x.title)}${x.qty > 1 ? ` × ${x.qty}` : ''}</span><b>${rubF(x.price * x.qty, o.currency)}</b></p>`).join('')}
+          ${o.items.map(x => `<p><span data-no-i18n>${H(x.title)}${x.qty > 1 ? ` × ${x.qty}` : ''}</span><b>${rubF(x.price * x.qty, o.currency)}</b></p>`).join('')}
           <p class="ord-total"><span>Итого</span><b>${rubF(o.total, o.currency)}</b></p>
-          <p class="ord-meta">${ico('pinf')}<span>${o.ship === 'pickup' ? 'Самовывоз у вас' : 'Доставка: ' + H(o.addr || '')}</span></p>
+          <p class="ord-meta">${ico('pinf')}<span>${o.ship === 'pickup' ? 'Самовывоз у вас' + (o.place && !o.place.only ? `<span class="ord-place">${H(o.place.name)}</span>` : '') : 'Доставка: ' + H(o.addr || '')}</span></p>
           <p class="ord-meta">${ico('docs')}<span>Оплата при получении</span></p>
           ${o.comment ? `<p class="ord-meta">${ico('chat')}<span>${H(o.comment)}</span></p>` : ''}
           ${o.status === 'cancelled' ? `<p class="ord-meta">${ico('end')}<span>${o.cancelledBy === 'buyer' ? 'Покупатель отменил заказ' : 'Вы отменили' + (o.cancelReason ? ': ' + H(o.cancelReason) : '')}</span></p>` : ''}

@@ -28,7 +28,7 @@ export const OPEN_ONLY = list(`
   POST appointments appointments/:id/move appointments/:id/ask-move schedule/days/:day/reset schedule/blocks
   PUT schedule/rules schedule/days/:day posts/:id market/products/:id
   POST posts posts/photos hk/posts/:id/like hk/posts/:id/comments hk/comments/:id/like reviews reviews/docs
-  POST orders market/photos market/products market/products/:id/hide
+  POST orders market/photos market/products market/products/:id/hide market/products/:id/stock
   POST workplaces workplaces/:id/accept verification-request subscription/trial
   POST e2ee/devices/:id/claim`);
 
