@@ -70,7 +70,7 @@
           <button class="appt-btn glass danger" data-mp="del">${delArm === p.id ? (p.openOrders ? 'Удалить? Заказы сохранятся' : 'Точно удалить?') : 'Удалить'}</button>
         </div></article>`;
     }).join('');
-    $('mpBody').innerHTML = head + rules + (list || `<div class="empty glass"><b>Товаров пока нет</b><small>${m.can ? 'Добавьте первый товар или чекап. После проверки он появится в MARKET' : 'Здесь будут ваши товары'}</small></div>`);
+    $('mpBody').innerHTML = head + rules + (list || `<div class="empty glass"><b>Товаров пока нет</b><small>${m.can ? 'Добавьте первый товар или чекап. После проверки он появится в HealMarket' : 'Здесь будут ваши товары'}</small></div>`);
     $('mpAdd').hidden = !m.can || left <= 0;
   }
   document.addEventListener('click', async e => {

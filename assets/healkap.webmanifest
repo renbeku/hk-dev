@@ -2,7 +2,7 @@
   "id": "../",
   "name": "HealKap",
   "short_name": "HealKap",
-  "description": "Социальная сеть врачей и пациентов: личный кабинет, записи на приём, мессенджер и MARKET",
+  "description": "Социальная сеть врачей и пациентов: личный кабинет, записи на приём, мессенджер и HealMarket",
   "lang": "ru",
   "dir": "ltr",
   "start_url": "../?source=pwa",
@@ -22,6 +22,6 @@
   "shortcuts": [
     { "name": "Мои записи", "url": "../?go=appointments", "icons": [{ "src": "icons/heart-192.png", "sizes": "192x192" }] },
     { "name": "Сообщения", "url": "../?go=chats", "icons": [{ "src": "icons/heart-192.png", "sizes": "192x192" }] },
-    { "name": "MARKET", "url": "../?go=market", "icons": [{ "src": "icons/heart-192.png", "sizes": "192x192" }] }
+    { "name": "HealMarket", "url": "../?go=market", "icons": [{ "src": "icons/heart-192.png", "sizes": "192x192" }] }
   ]
 }

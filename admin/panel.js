@@ -1686,7 +1686,7 @@ const DEL_ACT = {
 };
 async function pgModeration(el) {
   const owner = state.me.role === 'superadmin', has = (p) => owner || state.me.permissions.includes(p);
-  const tabs = [['registrations', 'Регистрации', 'verify_review'], ['changes', 'Изменения данных', 'verify_review'], ['diplomas', 'Дипломы', 'verify_review'], ['workplaces', 'Место работы', 'verify_review'], ['posts', 'Посты', 'moderate'], ['market', 'MARKET', 'moderate'], ['reviews', 'Отзывы', 'moderate'], ['complaints', 'Жалобы', 'complaints'], ['profiles', 'Профили', 'verify_review'], ['deletion', 'Удаление данных', null]].filter(([, , p]) => (p ? has(p) : owner));
+  const tabs = [['registrations', 'Регистрации', 'verify_review'], ['changes', 'Изменения данных', 'verify_review'], ['diplomas', 'Дипломы', 'verify_review'], ['workplaces', 'Место работы', 'verify_review'], ['posts', 'Посты', 'moderate'], ['market', 'HealMarket', 'moderate'], ['reviews', 'Отзывы', 'moderate'], ['complaints', 'Жалобы', 'complaints'], ['profiles', 'Профили', 'verify_review'], ['deletion', 'Удаление данных', null]].filter(([, , p]) => (p ? has(p) : owner));
   if (!tabs.length) { el.append(h('p', { class: 'muted' }, 'У вас нет прав модерации.')); return; }
   state.sub = tabs.find((t) => t[0] === state.sub) ? state.sub : tabs[0][0];
   el.append(h('div', { class: 'tabsub' }, tabs.map(([id, t]) => h('button', { class: 'chip ' + (state.sub === id ? 'on' : ''), onclick: () => { state.sub = id; reload(); } }, t))));
@@ -1779,7 +1779,7 @@ async function pgModeration(el) {
           JSON.stringify(dr.photos) !== JSON.stringify(p.photos) ? h('div', {}, h('div', { class: 'muted' }, 'Фото после изменений'), h('div', { class: 'mk-phs' }, dr.photos.map(photo))) : null) : null,
         h('div', { class: 'row two' },
           state.mk === 'queue' ? [
-            h('button', { class: 'btn primary', onclick: async () => { const ok = await confirmModal(dr ? 'Одобрить изменения?' : 'Опубликовать товар?', dr ? 'Покупатели увидят новую версию.' : `«${p.title}» появится в MARKET.`, 'Одобрить').catch(() => null); if (ok) act(() => api('POST', `/market/${p.id}/approve`, {}), dr ? 'Изменения одобрены' : 'Товар опубликован').then(reload); } }, 'Одобрить'),
+            h('button', { class: 'btn primary', onclick: async () => { const ok = await confirmModal(dr ? 'Одобрить изменения?' : 'Опубликовать товар?', dr ? 'Покупатели увидят новую версию.' : `«${p.title}» появится в HealMarket.`, 'Одобрить').catch(() => null); if (ok) act(() => api('POST', `/market/${p.id}/approve`, {}), dr ? 'Изменения одобрены' : 'Товар опубликован').then(reload); } }, 'Одобрить'),
             h('button', { class: 'btn', onclick: async () => { const reason = await askReason(dr ? 'Отклонить изменения' : 'Отклонить товар', 'Причину продавец увидит в приложении. ' + (dr ? 'Останется прежняя версия.' : 'Он сможет исправить и отправить снова.'), { danger: true, okLabel: 'Отклонить' }); if (reason) act(() => api('POST', `/market/${p.id}/reject`, { reason }), 'Отклонено').then(reload); } }, 'Отклонить')]
           : p.status === 'published' ? h('button', { class: 'btn', onclick: async () => { const reason = await askReason('Заблокировать товар', 'Товар пропадёт из витрины. Продавец увидит причину и сможет исправить товар, и он снова уйдёт на проверку.', { danger: true, okLabel: 'Заблокировать' }); if (reason) act(() => api('POST', `/market/${p.id}/block`, { reason }), 'Товар заблокирован').then(reload); } }, 'Заблокировать')
           : p.status === 'blocked' ? h('button', { class: 'btn', onclick: async () => { const reason = await askReason('Снять блокировку', 'Товар вернётся в витрину в прежнем виде.', { okLabel: 'Снять блокировку' }); if (reason) act(() => api('POST', `/market/${p.id}/unblock`, { reason }), 'Блокировка снята').then(reload); } }, 'Снять блокировку') : null));
@@ -2730,7 +2730,7 @@ async function currencyCard() {
       box.replaceChildren(...cs.map((c) => field(`Курс: сколько ${CUR[c][0]} в 1 ${CUR[to.value][0]}`, inp[c])), ...(cs.some((c) => n(d.salaries, c)) ? [h('label', { class: 'chk' }, sal, 'Перевести и оклады')] : []));
     };
     to.onchange = fill; fill();
-    const v = await formModal('Валюта MARKET и зарплат', [field('Валюта новых товаров и окладов', to), box, h('p', { class: 'muted' }, 'Сами по себе числа не пересчитываются. Чтобы перевести действующие цены, введите курс: дальше покажем, что было и что станет. Оформленные заказы и начисленные зарплаты останутся в прежней валюте.')], 'Далее', () => {
+    const v = await formModal('Валюта HealMarket и зарплат', [field('Валюта новых товаров и окладов', to), box, h('p', { class: 'muted' }, 'Сами по себе числа не пересчитываются. Чтобы перевести действующие цены, введите курс: дальше покажем, что было и что станет. Оформленные заказы и начисленные зарплаты останутся в прежней валюте.')], 'Далее', () => {
       const rates = {};
       for (const c of d.all) { const s = inp[c].value.trim().replace(/\s/g, '').replace(',', '.'); if (c === to.value || !s || !inp[c].isConnected) continue; if (!(+s > 0)) throw new Error('Укажите курс числом'); rates[c] = +s; }
       return { to: to.value, rates, salaries: sal.isConnected && sal.checked };
@@ -2746,7 +2746,7 @@ async function currencyCard() {
       p.count > p.items.length ? h('p', { class: 'muted' }, `Показаны первые ${p.items.length} из ${p.count}`) : null, field('Причина (попадёт в журнал)', why)].filter(Boolean), 'Подтвердить', () => { if (why.value.trim().length < 3) throw new Error('Укажите причину'); return why.value.trim(); });
     if (ok && await act(() => api('PUT', '/settings/currency', { ...v, check: p.check, reason: ok }), 'Сохранено')) reload();
   };
-  return block('Валюта', { desc: 'MARKET и зарплаты персонала. У услуг медцентров и подписок валюта своя.', actions: [btnP(other.length ? 'Сменить или перевести цены' : 'Сменить', change),
+  return block('Валюта', { desc: 'HealMarket и зарплаты персонала. У услуг медцентров и подписок валюта своя.', actions: [btnP(other.length ? 'Сменить или перевести цены' : 'Сменить', change),
     last ? btnS('Отменить последнюю смену', async () => {
       const r = await askReason('Отменить последнюю смену', 'Вернутся прежняя валюта и прежние суммы. Цены, которые продавцы успели поправить сами, останутся как есть.', { danger: true, okLabel: 'Отменить смену' });
       const x = r && await act(() => api('POST', '/settings/currency/revert', { id: last.id, reason: r })); if (x) { toast(x.skipped ? `Возвращено: ${x.items}. Поправлены вручную и не тронуты: ${x.skipped}` : `Возвращено: ${x.items}`); reload(); }
@@ -2769,7 +2769,7 @@ async function pgPlatform(el) {
   el.append(...maintCard(s, reload));
   // Функции платформы: переключатель включён — функция работает, выключен — функция временно отключена для всех.
   // Сохраняется сразу при переключении (без кнопки «Сохранить»); при ошибке переключатель возвращается назад.
-  const FEATURE_RU = { 'feed.publish': 'Посты врачей и медцентров в ленте', 'marketplace.publish': 'Публикация в MARKET', 'capsule.priority': 'Приоритет в бегущей строке капсул', booking: 'Запись на приём', stats: 'Статистика', 'profile.extended': 'Расширенный профиль' };
+  const FEATURE_RU = { 'feed.publish': 'Посты врачей и медцентров в ленте', 'marketplace.publish': 'Публикация в HealMarket', 'capsule.priority': 'Приоритет в бегущей строке капсул', booking: 'Запись на приём', stats: 'Статистика', 'profile.extended': 'Расширенный профиль' };
   const feats = ['marketplace.publish', 'feed.publish', 'capsule.priority', 'booking', 'stats', 'profile.extended'];
   let offNow = [...s.disabledFeatures];
   const inputs = feats.map((k) => {
@@ -2879,7 +2879,7 @@ const ACTION_RU = {
   'profile.change_request': 'Заявка на изменение данных', 'profile.change_approve': 'Изменение данных одобрено', 'profile.change_reject': 'Изменение данных отклонено', 'review.delete': 'Отзыв удалён', 'hk.post.delete': 'Публикация HealKap удалена', 'workplace.request': 'Заявка на место работы', 'workplace.remove': 'Место работы убрано',
   'deletion.received': 'Заявка на удаление данных', 'deletion.transition': 'Статус заявки на удаление', 'stats.report': 'Выгружен отчёт', 'audit.export': 'Выгружен журнал',
 };
-const COMPLAINT_RU = { review: 'Отзыв', profile: 'Профиль', message: 'Сообщение', content: 'Публикация', product: 'Товар MARKET', user: 'Пользователь' };
+const COMPLAINT_RU = { review: 'Отзыв', profile: 'Профиль', message: 'Сообщение', content: 'Публикация', product: 'Товар HealMarket', user: 'Пользователь' };
 const resultPill = (r) => (r.result === 'ok' ? null : pill(r.result === 'denied' ? 'Отказ' : 'Ошибка', 'red'));
 const actionRu = (a) => ACTION_RU[a] || ACTION_RU[a.replace(/\.[^.]+$/, '')] || a;
 // ---- Запись журнала: строка списка и отдельная страница. Тексты и разбор в audit-view.js ----

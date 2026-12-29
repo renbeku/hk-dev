@@ -14,7 +14,7 @@ const day = (d) => dateText(new Date(d), { day: 'numeric', month: 'long' });
 function features(f) {
   const goods = f['marketplace.publish'] === true ? +f['marketplace.items'] || 0 : 0;
   return [f.booking === true && tr('Запись на приём'), f['chat.reply'] === true && tr('Переписка с пациентами'), f['feed.publish'] === true && tr('Посты в ленте'),
-    goods > 0 && tr`Товары в MARKET: до ${goods}`, f['capsule.priority'] === true && tr('Приоритет в бегущей строке')].filter(Boolean).map((t) => html`<li>${icon('ok')}<span>${t}</span></li>`);
+    goods > 0 && tr`Товары в HealMarket: до ${goods}`, f['capsule.priority'] === true && tr('Приоритет в бегущей строке')].filter(Boolean).map((t) => html`<li>${icon('ok')}<span>${t}</span></li>`);
 }
 
 /** Что станет с ценой, если открыть ещё один филиал: строка для окна «Новый филиал». Пусто, если цены не заданы или не меняются. */
