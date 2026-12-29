@@ -78,6 +78,8 @@ await db.query('INSERT INTO clinic_staff(clinic_id, doctor_id) VALUES($1,$2)', [
 }
 await db.query(`INSERT INTO reviews(profile_id, author_id, rating, body, status) VALUES($1,$2,5,'Внимательный врач, всё подробно объяснил и назначил понятный план.','published'), ($1,$3,4,'Приём начался вовремя.','published')`, [ID.aram, ID.anna, ID.lilit]);
 await db.query("INSERT INTO subscriptions(user_id, plan_id, effective_at) VALUES($1,'pro', now() - interval '1 day')", [ID.clinic]);
+// Бегущие капсулы показывают только Light и Pro.
+for (const [id, plan] of [[ID.avrora, 'light'], [ID.mariam, 'pro'], [ID.david, 'light']]) await db.query("INSERT INTO subscriptions(user_id, plan_id, effective_at) VALUES($1,$2, now() - interval '1 day')", [id, plan]);
 for (const s of ['Кардиолог', 'Стоматолог', 'Терапевт']) await db.query('INSERT INTO specialties(slug, names) VALUES($1,$2) ON CONFLICT DO NOTHING', ['t-' + randomBytes(3).toString('hex'), JSON.stringify({ ru: s })]);
 
 // ---- Лента и товары ----

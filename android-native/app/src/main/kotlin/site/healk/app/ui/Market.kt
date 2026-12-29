@@ -3,7 +3,6 @@ package site.healk.app
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -67,14 +66,14 @@ private fun JsonElement.photo(i: Int = 0) = (list("photos").getOrNull(i) as? Jso
     val m = load("market") { market() }; val dir = load("dir") { directory() }; val who = remember(dir.value) { dir.value.orEmpty().associateBy { it.str("id") } }; LaunchedEffect(Unit) { runCatching { Cart.refresh() } }
     var cat by remember { mutableStateOf("") }; var liked by remember { mutableStateOf(false) }; var filter by remember { mutableStateOf(false) }
     val all = m.value.list("products"); val shown = all.filter { (cat.isEmpty() || it.str("category") == cat) && (!liked || it.str("id") in Cart.favs) }
+    val promo = remember(all) { all.filter { it.bool("promo") }.groupBy { it.at("seller").str("uid") }.values.flatMap { it.take(3) }.toSet().let { keep -> all.filter { it in keep } } }   // не больше трёх от одного продавца, как на сайте
     LazyVerticalGrid(GridCells.Fixed(2), Modifier.fillMaxSize(), contentPadding = PaddingValues(14.dp, 0.dp, 14.dp, 130.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item(span = { GridItemSpan(2) }) { Box(Modifier.wide()) { Top(tr("Маркетплейс"), false) {
             Bell(); IconBtn(R.drawable.ic_filter, tr("Категории"), color = if (cat.isEmpty()) White else Blue) { filter = true }
             if (!Hk.pro) IconBtn(if (liked) R.drawable.ic_heartf else R.drawable.ic_heart, tr("Избранные товары"), color = if (liked) Red else White, dot = Cart.favs.count { f -> all.any { it.str("id") == f } }) { liked = !liked }
             IconBtn(R.drawable.ic_bag, tr("Корзина"), dot = Cart.qty.values.sum()) { Nav.go(Route.Cart) }
         } } }
-        val promo = all.filter { it.bool("promo") }
-        if (promo.isNotEmpty() && cat.isEmpty() && !liked) item(span = { GridItemSpan(2) }) { LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { items(promo) { p -> Row(Modifier.tap { Nav.go(Route.Product(p.text("id"))) }.glass(Pill).padding(6.dp, 5.dp, 17.dp, 5.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { Photo(p, 0, Modifier.size(38.dp).clip(CircleShape)); Column { Txt(p.text("title"), 15.sp, weight = FontWeight.SemiBold, lines = 1, modifier = Modifier.widthIn(max = 180.dp)); Txt(money(p.num("price") ?: 0.0, p.text("currency")), 13.sp, weight = FontWeight.SemiBold) } } } } }
+        if (promo.isNotEmpty() && cat.isEmpty() && !liked) item(span = { GridItemSpan(2) }) { Capsules(promo, CAPS_MARKET, { it.text("id") }, Modifier.wide(14.dp)) { p -> Row(Modifier.tap { Nav.go(Route.Product(p.text("id"))) }.glass(Pill).padding(6.dp, 5.dp, 17.dp, 5.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { Photo(p, 0, Modifier.size(38.dp).clip(CircleShape)); Column { Txt(p.text("title"), 15.sp, weight = FontWeight.SemiBold, lines = 1, modifier = Modifier.widthIn(max = 180.dp)); Txt(money(p.num("price") ?: 0.0, p.text("currency")), 13.sp, weight = FontWeight.SemiBold) } } } }
         if (cat.isNotEmpty()) item(span = { GridItemSpan(2) }) { Row(verticalAlignment = Alignment.CenterVertically) { Txt(tr(cat), 15.sp, weight = FontWeight.SemiBold, modifier = Modifier.weight(1f).padding(start = 6.dp)); Link(tr("Показать все"), size = 13.5.sp) { cat = "" } } }
         if (shown.isEmpty()) item(span = { GridItemSpan(2) }) { m.Show { if (liked) Empty(tr("В избранном пока пусто"), tr("Нажмите на сердечко у товара, чтобы сохранить его")) else if (cat.isEmpty()) Empty(tr("Пока нет товаров"), tr("Здесь появятся товары и чекапы врачей и медцентров. Каждый проверен HealKap")) else Empty(tr("В этой категории пока нет товаров"), tr("Выберите другую категорию в фильтрах")) } }
         items(shown, { it.text("id") }) { p -> Column(Modifier.tap { Nav.go(Route.Product(p.text("id"))) }.glass(RoundedCornerShape(31.dp))) {
