@@ -19,6 +19,8 @@ import { AUDIT_COLS, AUDIT_FROM, describeAudit } from '../audit-view.js';
 import { DEMO, careName } from '../names.js';
 import { PANEL_PHOTO } from './app-avatar.js';
 import { ORG } from '../org.js';
+import { endOnClose } from './chat-calls.js';
+import { STEPS, tryOpen } from '../read-only.js';
 
 const uuid = { type: 'string', format: 'uuid' };
 const idParams = { type: 'object', properties: { id: uuid } };
@@ -44,17 +46,21 @@ export default async function (app) {
   const perm = (p, extra = {}) => app.panel({ perm: p, ...extra });
 
   // ============ Аккаунты ============
-  app.get('/accounts', { preHandler: perm('accounts'), schema: { querystring: { type: 'object', properties: { kind: { enum: ['doctor', 'patient', 'clinic'] }, q: str(80), limit: { type: 'integer', minimum: 1, maximum: 200 } } } } }, async (req) => {
+  /** Режим чтения: открыт ли аккаунт, какие шаги выполнил пациент, кто и почему закрыл доступ. */
+  const OPENING = `u.is_open AS open, u.opened_at, u.closed_at, u.closed_reason, (SELECT cb.display_name FROM users cb WHERE cb.id = u.closed_by) AS closed_by, u.no_key_at IS NOT NULL AS no_key,
+    CASE WHEN u.role = 'patient' AND NOT u.is_open THEN ${STEPS('u')} END AS steps`;
+  app.get('/accounts', { preHandler: perm('accounts'), schema: { querystring: { type: 'object', properties: { kind: { enum: ['doctor', 'patient', 'clinic'] }, access: { enum: ['read_only'] }, q: str(80), limit: { type: 'integer', minimum: 1, maximum: 200 } } } } }, async (req) => {
     const ps = personSearch(cfg.hmacKey, req.query.q, 'u', 2);
     return (await db.query(
-      `SELECT u.id, u.display_name, u.role, ${ORG('u')} AS org, u.status, u.demo, u.created_at, u.deleted_at, u.purge_at, p.verified, p.verify_status, u.totp_secret IS NOT NULL AS twofa, ${PANEL_PHOTO('u')} AS photo,
+      `SELECT u.id, u.display_name, u.role, ${ORG('u')} AS org, u.status, u.demo, u.created_at, u.deleted_at, u.purge_at, p.verified, p.verify_status, u.totp_secret IS NOT NULL AS twofa, ${PANEL_PHOTO('u')} AS photo, ${OPENING},
               (SELECT c.status FROM clinics c WHERE c.user_id = u.id) AS clinic_status,
               CASE WHEN u.role IN ('doctor','clinic') THEN coalesce((SELECT plan_id FROM subscriptions s WHERE s.user_id = u.id AND s.effective_at <= now() ORDER BY s.effective_at DESC LIMIT 1), 'free') END AS plan
          FROM users u LEFT JOIN profiles p ON p.user_id = u.id
         WHERE u.role NOT IN ('superadmin','admin') AND ($1::text IS NULL OR u.role = $1)
+          AND ($7::text IS NULL OR (NOT u.is_open AND u.status NOT IN ('deleted', 'invited')))
           AND ${ps.sql}
         ORDER BY u.demo, u.created_at DESC LIMIT $6`,
-      [req.query.kind ?? null, ...ps.args, req.query.limit ?? 100])).rows;
+      [req.query.kind ?? null, ...ps.args, req.query.limit ?? 100, req.query.access ?? null])).rows;
   });
 
   app.post('/accounts', { preHandler: owner({ noCooldown: true }), schema: { body: { type: 'object', required: ['role', 'name', 'email', 'reason'], additionalProperties: false, properties: { role: { enum: ['patient', 'doctor', 'clinic'] }, name: { ...str(80, 2), pattern: SAFE_TEXT }, phone: { type: 'string', pattern: PHONE_PATTERN }, email: { type: 'string', format: 'email', maxLength: 120 }, city: { ...str(80), pattern: SAFE_OPT }, specialty: { ...str(80), pattern: SAFE_OPT }, reason: str(500) } } } }, async (req) => {
@@ -92,6 +98,24 @@ export default async function (app) {
   const accSchema = { params: idParams, body: { type: 'object', required: ['reason'], properties: { reason: str(500) } } };
   app.post('/accounts/:id/block', { preHandler: owner({ stepup: true }), schema: accSchema }, (req) => setAccountStatus(req, 'active', 'suspended', 'account.block'));
   app.post('/accounts/:id/unblock', { preHandler: owner({ stepup: false }), schema: accSchema }, (req) => setAccountStatus(req, 'suspended', 'active', 'account.unblock'));
+
+  // Закрыть доступ: человек входит и читает, но не пишет, не звонит и не записывается. Вернуть: всё как было.
+  for (const close of [true, false]) app.post(`/accounts/:id/${close ? 'close' : 'return'}-access`, { preHandler: perm('accounts', { fresh: true, noCooldown: true }), schema: accSchema }, async (req) => {
+    const reason = validateReason(req.body.reason);
+    return tx(db, async (q) => {
+      const u = (await q.query(`SELECT closed_at, demo FROM users WHERE id = $1 AND role IN ('patient','doctor') AND status = 'active' FOR UPDATE`, [req.params.id])).rows[0];
+      if (!u) throw new HttpError(404, 'not_found');
+      if (u.demo) throw new HttpError(409, 'demo_account');
+      if (!u.closed_at !== close) throw new HttpError(409, 'already_decided');
+      const open = (await q.query(`UPDATE users SET closed_at = CASE WHEN $2 THEN now() END, closed_by = CASE WHEN $2 THEN $3::uuid END, closed_reason = CASE WHEN $2 THEN $4 END WHERE id = $1 RETURNING is_open`, [req.params.id, close, req.auth.user.id, reason])).rows[0].is_open;
+      await audit(q, { req, action: close ? 'account.close' : 'account.return', targetType: 'user', targetId: req.params.id, reason });
+      if (close) await endOnClose(q, req.params.id);
+      if (close) await notify(q, app, req.params.id, { kind: 'account_closed', title: 'Доступ закрыт', body: 'Вы можете читать, но не писать и не записываться. Причина: ' + reason });
+      // Доступ закрыли раньше, чем человек выполнил все шаги: их он ещё должен закончить.
+      else if (open) await notify(q, app, req.params.id, { kind: 'account_returned', title: 'Доступ возвращён', body: 'Вы снова можете пользоваться HealKap.' });
+      return { ok: true, open: open || (await tryOpen(q, app, req.params.id)) };
+    });
+  });
 
   // Сбросить двухфакторную защиту (человек потерял телефон и резервные коды) — только супер админ, с проверкой ключом и причиной.
   app.post('/accounts/:id/2fa-reset', { preHandler: owner({ stepup: true }), schema: accSchema }, async (req) => {
@@ -143,7 +167,7 @@ export default async function (app) {
   // Профиль так, как его видят участники (для владельца — даже если страница ещё не опубликована).
   app.get('/accounts/:id/card', { preHandler: owner(), schema: { params: idParams } }, async (req) => {
     const u = (await db.query(
-      `SELECT u.id, u.role, ${ORG('u')} AS org, u.status, u.display_name AS name, u.city, u.created_at, u.login, u.last_seen_at, u.phone_mask, u.email_mask, u.email_owner_enc, (SELECT rr.data->>'email' FROM registration_requests rr WHERE rr.user_id = u.id) AS reg_email, u.birth, u.sex, p.kind, p.nick, p.published, p.verified, p.celebrity, coalesce(p.specialty, '') AS specialty,
+      `SELECT u.id, u.role, ${ORG('u')} AS org, u.status, u.display_name AS name, u.city, u.created_at, u.login, u.last_seen_at, u.phone_mask, u.email_mask, u.email_owner_enc, (SELECT rr.data->>'email' FROM registration_requests rr WHERE rr.user_id = u.id) AS reg_email, u.birth, u.sex, ${OPENING}, p.kind, p.nick, p.published, p.verified, p.celebrity, coalesce(p.specialty, '') AS specialty,
               p.bio, p.experience_years, p.address, p.public_phone, p.hours, p.languages,
               CASE WHEN u.role IN ('doctor','clinic') THEN coalesce((SELECT plan_id FROM subscriptions s WHERE s.user_id = u.id AND s.effective_at <= now() ORDER BY s.effective_at DESC LIMIT 1), 'free') END AS plan,
               (SELECT round(avg(rating)::numeric, 1) FROM reviews r WHERE r.profile_id = u.id AND r.status = 'published') AS rating,
@@ -219,7 +243,7 @@ export default async function (app) {
         // Письмо о смене почты: на прежний адрес (если он известен) и на новый.
         const was = await emailOf(q, cfg, uid);
         if (was !== em) { const lang = await userLang(q, uid), m = MAIL[lang].emailChanged(maskEmail(em)); afterCommit(q, () => { if (was) mailAddress(app, was, m, lang); mailAddress(app, em, m, lang); }); }
-        await q.query('UPDATE users SET email_hash = $2, email_enc = $3, email_mask = $4, email_owner_enc = $5 WHERE id = $1', [uid, eh, encrypt(em, cfg.encPublicKey, 'users.email'), maskEmail(em), sealServer(em, cfg.hmacKey, 'users.email')]); changed.push('email');
+        await q.query('UPDATE users SET email_hash = $2, email_enc = $3, email_mask = $4, email_owner_enc = $5, email_verified_at = CASE WHEN email_hash = $2 THEN email_verified_at END WHERE id = $1', [uid, eh, encrypt(em, cfg.encPublicKey, 'users.email'), maskEmail(em), sealServer(em, cfg.hmacKey, 'users.email')]); changed.push('email');
       }
       if (img) {
         // Фото можно только заменить, удалить нельзя. Главное фото страницы профиля важнее фото из приложения:
@@ -232,6 +256,7 @@ export default async function (app) {
       await audit(q, { req, action: 'account.edit', targetType: 'user', targetId: uid, reason,
         before: { login: u.login, name: u.display_name, city: u.city, birth: u.birth ? new Date(u.birth).toISOString().slice(0, 10) : null, sex: u.sex },
         after: { fields: changed, name: b.name, city: b.city, birth: b.birth, sex: b.sex } });
+      await tryOpen(q, app, uid);   // HealKap вписал недостающее или поставил фото
       await notify(q, app, uid, { kind: 'profile_approved', title: 'Данные обновлены', body: 'Администрация HealKap обновила данные вашего профиля.', open: 'personal' });
       return { ok: true, changed };
     });
@@ -292,7 +317,7 @@ export default async function (app) {
   // Выбор участников для новой записи: только имена и id активных врачей и пациентов.
   app.get('/records/participants', { preHandler: perm('records'), schema: { querystring: { type: 'object', required: ['role'], properties: { role: { enum: ['doctor', 'patient'] }, q: str(80) } } } }, async (req) => {
     const ps = personSearch(cfg.hmacKey, req.query.q, 'u', 2);
-    return (await db.query(`SELECT u.id, u.display_name FROM users u WHERE u.role = $1 AND u.status = 'active' AND NOT u.demo AND ${ps.sql} ORDER BY u.display_name LIMIT 30`, [req.query.role, ...ps.args])).rows;
+    return (await db.query(`SELECT u.id, u.display_name FROM users u WHERE u.role = $1 AND u.status = 'active' AND u.is_open AND NOT u.demo AND ${ps.sql} ORDER BY u.display_name LIMIT 30`, [req.query.role, ...ps.args])).rows;
   });
   // Свободное время для записи (doctor) или переноса (record): те же окна, что видит пациент в приложении.
   app.get('/records/slots', { preHandler: perm('records'), schema: { querystring: { type: 'object', properties: { doctor: uuid, clinic: uuid, record: uuid, from: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$' } } } } }, async (req) => {
@@ -310,7 +335,7 @@ export default async function (app) {
   app.post('/records', { preHandler: perm('records', { noCooldown: true }), schema: { body: { type: 'object', required: ['doctorId', 'patientId', 'startsAt', 'kind', 'reason'], additionalProperties: false, properties: { doctorId: uuid, patientId: uuid, clinicId: uuid, startsAt: { type: 'string', format: 'date-time' }, kind: { enum: ['online', 'offline'] }, service: str(120), priceMinor: { type: 'integer', minimum: 0, maximum: 100000000 }, reason: str(500) } } } }, async (req) => {
     const reason = validateReason(req.body.reason);
     return tx(db, async (q) => {
-      const b = req.body, people = (await q.query(`SELECT id, role, display_name AS name FROM users WHERE id = ANY($1::uuid[]) AND status = 'active'`, [[b.doctorId, b.patientId]])).rows;
+      const b = req.body, people = (await q.query(`SELECT id, role, display_name AS name FROM users WHERE id = ANY($1::uuid[]) AND status = 'active' AND is_open`, [[b.doctorId, b.patientId]])).rows;
       const patient = people.find((u) => u.id === b.patientId && u.role === 'patient');
       if (!patient || !people.some((u) => u.id === b.doctorId && u.role === 'doctor')) throw new HttpError(400, 'bad_participants');
       const r = await createAppt(q, app, { patient, doctorId: b.doctorId, clinicId: b.clinicId, at: new Date(b.startsAt), service: b.service, kind: b.kind, price: b.priceMinor || 0, by: 'panel' });

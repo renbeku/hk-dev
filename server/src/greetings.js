@@ -38,7 +38,7 @@ export const PEOPLE = `SELECT p.id, p.birth_enc, p.sex_enc, p.city_enc, u.id AS 
       OR EXISTS (SELECT 1 FROM user_blocks b WHERE b.blocker_id = u.id AND b.blocked_id = p.clinic_id) AS off, ${SHARED('p.clinic_id')} AS shared,
     ARRAY(SELECT g.occasion || g.year FROM clinic_greeting_people g WHERE g.patient_id = p.id) AS had,
     EXISTS (SELECT 1 FROM clinic_greeting_people g WHERE g.patient_id = p.id AND g.day = $2::date) AS today
-  FROM clinic_patients p LEFT JOIN users u ON u.id = p.user_id AND u.status = 'active' WHERE p.clinic_id = $1`;
+  FROM clinic_patients p LEFT JOIN users u ON u.id = p.user_id AND u.status = 'active' AND u.is_open WHERE p.clinic_id = $1`;
 
 /**
  * Единственное место, где решается, кому можно отправить. Возвращает 'to' или причину отказа; null: повод не про этого человека.

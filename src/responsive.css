@@ -2733,3 +2733,42 @@ html:not(#_x1):not(#_x2) .co-place .co-pl b,html:not(#_x1):not(#_x2) .co-place .
 html:not(#_x1):not(#_x2) .co-place .co-pl small{font-size:13PX;line-height:17PX;color:rgba(255,255,255,.6)}
 html:not(#_x1):not(#_x2) .co-info .co-sel{display:block;font-weight:400;color:rgba(255,255,255,.6)}
 html:not(#_x1):not(#_x2) .ord-meta .ord-place{display:block}
+
+/* Режим чтения (readonly.js): карточка «Что осталось» в «Ленте», список шагов в шторке, анкета врача. */
+html:not(#_x1) .rz{padding:18PX 16PX 8PX;border-radius:26PX;margin:14PX 0 14PX}
+html:not(#_x1) .rz-h{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:2PX 12PX;padding:0 4PX}
+html:not(#_x1) .rz-h b{font-size:18PX;line-height:24PX;font-weight:600}
+html:not(#_x1) .rz-h small{font-size:13PX;line-height:18PX;color:rgba(255,255,255,.65)}
+html:not(#_x1) .rz-p{font-size:14PX;line-height:20PX;color:rgba(255,255,255,.7);margin:6PX 4PX 12PX}
+html:not(#_x1) .rz-bar{height:4PX;border-radius:4PX;background:rgba(255,255,255,.14);margin:0 4PX 6PX;overflow:hidden}
+html:not(#_x1) .rz-bar i{display:block;height:100%;border-radius:4PX;background:#0D8AF7}
+html:not(#_x1) .rz-r{display:flex;align-items:center;gap:12PX;padding:10PX 4PX;width:100%;text-align:start;min-height:58PX}
+html:not(#_x1) .rz-r+.rz-r{border-top:1PX solid rgba(255,255,255,.1)}
+html:not(#_x1) .rz-i{flex:none;width:36PX;height:36PX;border-radius:50%;display:grid;place-items:center;border:1PX solid rgba(255,255,255,.22)}
+html:not(#_x1) .rz-i svg{width:18PX;height:18PX}
+html:not(#_x1) .rz-t{flex:1;min-width:0;overflow-wrap:anywhere}
+html:not(#_x1) .rz-t b{display:block;font-size:16PX;line-height:21PX;font-weight:500}
+html:not(#_x1) .rz-t small{display:block;font-size:13PX;line-height:17PX;color:rgba(255,255,255,.65);margin-top:1PX}
+html:not(#_x1) .rz-e{flex:none;font-size:13PX}
+html:not(#_x1) .rz-r.ok .rz-i{border-color:#27EC43;color:#27EC43}
+html:not(#_x1) .rz-r.ok .rz-e{color:#27EC43}
+html:not(#_x1) .rz-r:is(.ok,.off) .rz-t b{color:rgba(255,255,255,.65)}
+html:not(#_x1) .rz-r.now .rz-i{border-color:#0D8AF7;color:#0D8AF7}
+html:not(#_x1) .rz-r.now .rz-e{color:#4DA9FA}
+html:not(#_x1) .rz-r .row-chev{width:16PX;height:16PX;flex:none}
+html:not(#_x1) .rz-go.set-group{margin:0 0 12PX}
+html:not(#_x1) .rz-note{font-size:13PX;line-height:18PX;color:rgba(255,255,255,.65);margin:0 20PX 14PX}
+html:not(#_x1) .rz-why{margin:0 4PX 12PX;padding:12PX 14PX;border-radius:18PX;background:rgba(255,255,255,.06)}
+html:not(#_x1) .rz-why small{display:block;font-size:13PX;line-height:17PX;color:rgba(255,255,255,.65)}
+html:not(#_x1) .rz-why p{font-size:15PX;line-height:20PX;margin:2PX 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
+html:not(#_x1) .rz-acts{display:block}
+html:not(#_x1) .rz-btn{display:block;width:100%;height:50PX;border-radius:50PX;background:#0D8AF7;color:#fff;font-size:16PX;font-weight:600;text-align:center}
+html:not(#_x1) .rz-link{display:block;width:100%;min-height:44PX;text-align:center;color:rgba(255,255,255,.75);font-size:15PX}
+html:not(#_x1) .rz-big{text-align:center;padding:14PX 8PX 0}
+html:not(#_x1) .rz-big i{display:grid;place-items:center;width:84PX;height:84PX;border-radius:50%;border:2PX solid #27EC43;color:#27EC43;margin:0 auto 16PX}
+html:not(#_x1) .rz-big i svg{width:40PX;height:40PX}
+html:not(#_x1) .rz-big b{display:block;font-size:22PX;line-height:28PX;font-weight:700}
+html:not(#_x1) .rz-big p{font-size:15PX;line-height:21PX;color:rgba(255,255,255,.75);margin:8PX 6PX 6PX}
+html:not(#_x1) .rz-page .rz-why{margin:0 0 14PX}
+html:not(#_x1) .rz-v{margin:2PX 0 0;font-size:15PX;line-height:20PX;white-space:pre-wrap;overflow-wrap:anywhere}
+html:not(#_x1) .rz-page input[type=date]{color-scheme:dark}

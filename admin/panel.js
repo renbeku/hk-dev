@@ -886,13 +886,18 @@ function fitRowText(root) {
     if (t.scrollWidth > t.clientWidth) { t.style.fontSize = ''; t.closest('.rc-text').classList.add('two'); }
   }
 }
+/** Закрыть доступ (человек входит и читает, но не пишет, не звонит и не записывается) или вернуть его. */
+async function setAccess(a, close) {
+  const r = await askReason(close ? 'Закрыть доступ' : 'Вернуть доступ', close ? 'Человек сможет входить и читать, но не писать, не звонить и не записываться. Другие не смогут написать ему и записаться к нему. Причину он увидит в приложении.' : 'Человек снова сможет пользоваться HealKap полностью.', close ? { danger: true, okLabel: 'Закрыть' } : { okLabel: 'Вернуть' });
+  return r && act(() => api('POST', `/accounts/${a.id}/${close ? 'close' : 'return'}-access`, { reason: r }), close ? 'Доступ закрыт' : 'Доступ возвращён');
+}
 async function pgAccounts(el) {
-  const f = { kind: '', q: '' };
+  const f = { kind: '', q: '' }, RO = 'read_only';
   const out = h('div');
   const load = async () => {
-    const rows = await api('GET', `/accounts?${f.kind ? 'kind=' + f.kind + '&' : ''}q=${encodeURIComponent(f.q)}`);
+    const rows = await api('GET', `/accounts?${f.kind === RO ? 'access=' + RO + '&' : f.kind ? 'kind=' + f.kind + '&' : ''}q=${encodeURIComponent(f.q)}`);
     out.replaceChildren(rows.length ? h('div', { class: 'cards' }, rows.map((a) => {
-      const st = a.status === 'deleted' ? ['Удалён', 'red'] : a.clinic_status && a.clinic_status !== 'active' ? CL_ST[a.clinic_status] : a.status === 'pending' ? ['На модерации', 'gold'] : a.status === 'rejected' ? ['Отклонён', 'red'] : a.status === 'suspended' ? ['Заблокирован', 'red'] : a.status === 'invited' ? ['Приглашён', 'gold'] : ['requested', 'recommended'].includes(a.verify_status) ? ['На проверке', 'gold'] : a.status === 'revoked' ? ['Отозван', 'red'] : ['Активен', 'green'];
+      const st = a.status === 'deleted' ? ['Удалён', 'red'] : a.clinic_status && a.clinic_status !== 'active' ? CL_ST[a.clinic_status] : a.status === 'pending' ? ['На модерации', 'gold'] : a.status === 'rejected' ? ['Отклонён', 'red'] : a.status === 'suspended' ? ['Заблокирован', 'red'] : a.closed_at ? ['Доступ закрыт', 'red'] : a.open === false && a.status === 'active' ? ['Только чтение', 'gold'] : a.status === 'invited' ? ['Приглашён', 'gold'] : ['requested', 'recommended'].includes(a.verify_status) ? ['На проверке', 'gold'] : a.status === 'revoked' ? ['Отозван', 'red'] : ['Активен', 'green'];
       return h('button', { class: 'row-card', onclick: () => accountModal(a) }, accAvatar(a.photo, a.display_name), h('span', { class: 'rc-text' }, h('b', {}, a.display_name || 'Без имени'), h('small', {}, [a.org ? orgRu(a.org) : ROLE_RU[a.role], a.plan && (PLAN_BADGE[a.plan] || a.plan), a.verified && 'проверен'].filter(Boolean).join(' · '))), pill(st[0], st[1]));
     })) : h('p', { class: 'muted' }, 'Ничего не найдено'));
     requestAnimationFrame(() => fitRowText(out));
@@ -901,11 +906,17 @@ async function pgAccounts(el) {
     const deleted = a.status === 'deleted';
     const rows = [h('p', { class: 'muted' }, `${a.org ? orgRu(a.org) : ROLE_RU[a.role]} · создан ${fmt(a.created_at)}`), h('code', {}, a.id)];
     if (deleted) rows.push(h('p', { class: 'banner red' }, `Аккаунт удалён ${fmt(a.deleted_at)}. Будет стёрт без возврата ${fmt(a.purge_at)}.`));
+    const alive = a.status === 'active' && !a.demo && ['patient', 'doctor'].includes(a.role);
+    if (a.closed_at && !deleted) rows.push(h('p', { class: 'banner red' }, `Доступ закрыт ${fmt(a.closed_at)}. Причина: ${a.closed_reason || ''}`));
+    if (a.steps && !a.closed_at && a.status === 'active') rows.push(h('p', { class: 'muted' }, 'Только чтение: откроется сам, когда человек выполнит все шаги.'),
+      h('div', { class: 'reg-lines' }, [['email', 'Почта'], ['key', 'Ключ'], ['form', 'Анкета'], ['photo', 'Фото']].map(([k, t]) => h('div', { class: 'reg-line' }, h('span', { class: 'muted' }, t), h('span', {}, k === 'key' && a.no_key ? 'Без ключа' : a.steps[k] ? 'Готово' : 'Ещё нет')))));
+    else if (a.no_key && !deleted) rows.push(h('p', { class: 'muted' }, 'Без ключа: устройство не умеет его создать.'));
     const btn = (label, cls, fn) => h('button', { class: 'btn ' + cls, onclick: fn }, label);
     const closeAll = () => document.querySelectorAll('.modal:not(.closing)').forEach((x) => { x.classList.add('closing'); setTimeout(() => x.remove(), 280); });
     const btns = [];
     if (['patient', 'doctor', 'clinic'].includes(a.role)) btns.push(btn('Открыть профиль', 'primary', () => { closeAll(); profileView(a, load); }));
     if (can(state.me, 'accounts') && ['patient', 'doctor', 'clinic'].includes(a.role) && !deleted) btns.push(btn('Изменить данные', '', () => { closeAll(); editAccountData(a).then((ok) => ok && load()); }));
+    if (can(state.me, 'accounts') && alive) btns.push(btn(a.closed_at ? 'Вернуть доступ' : 'Закрыть доступ', a.closed_at ? 'primary' : 'danger', () => { closeAll(); setAccess(a, !a.closed_at).then((ok) => ok && load()); }));
     if (own(state.me) && ['patient', 'doctor', 'clinic'].includes(a.role)) {
       if (!deleted) {
         const blocked = a.status === 'suspended';
@@ -941,7 +952,7 @@ async function pgAccounts(el) {
     await modal((close) => [h('h2', {}, a.display_name || 'Аккаунт'), ...rows, h('div', { class: 'acc-actions' }, ...btns, h('button', { class: 'btn', onclick: () => close(true) }, 'Закрыть'))]);
   };
   el.append(searchBox('ФИО, ID или почта', (v) => { f.q = v; load(); }));
-  el.append(chips([['', 'Все'], ['doctor', 'Врачи'], ['patient', 'Пациенты'], ['clinic', 'Учреждения']], f.kind, (k) => { f.kind = k; el.querySelectorAll('.tabsub:not(.pages) .chip').forEach((c, i) => c.classList.toggle('on', ['', 'doctor', 'patient', 'clinic'][i] === k)); load(); }));
+  el.append(chips([['', 'Все'], ['doctor', 'Врачи'], ['patient', 'Пациенты'], ['clinic', 'Учреждения'], [RO, 'Только чтение']], f.kind, (k) => { f.kind = k; el.querySelectorAll('.tabsub:not(.pages) .chip').forEach((c, i) => c.classList.toggle('on', ['', 'doctor', 'patient', 'clinic', RO][i] === k)); load(); }));
   el.append(out);
   if (own(state.me)) el.append(h('button', { class: 'btn block', onclick: async () => {
     const role = h('select', {}, [['patient', 'Пациент'], ['doctor', 'Врач']].map(([v, t]) => h('option', { value: v }, t)));
@@ -1707,7 +1718,7 @@ async function pgModeration(el) {
   el.append(h('div', { class: 'tabsub' }, tabs.map(([id, t]) => h('button', { class: 'chip ' + (state.sub === id ? 'on' : ''), onclick: () => { state.sub = id; reload(); } }, t))));
   if (state.sub === 'registrations') {
     const rows = await api('GET', '/registrations?status=pending');
-    el.append(note('Врачи, которые зарегистрировались сами. Пока заявка не одобрена, войти в аккаунт нельзя. Проверьте данные и лицензию.'));
+    el.append(note('Врачи, которые зарегистрировались сами. Пока заявка не одобрена, пациенты врача не видят. Проверьте данные и лицензию.'));
     const line = (k, v) => (v || v === 0 ? h('div', { class: 'reg-line' }, h('span', { class: 'muted' }, k), h('span', {}, String(v))) : null);
     el.append(rows.length ? h('div', { class: 'list reg-list' }, rows.map((r) => {
       const d = r.data || {};
@@ -1719,8 +1730,8 @@ async function pgModeration(el) {
           r.role === 'doctor' ? line('Стаж, лет', d.experience) : line('Контактное лицо', d.contact),
           line('Лицензия', d.license), line('О себе', d.about)),
         h('div', { class: 'row two' },
-          h('button', { class: 'btn primary', onclick: async () => { const ok = await confirmModal('Одобрить регистрацию?', `${d.name || ''} сможет войти в приложение.`, 'Одобрить').catch(() => null); if (ok) act(() => api('POST', `/registrations/${r.id}/approve`, {}), 'Регистрация одобрена').then(reload); } }, 'Одобрить'),
-          h('button', { class: 'btn', onclick: async () => { const reason = await askReason('Отклонить регистрацию', 'Причину увидит человек при попытке входа.', { danger: true, okLabel: 'Отклонить' }); if (reason) act(() => api('POST', `/registrations/${r.id}/reject`, { reason }), 'Регистрация отклонена').then(reload); } }, 'Отклонить')));
+          h('button', { class: 'btn primary', onclick: async () => { const ok = await confirmModal('Одобрить регистрацию?', `${d.name || ''} сможет принимать пациентов в HealKap.`, 'Одобрить').catch(() => null); if (ok) act(() => api('POST', `/registrations/${r.id}/approve`, { version: r.version }), 'Регистрация одобрена').then(reload); } }, 'Одобрить'),
+          h('button', { class: 'btn', onclick: async () => { const reason = await askReason('Отклонить регистрацию', 'Причину человек увидит в приложении.', { danger: true, okLabel: 'Отклонить' }); if (reason) act(() => api('POST', `/registrations/${r.id}/reject`, { reason, version: r.version }), 'Регистрация отклонена').then(reload); } }, 'Отклонить')));
     })) : h('p', { class: 'muted' }, 'Новых заявок нет'));
   } else if (state.sub === 'changes') {
     // Врач или медцентр сменил имя, город, телефон, почту, специальности или фото: изменения вступят в силу только после одобрения.
@@ -1742,7 +1753,8 @@ async function pgModeration(el) {
         r.has_photo ? h('div', { style: 'margin:8px 0' }, h('span', { class: 'muted' }, 'Новое фото'), h('img', { src: `${BASE}/api/panel/profile-changes/${r.id}/photo?v=${r.version}`, alt: 'Новое фото', style: 'display:block;width:120px;height:120px;object-fit:cover;border-radius:50%;margin-top:6px' })) : null,
         h('div', { class: 'row two' },
           h('button', { class: 'btn primary', onclick: async () => { const ok = await confirmModal('Одобрить изменения?', `Данные «${r.display_name || ''}» изменятся в приложении и на странице.`, 'Одобрить').catch(() => null); if (ok) act(() => api('POST', `/profile-changes/${r.id}/approve`, { version: r.version }), 'Изменения одобрены').then(reload); } }, 'Одобрить'),
-          h('button', { class: 'btn', onclick: async () => { const reason = await askReason('Отклонить изменения', 'Причину человек увидит в приложении.', { danger: true, okLabel: 'Отклонить' }); if (reason) act(() => api('POST', `/profile-changes/${r.id}/reject`, { version: r.version, reason }), 'Изменения отклонены').then(reload); } }, 'Отклонить')));
+          h('button', { class: 'btn', onclick: async () => { const reason = await askReason('Отклонить изменения', 'Причину человек увидит в приложении.', { danger: true, okLabel: 'Отклонить' }); if (reason) act(() => api('POST', `/profile-changes/${r.id}/reject`, { version: r.version, reason }), 'Изменения отклонены').then(reload); } }, 'Отклонить')),
+        r.open && r.role !== 'clinic' && can(state.me, 'accounts') ? h('button', { class: 'btn block danger', style: 'margin-top:8px', onclick: () => setAccess({ id: r.user_id }, true).then((ok) => ok && reload()) }, 'Закрыть доступ') : null);
     })) : h('p', { class: 'muted' }, 'Заявок на изменение данных нет'));
   } else if (state.sub === 'diplomas') {
     // Дипломы и сертификаты, которые врачи и медцентры загрузили сами: одобренный появляется на их странице вместе с фото.
@@ -2833,6 +2845,15 @@ async function pgPlatform(el) {
       const r = await askReason(regOn ? 'Закрыть регистрацию' : 'Открыть регистрацию', regOn ? 'Новые пользователи не смогут создать аккаунт.' : 'Новые пользователи снова смогут создать аккаунт.', regOn ? { danger: true, okLabel: 'Закрыть' } : { okLabel: 'Открыть' });
       if (r) act(() => api('PUT', '/settings/auth-methods', { phoneRegistration: !regOn, reason: r }), regOn ? 'Регистрация закрыта' : 'Регистрация открыта').then(reload);
     } }, regOn ? 'Закрыть регистрацию' : 'Открыть регистрацию')));
+  // Режим чтения: новый человек сначала только читает. Без писем на сервере не включается: почту нечем подтвердить.
+  const ro = s.readOnly;
+  el.append(block('Режим чтения', { desc: ro.enabled ? 'Включён. Новый пациент читает, а пишет и записывается, когда подтвердит почту, создаст ключ, заполнит анкету и поставит фото. Врач читает, пока вы не одобрите его регистрацию.' : 'Выключен. Новые пациенты сразу пользуются всем. Нынешних аккаунтов режим не касается.' },
+    ro.enabled && ro.waiting ? h('p', { class: 'muted' }, `Сейчас только читают: ${ro.waiting}`) : null,
+    !ro.enabled && !ro.mail ? h('p', { class: 'muted' }, 'Чтобы включить, сначала подключите почту на сервере.') : null,
+    h('button', { class: ro.enabled ? 'btn danger' : 'btn primary', disabled: !ro.enabled && !ro.mail, onclick: async () => {
+      const r = await askReason(ro.enabled ? 'Выключить режим чтения' : 'Включить режим чтения', ro.enabled ? 'Все, кто ещё не прошёл шаги, сразу откроются. Кому доступ закрыл HealKap, те останутся закрыты.' : 'Включайте, когда у людей уже новая версия приложения: старая не покажет, какие шаги остались.', ro.enabled ? { danger: true, okLabel: 'Выключить' } : { okLabel: 'Включить' });
+      if (r) act(() => api('PUT', '/settings/read-only', { enabled: !ro.enabled, reason: r }), ro.enabled ? 'Режим чтения выключен' : 'Режим чтения включён').then(reload);
+    } }, ro.enabled ? 'Выключить режим чтения' : 'Включить режим чтения')));
   el.append(await currencyCard());
   // Режим обслуживания: текст для экрана, включение/выключение и доступ для своих (тестировщиков).
   el.append(...maintCard(s, reload));
@@ -2934,7 +2955,7 @@ const ACTION_RU = {
   'staff.salary': 'Оклад изменён', 'staff.bonus': 'Премия', 'staff.fine': 'Штраф', 'staff.payout': 'Выплата', 'staff.payroll': 'Начислены оклады', 'staff.entry_cancel': 'Запись бухгалтерии отменена',
   'staff.chat_ban': 'Запрет писать в чат команды', 'staff.chat_unban': 'Снят запрет писать в чат', 'staff.chat_on': 'Чат команды включён', 'staff.chat_off': 'Чат команды выключен',
   'mail.send': 'Отправлено письмо из панели', 'notes.delete': 'Удалена заметка', 'notes.file_delete': 'Удалён файл из заметки', 'role.create': 'Создана роль', 'role.update': 'Роль изменена', 'role.delete': 'Роль удалена',
-  'console.open': 'Открыта консоль сервера', 'console.close': 'Закрыта консоль сервера', 'console.file': 'Изменён файл на сервере', 'console.download': 'Скачан файл с сервера', 'backup.run': 'Создана резервная копия', 'backup.download': 'Скачана резервная копия', 'account.create': 'Создан аккаунт', 'account.edit': 'Данные аккаунта изменены администрацией', 'registration.approve': 'Регистрация одобрена', 'registration.reject': 'Регистрация отклонена', 'account.delete': 'Аккаунт удалён (стирание через 30 дней)', 'account.restore': 'Аккаунт восстановлен', 'account.purge': 'Аккаунт стёрт безвозвратно', 'account.purge_auto': 'Аккаунт стёрт по истечении 30 дней', 'review.docs_purge_auto': 'Документы к отзывам стёрты через 24 месяца после отправки', 'hk.media_purge_auto': 'Стёрты неиспользованные вложения HealKap', 'hk.call.start': 'Звонок от HealKap', 'hk.page.update': 'Страница HealKap изменена', 'hk.comment.reply': 'Ответ HealKap в комментариях', 'hk.comment.hide': 'Комментарий скрыт', 'hk.comment.restore': 'Комментарий возвращён', 'hk.comment.delete': 'Ответ HealKap удалён', 'hk.call.end': 'Звонок от HealKap завершён', 'account.block': 'Аккаунт заблокирован', 'account.unblock': 'Аккаунт разблокирован', 'account.override': 'Возможность аккаунта изменена', 'subscription.change': 'Тариф аккаунта изменён',
+  'console.open': 'Открыта консоль сервера', 'console.close': 'Закрыта консоль сервера', 'console.file': 'Изменён файл на сервере', 'console.download': 'Скачан файл с сервера', 'backup.run': 'Создана резервная копия', 'backup.download': 'Скачана резервная копия', 'account.create': 'Создан аккаунт', 'account.open': 'Аккаунт открыт: все шаги выполнены', 'account.close': 'Доступ закрыт, только чтение', 'account.return': 'Доступ возвращён', 'account.no_key': 'Шаг с ключом засчитан: устройство не умеет', 'registration.resubmit': 'Анкета исправлена и отправлена снова', 'settings.read_only': 'Режим чтения для новых аккаунтов', 'account.edit': 'Данные аккаунта изменены администрацией', 'registration.approve': 'Регистрация одобрена', 'registration.reject': 'Регистрация отклонена', 'account.delete': 'Аккаунт удалён (стирание через 30 дней)', 'account.restore': 'Аккаунт восстановлен', 'account.purge': 'Аккаунт стёрт безвозвратно', 'account.purge_auto': 'Аккаунт стёрт по истечении 30 дней', 'review.docs_purge_auto': 'Документы к отзывам стёрты через 24 месяца после отправки', 'hk.media_purge_auto': 'Стёрты неиспользованные вложения HealKap', 'hk.call.start': 'Звонок от HealKap', 'hk.page.update': 'Страница HealKap изменена', 'hk.comment.reply': 'Ответ HealKap в комментариях', 'hk.comment.hide': 'Комментарий скрыт', 'hk.comment.restore': 'Комментарий возвращён', 'hk.comment.delete': 'Ответ HealKap удалён', 'hk.call.end': 'Звонок от HealKap завершён', 'account.block': 'Аккаунт заблокирован', 'account.unblock': 'Аккаунт разблокирован', 'account.override': 'Возможность аккаунта изменена', 'subscription.change': 'Тариф аккаунта изменён',
   'plan.features': 'Возможности тарифа', 'plan.self': 'Цены и пробный период подписок', 'subscription.trial': 'Начат пробный период', 'subscription.trial_plan': 'Подписка в пробном периоде изменена', 'subscription.trial_end': 'Пробный период завершён', 'tariff.create': 'Создан тариф', 'tariff.update': 'Тариф изменён', 'tariff.archive': 'Тариф в архиве', 'promo.save': 'Акция сохранена',
   'review.hide': 'Отзыв скрыт', 'review.restore': 'Отзыв возвращён', 'complaint.decide': 'Решение по жалобе', 'complaint.resolve': 'Жалоба закрыта', 'complaint.escalate': 'Жалоба передана владельцу',
   'profile.recommend': 'Профиль рекомендован к проверке', 'profile.page_update': 'Страница профиля изменена', 'profile.media_add': 'Фото профиля добавлено', 'profile.media_delete': 'Фото профиля удалено', 'profile.staff_update': 'Врачи медцентра изменены',
