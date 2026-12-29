@@ -27,20 +27,21 @@ const newDisk = () => ({ ls: new Map(), idb: fakeIDB() });
 /** Приложение на телефоне disk под ником nick; who: чей сеанс. */
 async function open(who, nick, disk, expected = 'ready', cut = null) {
   const window = { crypto: webcrypto, indexedDB: disk.idb.indexedDB }, puts = [];
+  let closed; const cutAt = new Promise((r) => { closed = r; });   // страница закрылась: до ответа сервера или сразу после него
   disk.ls.set('hk_session', JSON.stringify('@' + nick));
   vm.runInNewContext(SRC, {
     window, crypto: webcrypto, indexedDB: disk.idb.indexedDB, IDBRequest: disk.idb.IDBRequest, navigator: {},
     localStorage: { getItem: (k) => disk.ls.get(k) ?? null, setItem: (k, v) => { disk.ls.set(k, String(v)); }, removeItem: (k) => { disk.ls.delete(k); } },
     fetch: async (url, o) => {
       if (o.method === 'PUT' && url.endsWith('/e2ee/key')) puts.push(url);
-      if (cut === 'before' && puts.length) return new Promise(() => {});
+      if (cut === 'before' && puts.length) { closed(); return new Promise(() => {}); }
       const r = await U[who].c.req(o.method || 'GET', url, o.body === undefined ? undefined : JSON.parse(o.body));
-      if (cut === 'after' && puts.length) return new Promise(() => {});   // сервер принял, страница закрылась
+      if (cut === 'after' && puts.length) { if (o.method === 'PUT') closed(); return new Promise(() => {}); }   // сервер принял, страница закрылась
       return { ok: r.status < 400, status: r.status, json: async () => r.json };
     },
     TextEncoder, TextDecoder, btoa, atob, structuredClone, setTimeout: (f, ms) => setTimeout(f, ms).unref(), clearTimeout, Blob, URL, console, Uint8Array, ArrayBuffer,
   });
-  if (cut && expected === 'cut') { window.HKE2EE.init(); while (!puts.length) await new Promise((r) => setTimeout(r, 5)); return new Promise((r) => setTimeout(r, 100)); }
+  if (cut && expected === 'cut') { window.HKE2EE.init(); return cutAt; }
   const E = window.HKE2EE; assert.equal(await E.init(), expected);
   // Важные действия с ключом сервер принимает после подтверждения личности: в приложении его просит окно, здесь отвечаем сразу.
   for (const n of ['revokeDevice', 'resetKey']) { const act = E[n]; E[n] = async (...a) => { assert.equal((await U[who].c.post('/api/app/me/confirm', {})).status, 200); return act(...a); }; }

@@ -18,7 +18,7 @@ export const KIND = ['pharmacy', 'lab'].includes(known) ? known : 'clinic';
 export const setKind = (k = 'clinic') => { if (k === KIND) return false; localStorage.setItem(KIND_KEY, k); return localStorage.getItem(KIND_KEY) === k; };
 /** Есть ли у этого учреждения врачи, запись, пациенты, услуги. */
 export const has = (what) => hasIn(KIND, what);
-export const center = isClinic(KIND);
+export const center = isClinic(KIND), LAB = KIND === 'lab';
 const plain = LANG === 'ru' && center;   // тексты в коде уже такие, какие нужны
 
 const dict = new Map(), words = new Map();

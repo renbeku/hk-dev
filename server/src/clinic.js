@@ -160,8 +160,8 @@ const ROUTES = new Map(Object.entries({
 }));
 // Чего нет в аптеке и лаборатории: адреса закрыты для всех, и для владельца тоже, даже если их зовёт старая программа.
 const CLOSED = [
-  ['doctors', /^\/app\/(workplaces(\/|$)|doctors\/|clinic\/(doctors|shifts|absences|departments|roles)(\/|$))/],
-  ['booking', /^\/app\/(appointments|schedule\/|clinic\/(appts|asks|waits|rooms|branches\/:id\/rooms)(\/|$))/],
+  ['doctors', /^\/app\/(workplaces(\/|$)|doctors\/|appointments|schedule\/|clinic\/(doctors|shifts|absences|departments|roles|asks|waits)(\/|$))/],
+  ['booking', /^\/app\/clinic\/(appts|rooms|branches\/:id\/rooms)(\/|$)/],
   ['patients', /^\/app\/clinic\/(patients|greetings)(\/|$)/],
   ['services', /^\/app\/clinic\/services(\/|$)/],
 ];
@@ -236,7 +236,7 @@ export async function clinicGuard(app, req) {
   if (WHEN_LOCKED.has(key)) return;
   const { kind } = auth.member;
   if (closedFor(kind, key)) { req.clinicAction = 'access.denied'; throw new HttpError(403, 'section_closed'); }
-  const [asked, action] = ROUTES.get(key) || ['closed'], perm = key === 'GET /app/clinic/branch-hours' && !isClinic(kind) ? 'schedule.edit' : asked;   // записей нет, часы филиала открыты тому, кто их меняет
+  const [asked, action] = ROUTES.get(key) || ['closed'], perm = key === 'GET /app/clinic/branch-hours' && !has(kind, 'booking') ? 'schedule.edit' : asked;   // в аптеке записей нет, часы филиала открыты тому, кто их меняет
   if (action) req.clinicAction = action;
   auth.member = forRight(auth.member, perm);
   const outside = NO_BOUNDS.has(key) && (branchScope(req) || doctorScope(req));

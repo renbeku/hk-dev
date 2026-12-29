@@ -75,6 +75,7 @@ class Walk(private val ui: ComposeTestRule, private val base: String, private va
     }
 
     fun all() {
+        mode(false); tool("demo", "on" to false)   // прошлую попытку мог оборвать сам эмулятор
         val me = tool("person", "role" to "patient"); val login = me.text("login"); val ids = tool("ids")
         // Вход
         see("Добро пожаловать"); shot("01-вход"); press("Меню"); see("Вход для медцентров"); shot("02-меню"); press("Закрыть"); enter("Пациент", login)
