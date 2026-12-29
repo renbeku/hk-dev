@@ -57,7 +57,7 @@
   function paint() {
     let box = $('rzCard');
     if (!A) { if (box) box.remove(); return; }
-    if (!box) { box = document.createElement('div'); box.id = 'rzCard'; const st = $('stories'); if (!st) return; st.before(box); }
+    if (!box) { box = document.createElement('div'); box.id = 'rzCard'; const f = $('feed'); if (!f) return; f.before(box); }   // под капсулами, листается вместе с лентой
     const html = cardHTML(); if (box.dataset.src !== html) { box.dataset.src = html; box.innerHTML = html; }
     const sh = $('sheet'); if (sh && sh.classList.contains('open') && sh.dataset.kind === 'rz') sheet();
   }
