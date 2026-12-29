@@ -32,6 +32,7 @@ sealed interface Route {
     data object HealPay : Route
     data object Cart : Route
     data object Edit : Route
+    data object DoctorForm : Route
     data object Security : Route
     data object Encryption : Route
     data object Privacy : Route

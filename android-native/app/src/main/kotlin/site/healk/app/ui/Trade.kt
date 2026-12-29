@@ -94,7 +94,7 @@ suspend fun mySales(): List<JsonElement> = Hk.api.get("/app/sales").list("orders
                     if (cancel == id) { Gap(12.dp); Small(why, tr("Причина отмены, её увидит покупатель"), Modifier.fillMaxWidth()) { why = it.take(500) }; Gap(9.dp); Small(tr("Отменить заказ"), Modifier.fillMaxWidth(), Red, !busy) { if (why.trim().length < 3) Hk.say(tr("Напишите причину отмены")) else set(id, "cancelled", why.trim()) } }
                     Flow(Modifier.padding(top = 15.dp)) { val w = Modifier.weight(1f)
                         when (st) { "new" -> "accepted" to "Принять заказ"; "accepted" -> if (pickup) "ready" to "Готов к получению" else "sent" to "Отправлен"; "sent", "ready" -> "done" to "Выполнен"; else -> null }?.let { (k, x) -> Small(tr(x), w, enabled = !busy) { set(id, k) } }
-                        if (peer != null) Small(tr("Написать покупателю"), w, White) { Hk.act { Nav.go(Route.Room(Hk.chats.start(peer.text("uid")))) } }
+                        if (peer != null) Small(tr("Написать покупателю"), w, White) { Access.gate { Hk.act { Nav.go(Route.Room(Hk.chats.start(peer.text("uid")))) } } }
                         if (!done && cancel != id) Small(tr("Отменить"), w, Red) { cancel = id; why = "" } }
                 } } } }
         }

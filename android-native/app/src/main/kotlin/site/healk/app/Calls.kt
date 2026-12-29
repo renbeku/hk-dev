@@ -182,7 +182,7 @@ object Calls {
 
     private fun over(text: String, from: JsonElement? = null) {
         val c = now ?: return; if (phase == Phase.OVER) return
-        phase = Phase.OVER; note = text; phones = from.list("phones").map { it.text("name") to it.text("phone") }; answerSoon = false; Sounds.stop(); poll?.cancel(); clock?.cancel(); CallNotes.clear(); CallService.stop()
+        phase = Phase.OVER; note = text; phones = from.list("phones").map { it.text("name").let { n -> if (n == "Основной филиал") tr(n) else n } to it.text("phone") }; answerSoon = false; Sounds.stop(); poll?.cancel(); clock?.cancel(); CallNotes.clear(); CallService.stop()
         local = null; remote = null; channel = null
         runCatching { capturer?.stopCapture() }; capturer?.dispose(); capturer = null
         pc?.dispose(); pc = null; source?.dispose(); source = null; helper?.dispose(); helper = null; audio?.dispose(); audio = null; factory?.dispose(); factory = null
