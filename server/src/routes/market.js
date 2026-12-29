@@ -10,6 +10,7 @@
 // Связь продавца и покупателя — только через HealKap: телефоны, ссылки и мессенджеры в товаре не принимаются.
 // Валюта у каждого товара своя (currency.js): новые в валюте платформы, прежние в той, в которой заведены.
 // Заказ: один продавец и одна валюта — один заказ, позиции хранятся снимком, оплата при получении (онлайн-оплаты на платформе нет).
+import { SEEN, checkSeen, versionField } from '../seen.js';
 import { audit, tx, HttpError, validateReason } from '../lib.js';
 import { notify } from '../notify.js';
 import { sniff } from './hk-messages.js';
@@ -335,13 +336,13 @@ export default async function (app) {
     const st = req.query.status || 'queue';
     const where = st === 'queue' ? `(p.status = 'pending' OR p.draft IS NOT NULL)` : `p.status = $1`;
     const rows = (await db.query(`SELECT p.*, ${SELLER}, u.role AS seller_role, u.status AS seller_status, ${photosOf('p')} AS photos, ${photosOf('p', false)} AS draft_photos,
-        hk_feature(p.seller_id, 'marketplace.publish') = 'true'::jsonb AS seller_can,
+        hk_feature(p.seller_id, 'marketplace.publish') = 'true'::jsonb AS seller_can, ${SEEN.products('p')} AS version,
         (SELECT count(*)::int FROM complaints c WHERE c.target_type = 'product' AND c.target_id = p.id::text AND c.status <> 'resolved') AS complaints
       FROM products p JOIN users u ON u.id = p.seller_id LEFT JOIN profiles pr ON pr.user_id = u.id
       WHERE ${where} ORDER BY ${st === 'queue' ? 'p.submitted_at' : 'p.updated_at DESC'} LIMIT 200`, st === 'queue' ? [] : [st])).rows;
     return {
       rules: MARKET_RULES,
-      items: rows.map((r) => ({ ...card(r), status: r.status, hidden: r.hidden, note: r.note, submittedAt: r.submitted_at, complaints: r.complaints,
+      items: rows.map((r) => ({ ...card(r), status: r.status, hidden: r.hidden, note: r.note, version: r.version, submittedAt: r.submitted_at, complaints: r.complaints,
         sellerRole: r.seller_role, sellerStatus: r.seller_status, sellerCan: r.seller_can,
         draft: r.draft ? { ...r.draft, photos: r.draft.photos } : null })),
     };
@@ -351,7 +352,7 @@ export default async function (app) {
     if (!r) throw new HttpError(404, 'not_found');
     return reply.header('Content-Type', r.mime).header('X-Content-Type-Options', 'nosniff').header('Content-Security-Policy', "default-src 'none'; sandbox").header('Cache-Control', 'private, no-store').send(r.data);
   });
-  const dec = { params: idParams, body: { type: 'object', additionalProperties: false, properties: { reason: { type: 'string', maxLength: 1000 } } } };
+  const dec = { params: idParams, body: { type: 'object', additionalProperties: false, properties: { version: versionField, reason: { type: 'string', maxLength: 1000 } } } };
   const lock = async (q, id) => {
     const p = (await q.query('SELECT * FROM products WHERE id = $1 FOR UPDATE', [id])).rows[0];
     if (!p) throw new HttpError(404, 'not_found');
@@ -360,6 +361,7 @@ export default async function (app) {
   // Одобрить: новый товар публикуется, изменения опубликованного — применяются.
   app.post('/panel/market/:id/approve', { preHandler: mod(), schema: dec }, async (req) => tx(db, async (q) => {
     const p = await lock(q, req.params.id);
+    if (p.draft || p.status === 'pending') await checkSeen(q, 'products', p.id, req.body?.version);
     if (p.draft) {
       const { photos, ...d } = p.draft;
       await setFields(q, p.id, d);
@@ -378,6 +380,7 @@ export default async function (app) {
     const reason = validateReason(req.body?.reason);
     return tx(db, async (q) => {
       const p = await lock(q, req.params.id);
+      if (p.draft || p.status === 'pending') await checkSeen(q, 'products', p.id, req.body?.version);
       if (p.draft) {
         await q.query('UPDATE products SET draft = NULL, note = $2, decided_at = now(), decided_by = $3 WHERE id = $1', [p.id, reason, req.auth.user.id]);
         await q.query('DELETE FROM product_photos WHERE product_id = $1 AND NOT live', [p.id]);
@@ -408,6 +411,7 @@ export default async function (app) {
     return tx(db, async (q) => {
       const p = await lock(q, req.params.id);
       if (p.status !== 'blocked') throw new HttpError(409, 'not_blocked');
+      await checkSeen(q, 'products', p.id, req.body?.version);
       await q.query(`UPDATE products SET status = 'published', note = NULL, published_at = coalesce(published_at, now()), decided_at = now(), decided_by = $2 WHERE id = $1`, [p.id, req.auth.user.id]);
       await notify(q, app, p.seller_id, { kind: 'product_approved', title: 'Товар снова в продаже', body: `«${p.title}». Блокировка снята.`, open: 'myproducts', product: p.id });
       await audit(q, { req, action: 'market.unblock', targetType: 'product', targetId: p.id, reason });

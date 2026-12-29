@@ -143,3 +143,9 @@ export const openAlways = (db, ...clinics) => Promise.all(clinics.map(async (id)
   await db.query('INSERT INTO doctor_schedules(user_id, rules) VALUES($1,$2) ON CONFLICT (user_id) DO UPDATE SET rules = EXCLUDED.rules', [id, JSON.stringify({ slot: 30, week: JSON.parse(week), breaks: [], horizon: 30, notice: 2, maxPerDay: 0 })]);
   await db.query('INSERT INTO clinic_branch_hours(branch_id, clinic_id, week) SELECT id, clinic_id, $2 FROM clinic_branches WHERE clinic_id = $1 AND NOT main ON CONFLICT (branch_id) DO UPDATE SET week = EXCLUDED.week, breaks = EXCLUDED.breaks', [id, week]);
 }));
+
+/** Решение по заявке в панели, как это делает проверяющий: открыть список, взять версию увиденного и прислать её с решением. */
+export async function decide(c, kind, id, act, body = {}) {
+  const list = (await c.get(`/api/panel/${kind}${act === 'unblock' ? '?status=blocked' : ''}`)).json;
+  return c.post(`/api/panel/${kind}/${id}/${act}`, { version: (list.items || list).find((x) => x.id === id)?.version, ...body });
+}
