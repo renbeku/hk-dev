@@ -138,6 +138,7 @@ test('звонок пациенту из кабинета: кто звонил, 
   bad(await dial(vera), 403, 'missing_permission'); await switchOn(X.clinic, boris.id, true); await boris.unlock(); await incoming(boris); await incoming(anna);
   const id = good(await dial(anna)).id, k = good(await P[0].c.get('/api/app/calls/incoming')); assert.equal(k.id, id); assert.equal(k.from.name, 'Alfa'); assert.doesNotMatch(JSON.stringify(k), /Анна/);
   bad(await dial(boris), 409, 'busy');   // пациенту уже звонят
+  const no = good(await boris.get(`${S}/chats/${chat}/messages`)).messages.at(-1); assert.deepEqual([no.call.result, no.calledBy], ['busy', 'Борис']);
   const b = good(await dial(boris, 1)).id; assert.equal(good(await anna.get(`${S}/calls/${id}`)).status, 'ringing', 'звонок коллеги чужой вызов не сбрасывает');
   assert.deepEqual(await incoming(anna), {}); bad(await call(2, 'clinic'), 409, 'busy');   // оба заняты своими вызовами
   good(await end(boris, id)); assert.equal(good(await anna.get(`${S}/calls/${id}`)).status, 'ringing', 'коллега чужой вызов не обрывает');

@@ -224,7 +224,7 @@ function showLock(name = me?.member?.name, pin = me?.pin, ways = me?.ways) {
 // ---- Новые события ----
 function showCounts() {
   for (const k of Object.keys(counts)) { for (const el of $$(`[data-cnt="${k}"]`)) { el.hidden = !counts[k]; el.textContent = counts[k] > 99 ? '99+' : counts[k]; } }
-  for (const el of $$('[data-sum]')) { const sum = tabsOf(el.dataset.sum).reduce((s, k) => s + (counts[k] || 0), 0); el.hidden = !sum; el.textContent = sum > 99 ? '99+' : sum; }
+  for (const el of $$('[data-sum]')) { const sum = me ? tabsOf(el.dataset.sum).reduce((s, k) => s + (counts[k] || 0), 0) : 0; el.hidden = !sum; el.textContent = sum > 99 ? '99+' : sum; }
   window.hkDesktop?.badge(counts.chats + counts.crew + counts.notices);
 }
 async function poll() {
@@ -281,8 +281,8 @@ const keys = (user) => (me === user && me.member && me.results && !locked ? keep
 const rekey = (user) => Promise.resolve(me === user && can('chats') && (!me.member || me.member.role === 'owner') ? window.HKE2EE?.rotateIfDue() : null).catch(() => {}).then(() => { if (me === user && !locked && !$('#dlg').open) lostBackup(); return keys(user); });
 function stop() {
   if (!me && !locked) return;
-  me = null; clearInterval(timer); listen(null);
-  counts.chats = counts.crew = counts.notices = 0; showCounts();
+  // Что бы ни случилось по пути, экран с данными пациентов закрывается.
+  try { me = null; clearInterval(timer); listen(null); counts.chats = counts.crew = counts.notices = 0; showCounts(); } catch (e) { console.error(e); }
   localStorage.removeItem('hk_session'); localStorage.removeItem(LOCKED); localStorage.removeItem(NAME);
   if (!staffMode) sessionStorage.setItem(SHARED, '1');
   restart();

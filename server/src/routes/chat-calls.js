@@ -84,7 +84,10 @@ export default async function (app) {
       // В учреждении отвечает любой свободный сотрудник. Если ответить некому, пациент сразу видит это и номер телефона.
       const org = await isOrg(q, peer), no = org ? await cannotRing(q, peer) : (await busy(q, peer)) && 'busy';
       if (no) {
-        await q.query(`INSERT INTO chat_messages(chat_id, sender_id, type, duration, call) VALUES($1,$2,'call',0,$3)`, [c.id, me, { video: !!req.body.video, result: no === 'busy' ? 'busy' : 'missed' }]);
+        const mark = (await q.query(`INSERT INTO chat_messages(chat_id, sender_id, type, duration, call) VALUES($1,$2,'call',0,$3) RETURNING id`, [c.id, me, { video: !!req.body.video, result: no === 'busy' ? 'busy' : 'missed' }])).rows[0];
+        // Учреждению важно, кто из сотрудников звонил, поэтому и несостоявшийся вызов остаётся у него записанным.
+        if (seat) await q.query(`INSERT INTO chat_calls(chat_id, caller_id, callee_id, video, offer, status, end_reason, ended_at, caller_member, caller_session, message_id) VALUES($1,$2,$3,$4,'','ended',$5,now(),$6,$7,$8)`,
+          [c.id, me, peer, !!req.body.video, no, req.auth.member?.id, req.auth.session.id, mark.id]);
         await q.query('UPDATE chats SET last_at = now() WHERE id = $1', [c.id]);
         if (org) await logCall(q, { org: peer, patient: me, video: !!req.body.video, seconds: null, why: no });
         if (seat) await logCall(q, { org: me, patient: peer, video: !!req.body.video, member: req.auth.member?.id, seconds: null, why: no, out: true });
