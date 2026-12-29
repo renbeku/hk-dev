@@ -135,7 +135,7 @@ class Walk(private val ui: ComposeTestRule, private val base: String, private va
         tap("Моя страница"); type("О себе", "Принимаю взрослых."); tap("Отправить на проверку"); see("Изменения на проверке"); shot("76-страница-на-проверке"); back()
         tap("Изменить данные"); tap("Добавить специальность"); tap("Кардиолог"); shot("77-специальность"); tap("Отправить на проверку"); see("Специальности: Терапевт, Кардиолог"); back()
         tap("Мой график"); tap("Выходной"); see("День отмечен выходным"); shot("78-выходной"); back()
-        press("Поиск"); see("Это вы"); shot("73-поиск"); tap("Dr Aram"); see("Документы проверены!"); check(!find(hasText("Запись на приём"))) { "врач видит запись" }; shot("74-чужая-страница"); home(); leave()
+        press("Поиск"); see("Это вы"); shot("73-поиск"); type("Врач, клиника, город или @ник", "Aram"); see("Найдено: 1"); tap("Dr Aram"); see("Документы проверены!"); check(!find(hasText("Запись на приём"))) { "врач видит запись" }; shot("74-чужая-страница"); home(); leave()
     }
     private fun shown(t: String) { val r = ui.onAllNodes(hasText(t, substring = true)).onLast().fetchSemanticsNode(); val h = ui.onAllNodes(androidx.compose.ui.test.isRoot()).onFirst().fetchSemanticsNode().size.height; check(r.boundsInRoot.height >= r.size.height - 1 && r.positionInRoot.y + r.size.height <= h) { "не видно без прокрутки: $t" } }
     private fun photo(f: androidx.compose.ui.test.TouchInjectionScope.() -> Unit) { wait("фото") { find(hasContentDescription("Фото")) }; ui.onAllNodes(hasContentDescription("Фото")).onFirst().performTouchInput(f); ui.waitForIdle() }

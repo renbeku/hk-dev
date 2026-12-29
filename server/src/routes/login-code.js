@@ -64,10 +64,10 @@ export function codeRoutes(app, { csrf, captchaFields, checkCaptcha, statusGate,
       if (old.wait > 0) throw new HttpError(429, 'code_wait', { wait: old.wait });
       if (old.n >= PER_TARGET) throw new HttpError(429, 'code_limit');
       // Запросы к базе одни и те же, есть аккаунт или нет: время ответа его не выдаёт.
-      const u = (await q.query(`SELECT id, lang, status, email_hash FROM users WHERE ${mail ? 'email_hash = $1 AND role = $2' : 'login = $1 AND role = ANY($2)'}`, [mail ? eh : id, mail ? role : ROLES])).rows[0], uid = u?.id ?? null;
+      const u = (await q.query(`SELECT id, lang, status, demo, email_hash FROM users WHERE ${mail ? 'email_hash = $1 AND role = $2' : 'login = $1 AND role = ANY($2)'}`, [mail ? eh : id, mail ? role : ROLES])).rows[0], uid = u?.id ?? null;
       const saved = await emailOf(q, cfg, uid), sent = (await q.query(`SELECT count(*)::int AS n FROM email_codes WHERE user_id = $1 AND created_at > now() - interval '1 hour'`, [uid])).rows[0].n;
       let addr = mail ? id : saved && hash('email', saved) === u.email_hash ? saved : null;
-      if (u && (!['active', 'pending', 'rejected'].includes(u.status) || sent >= PER_USER)) addr = null;
+      if (u && (u.demo || !['active', 'pending', 'rejected'].includes(u.status) || sent >= PER_USER)) addr = null;
       await q.query(`INSERT INTO email_codes(token_hash, target, ip_hash, user_id, via, email_hash, role, code_hash, expires_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8, now() + make_interval(mins => $9))`,
         [sha256(token), target, ip, uid, mail ? 'email' : 'login', mail ? eh : u?.email_hash ?? null, role, addr ? ch : null, CODE_MIN]);
       return addr && { addr, user: uid, lang: langOf(u?.lang || req.body.lang), keep: mail && uid && !saved };

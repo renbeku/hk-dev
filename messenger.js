@@ -207,7 +207,7 @@
       ${quiet.length ? `<h4 class="st-h">Поздравления от медцентров</h4>
       <div class="st-list">${quiet.map(c => `<div class="st-row"><div><b data-no-i18n>${H(c.name)}</b><small>Вы отказались от поздравлений</small></div><button class="st-out" data-greet-on="${H(c.id)}">Снова получать</button></div>`).join('')}</div>` : ''}
       <h4 class="st-h">Заблокированные</h4>
-      <div class="st-list">${list.length ? list.map(u => `<div class="st-row"><span class="set-ico bl-ava">${u.avatar ? `<img src="${H(u.avatar)}" alt="">` : icon('user')}</span><div><b>${u.nick ? '@' + H(u.nick) : 'Пользователь'}</b></div><button class="st-out" data-unblock="${H(u.id)}">Разблокировать</button></div>`).join('')
+      <div class="st-list">${list.length ? list.map(u => `<div class="st-row"><span class="set-ico bl-ava">${u.avatar ? phAva(H(u.avatar), ' alt=""', icon('user')) : icon('user')}</span><div><b>${u.nick ? '@' + H(u.nick) : 'Пользователь'}</b></div><button class="st-out" data-unblock="${H(u.id)}">Разблокировать</button></div>`).join('')
         : '<div class="st-row"><div><small>Никого нет. Заблокировать собеседника можно в переписке, нажав на его имя</small></div></div>'}</div>`, 'privacy');
   }
   document.addEventListener('click', async e => {
@@ -772,7 +772,7 @@
   function authorHead(a) {
     postAuthors[a.id] = a;
     const doc = DOCS.find(x => x.uid === a.id), name = esc(a.name || '');
-    return `<span class="ava">${doc ? avaHTML(doc) : a.avatar ? `<img src="${esc(a.avatar)}" alt="">` : `<span class="ini">${esc((a.name || '?').replace(/^Dr /, '').slice(0, 1))}</span>`}</span><span class="who"><b data-no-i18n>${name}${doc ? ' ' + badgeOf(doc) : ''}</b><small>${a.role === 'clinic' ? 'Медцентр' : 'Врач'}</small></span>`;
+    return `<span class="ava">${doc ? avaHTML(doc) : (i => (a.avatar ? phAva(esc(a.avatar), ' alt=""', i) : i))(`<span class="ini">${esc((a.name || '?').replace(/^Dr /, '').slice(0, 1))}</span>`)}</span><span class="who"><b data-no-i18n>${name}${doc ? ' ' + badgeOf(doc) : ''}</b><small>${a.role === 'clinic' ? 'Медцентр' : 'Врач'}</small></span>`;
   }
   window.hkAuthorHeads = () => document.querySelectorAll('[data-post-by]').forEach(el => { const a = postAuthors[el.dataset.postBy]; if (a) el.innerHTML = authorHead(a); });
   function hkPostHTML(p) {
@@ -819,7 +819,8 @@
       const r = await hkApi('GET', '/app/hk/feed?before=' + encodeURIComponent(hkFeedLast)); if (!r.ok) return;
       const posts = await r.json().catch(() => []);
       hkFeedEnd = posts.length < 20; if (posts.length) hkFeedLast = posts[posts.length - 1].created_at;
-      const tmp = document.createElement('div'); tmp.innerHTML = posts.map(hkPostHTML).join('');
+      const have = new Set([...box.querySelectorAll('[data-hk-post]')].map(e => e.dataset.hkPost));   // последний показанный пост могли удалить: повторы не показываем
+      const tmp = document.createElement('div'); tmp.innerHTML = posts.filter(p => !have.has(p.id)).map(hkPostHTML).join('');
       const tail = $('hkFeedMore'); [...tmp.children].forEach(el => { box.insertBefore(el, tail); if (hkViewObs) hkViewObs.observe(el); });
       reelScan(box); hkTail(box);
     } catch { } finally { hkFeedBusy = false; }

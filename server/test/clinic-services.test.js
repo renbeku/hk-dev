@@ -2,7 +2,8 @@
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { setup, cli, tokenFrom, Authenticator, Client, openAlways, decide } from './helpers.js';
-import { applyRule, pricePlansTick, publicServices } from '../src/routes/clinic-services.js';
+import { publicServices } from '../src/catalog.js';
+import { applyRule, pricePlansTick } from '../src/routes/clinic-services.js';
 import { addDays, dowOf, localDay, momentOf, toMin } from '../src/zone.js';
 
 let app, db, hk, O, R, P, clinic, other, d1, d2, main, north, room, room2, pat, ecg, visit;

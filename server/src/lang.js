@@ -88,6 +88,7 @@ const TITLE = [
   ['Вход с нового адреса', 'Sign in from a new address', 'Մուտք նոր հասցեից'],
   ['Вход по коду закрыт на время', 'Code sign in is paused', 'Կոդով մուտքը ժամանակավորապես փակվել է'],
   ['Обновите программу на компьютере', 'Update the computer program', 'Թարմացրեք համակարգչի ծրագիրը'],
+  ['Услуги без врача скрыты', 'Services without a doctor are hidden', 'Առանց բժշկի ծառայությունները թաքցված են'],
   ['Цены изменены по плану', 'Scheduled prices are now in effect', 'Գները փոխվել են ըստ պլանի'],
   // Место работы
   ['Врач указал ваш медцентр местом работы', 'A doctor listed your medical center as a workplace', 'Բժիշկը նշել է ձեր բժշկական կենտրոնը որպես աշխատավայր'],
@@ -172,6 +173,7 @@ const BODY = [
   [/^diploma_approved$/, '«{1}» теперь виден пациентам на вашей странице.', '“{1}” is now visible to patients on your page.', '«{1}» այժմ տեսանելի է պացիենտներին ձեր էջում։'],
   [/^(diploma_rejected|product_rejected|product_deleted)$/, '«{1}». Причина: {2}', '“{1}”. Reason: {2}', '«{1}»։ Պատճառը՝ {2}'],
   [/^clinic_prices$/, 'Новые цены уже действуют в записях. На странице медцентра они появятся после проверки.', 'The new prices already apply to appointments. They will appear on the medical center page after a check.', 'Նոր գներն արդեն գործում են գրանցումներում։ Բժշկական կենտրոնի էջում դրանք կհայտնվեն ստուգումից հետո։'],
+  [/^clinic_services$/, '{1}. Всего услуг: {2}. Врач, который их оказывал, больше не работает в медцентре. Назначьте другого в разделе «Услуги и цены».', '{1}. Services in total: {2}. The doctor who provided them no longer works at the medical center. Assign another one in “Services and prices”.', '{1}։ Ընդհանուր ծառայություններ՝ {2}։ Դրանք մատուցող բժիշկն այլևս չի աշխատում բժշկական կենտրոնում։ Նշանակեք մեկ ուրիշին «Ծառայություններ և գներ» բաժնում։'],
   [/^workplace_(request|invite)$/, '{1}. Подтвердите или отклоните в разделе «Моя страница».', '{1}. Confirm or decline in “My page”.', '{1}։ Հաստատեք կամ մերժեք «Իմ էջը» բաժնում։'],
   [/^workplace_accepted$/, '{1}. Осталась проверка HealKap.', '{1}. The HealKap check is the last step.', '{1}։ Մնացել է HealKap-ի ստուգումը։'],
   [/^workplace_approved$/, '{1} теперь на вашей странице, а вы на странице медцентра.', '{1} is now on your page, and you are on the medical center page.', '{1} այժմ ձեր էջում է, իսկ դուք՝ բժշկական կենտրոնի էջում։'],

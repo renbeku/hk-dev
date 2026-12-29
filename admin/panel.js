@@ -17,7 +17,7 @@ const ERR = {
   bad_timezone: 'Часовой пояс не найден. Пример: Asia/Yerevan.', clinic_closed: 'Медцентр закрыт: сначала верните ему рабочий статус.', bad_state: 'Состояние уже изменилось. Откройте заново.',
   too_large: 'Файл больше 500 МБ.', too_many: 'Достигнут предел: не больше 100 файлов в заметке и 2000 заметок.', file_key_missing: 'На сервере не задан ключ шифрования файлов (HK_FILE_KEY).', upload_failed: 'Загрузка прервалась. Попробуйте ещё раз.', empty: 'Файл пустой.',
   no_photo: 'Фото ещё не загружено.', future_month: 'Этот месяц ещё не наступил, оклад за него начислить нельзя.', owner_title: 'Имя супер админа меняется в поле «Имя в шапке».', no_changes: 'Изменений нет.',
-  not_pending: 'Отзыв уже проверен.',
+  not_pending: 'Отзыв уже проверен.', workplace_doctor_off: 'Аккаунт врача заблокирован или удалён. Одобрить место работы нельзя, заявку можно отклонить.', workplace_clinic_off: 'Аккаунт медцентра заблокирован или удалён. Одобрить место работы нельзя, заявку можно отклонить.',
   staff_only: 'Это может только руководитель персонала.', head_only_owner: 'Главными админами управляет только супер админ.', not_self: 'Себе это изменить нельзя.', head_has_all: 'У главного админа и так все права.', already_head: 'Уже главный админ.', admins_only: 'Только для админов.', chat_disabled: 'Чат команды выключен.', chat_banned: 'Вам запрещено писать в чат.', chat_forbidden: 'Этот чат вам недоступен.',
   content_changed: 'Автор изменил содержимое, пока его проверяли. Посмотрите новую версию и решите ещё раз.', nothing_to_approve: 'Товар уже проверен.', nothing_to_reject: 'Товар уже проверен.', not_published: 'Товар не в продаже.', not_blocked: 'Товар не заблокирован.',
   login_taken: 'Этот логин уже занят.', login_reserved: 'Этот логин служебный, его занять нельзя.', bad_login: 'Логин: от 3 до 16 символов, латиница, цифры и _.',
@@ -570,7 +570,19 @@ function icon(name, size = 24) {
   return s;
 }
 const money = (minor, cur = 'RUB') => new Intl.NumberFormat(LOC, { style: 'currency', currency: cur, maximumFractionDigits: 2 }).format(minor / 100);
-const avatarNode = (url, name, cls = 'avatar') => h('span', { class: cls }, url ? h('img', { loading: 'lazy', src: url, alt: '', class: 'avimg', onerror: (e) => e.target.replaceWith(initial(name)) }) : initial(name));
+// Под фото всегда буква: видна, пока фото грузится, и остаётся, если оно не пришло. Загруженные раньше адреса показываем сразу, без мелькания буквы.
+const AV_OK = new Set();
+const avatarNode = (url, name, cls = 'avatar') => {
+  const ini = document.createTextNode(initial(name)), ok = url && AV_OK.has(url);
+  if (!url) return h('span', { class: cls }, ini);
+  const img = h('img', { loading: 'lazy', alt: '', class: 'avimg' + (ok ? '' : ' av-wait'),
+    onload: () => { clearTimeout(late); AV_OK.add(url); ini.remove(); img.classList.remove('av-wait'); },
+    onerror: () => { clearTimeout(late); AV_OK.delete(url); ini.remove(); img.replaceWith(ini); } });
+  // срок хранения фото вышел и оно едет заново: через четверть секунды возвращается буква
+  const late = ok && setTimeout(() => { img.classList.add('av-wait'); img.after(ini); }, 250);
+  img.src = url;
+  return h('span', { class: cls }, img, ok ? null : ini);
+};
 // Фото аккаунта приходит с сервера адресом внутри API панели; нет фото или права его смотреть — первая буква имени.
 const accAvatar = (photo, name, cls) => avatarNode(photo ? API + photo : null, name, cls);
 const initial = (n) => (String(n || '?').trim()[0] || '?').toUpperCase();
@@ -1082,7 +1094,7 @@ async function clinicView(id, changed) {
         h('div', { class: 'pv-cap' }, 'Организация'), h('div', { class: 'pv-info' }, info('Юридическое наименование', c.org.legalName), info('Регистрационный номер', c.org.regNo), info('Налоговый номер', c.org.taxNo), info('Лицензия', [c.org.licenseNo, c.org.licenseUntil && 'действует до ' + ruDay(c.org.licenseUntil)].filter(Boolean).join(', ')),
           info('Юридический адрес', c.org.legalAddress), info('Фактический адрес', c.org.actualAddress), info('Страна и регион', [c.org.country, c.org.region].filter(Boolean).join(', ')), info('Телефон для пациентов', c.publicPhone), info('Почта', c.emailMask), info('Тариф', PLAN_BADGE[c.plan] || c.plan), info('Часовой пояс', c.org.timezone), info('Филиалы', c.branches.map((b) => (b.address ? `${b.name}, ${b.address}` : b.name)).join('; ')), info('Валюта', c.org.currency)),
       ] : [h('p', {}, c.demo ? 'Это демо медцентр. Кабинет сотрудников к нему не подключают.' : 'Заполните данные организации, чтобы владелец и сотрудники входили под своими учётными записями.')]),
-      h('div', { class: 'acc-actions' }, ...(c.connected ? [btnS('Реквизиты', go2(close, editOrg)), can(state.me, 'accounts') ? btnS('Название, фото, город, почта', go2(close, () => editAccountData({ id, display_name: c.name }).then((ok) => ok && again()))) : null, own(state.me) ? btnS('Тариф', go2(close, () => planModal({ id, plan: c.plan, display_name: c.name }).then((ok) => ok && again()))) : null, c.ownerLocked || c.demo ? null : btnS(c.members.some((m) => m.role === 'owner') ? 'Передать права владельца' : 'Назначить владельца', go2(close, setOwner)), btnS('Изменить статус', go2(close, () => setStatus())), btnS('История действий', history)] : c.demo ? [] : [btnP('Подключить кабинет', go2(close, editOrg))]), btnS('Закрыть', () => close(null)))];
+      h('div', { class: 'acc-actions' }, ...(c.connected ? [c.demo ? null : btnS('Реквизиты', go2(close, editOrg)), can(state.me, 'accounts') ? btnS('Название, фото, город, почта', go2(close, () => editAccountData({ id, display_name: c.name }).then((ok) => ok && again()))) : null, own(state.me) ? btnS('Тариф', go2(close, () => planModal({ id, plan: c.plan, display_name: c.name }).then((ok) => ok && again()))) : null, c.ownerLocked || c.demo ? null : btnS(c.members.some((m) => m.role === 'owner') ? 'Передать права владельца' : 'Назначить владельца', go2(close, setOwner)), btnS('Изменить статус', go2(close, () => setStatus())), btnS('История действий', history)] : c.demo ? [] : [btnP('Подключить кабинет', go2(close, editOrg))]), btnS('Закрыть', () => close(null)))];
   });
 }
 

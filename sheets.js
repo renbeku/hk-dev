@@ -71,7 +71,7 @@
   const cmLink = c => c.author.hk ? ' data-action="hk-page" role="button" aria-label="Страница HealKap"'
     : c.author.page && c.author.id ? ` data-action="page-uid" data-uid="${safe(c.author.id)}" role="button" aria-label="Страница: ${safe(c.author.name)}"` : '';
   const cmAva = c => c.author.hk ? '<span class="ini hk-ini"><img src="' + HK_AVA + '" alt="HealKap"></span>'
-    : c.author.avatar ? `<img src="${safe(c.author.avatar)}" alt="" loading="lazy">` : `<span class="ini" style="--h:${hueOf(c.author.name)}">${safe(c.author.initials || '?')}</span>`;
+    : (i => (c.author.avatar ? phAva(safe(c.author.avatar), ' alt="" loading="lazy"', i) : i))(`<span class="ini" style="--h:${hueOf(c.author.name)}">${safe(c.author.initials || '?')}</span>`);
   const hkCmHTML = c => `
     <div class="cm${c.author.hk ? ' cm-hk' : ''}${c.replyTo ? ' cm-reply' : ''}" data-cm-id="${c.id}">
       <span class="ava"${cmLink(c)}>${cmAva(c)}</span>
