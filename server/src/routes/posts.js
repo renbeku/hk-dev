@@ -1,5 +1,6 @@
 // Посты врачей и медцентров в ленте. Публиковать можно, если это позволяет подписка (возможность «feed.publish»).
 // Пост сначала проверяет модератор. После одобрения он становится публикацией ленты (hk_posts с author_id): лайки, комментарии и просмотры общие.
+import { SEEN, checkSeen, versionField } from '../seen.js';
 import { audit, tx, HttpError, validateReason } from '../lib.js';
 import { notify } from '../notify.js';
 import { sniff } from './hk-messages.js';
@@ -92,7 +93,7 @@ export default async function (app) {
   // ---- Панель: проверка постов (право «moderate») ----
   app.get('/panel/posts', { preHandler: mod(), schema: { querystring: { type: 'object', properties: { status: { enum: ['pending', 'published', 'rejected', 'blocked'] } } } } }, async (req) => {
     const st = req.query.status || 'pending';
-    return (await db.query(`SELECT p.id, p.body, p.status, p.note, p.submitted_at AS "submittedAt", p.published_at AS "publishedAt", ${PICS}, u.role, u.login, u.display_name AS name,
+    return (await db.query(`SELECT p.id, p.body, p.status, p.note, p.submitted_at AS "submittedAt", p.published_at AS "publishedAt", ${PICS}, ${SEEN.user_posts('p')} AS version, u.role, u.login, u.display_name AS name,
         u.status = 'active' AND (c.user_id IS NULL OR c.status = 'active') AS active, hk_feature(u.id, 'feed.publish') = 'true'::jsonb AS plan
       FROM user_posts p JOIN users u ON u.id = p.author_id LEFT JOIN clinics c ON c.user_id = u.id WHERE p.status = $1 ORDER BY ${st === 'pending' ? 'p.submitted_at' : 'p.decided_at DESC'} LIMIT 200`, [st])).rows;
   });
@@ -102,7 +103,7 @@ export default async function (app) {
     if (!r) throw new HttpError(404, 'not_found');
     return sendPhoto(reply, r);
   });
-  const dec = { ...byId, body: { type: 'object', additionalProperties: false, properties: { reason: { type: 'string', maxLength: 1000 } } } };
+  const dec = { ...byId, body: { type: 'object', additionalProperties: false, properties: { version: versionField, reason: { type: 'string', maxLength: 1000 } } } };
   const NEED = { approve: 'pending', reject: 'pending', block: 'published', unblock: 'blocked' };
   const TELL = { approve: 'Пост опубликован в ленте', reject: 'Пост не прошёл проверку', block: 'HealKap снял пост', unblock: 'Пост снова в ленте' };
   for (const act of Object.keys(NEED)) app.post(`/panel/posts/:id/${act}`, { preHandler: mod(), schema: dec }, async (req) => {
@@ -112,6 +113,7 @@ export default async function (app) {
       const p = (await q.query('SELECT * FROM user_posts WHERE id = $1 FOR UPDATE', [req.params.id])).rows[0];
       if (!p) throw new HttpError(404, 'not_found');
       if (p.status !== NEED[act]) throw new HttpError(409, 'already_decided');
+      if (p.status === 'pending') await checkSeen(q, 'user_posts', p.id, req.body?.version);   // вышедший пост автор изменить не может
       if (act === 'approve') {
         await allow(q, p.author_id);
         post = (await q.query(`INSERT INTO hk_posts(channels, body, audience, recipients, author_id) VALUES('{feed}', $1, '{"type":"all"}', 0, $2) RETURNING id`, [p.body, p.author_id])).rows[0].id;

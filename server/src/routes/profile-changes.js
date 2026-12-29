@@ -2,6 +2,7 @@
 // Человек отправляет заявку: новый логин (ник), имя, город, телефон, почту, пол (пациент), фото (или убрать фото). Пока заявка на проверке,
 // везде остаются прежние данные. Модератор с правом «verify_review» одобряет (данные меняются) или отклоняет с причиной.
 // Дату рождения человек не меняет: она задаётся при регистрации. Исправить её может только владелец или админ с правом «accounts».
+import { SEEN, checkSeen, versionField } from '../seen.js';
 import { cityName } from '../../../clinic/words-dict.mjs';   // город всегда латиницей
 import { hmac, encrypt, sealServer } from '../crypto.js';
 import { emailOf, mailAddress } from '../mail-notify.js';
@@ -179,19 +180,22 @@ export default async function (app) {
 
   // ---- Панель ----
   app.get('/panel/profile-changes', { preHandler: panel() }, async () => (await db.query(
-    `SELECT r.id, r.user_id, r.data, r.photo IS NOT NULL AS has_photo, r.remove_photo, r.created_at, u.display_name, u.role, u.city, u.sex, u.login, ${PANEL_PHOTO('u')} AS avatar,
+    `SELECT r.id, r.user_id, r.data, r.photo IS NOT NULL AS has_photo, r.remove_photo, r.created_at, ${SEEN.profile_change_requests('r')} AS version, u.display_name, u.role, u.city, u.sex, u.login, ${PANEL_PHOTO('u')} AS avatar,
             CASE WHEN p.user_id IS NOT NULL THEN array_remove(array_prepend(nullif(p.specialty, ''), p.specialties_extra), NULL) END AS specialties,
             CASE WHEN r.data ? 'page' THEN json_build_object('bio', p.bio, 'experienceYears', p.experience_years, 'address', p.address, 'publicPhone', p.public_phone, 'hours', p.hours, 'languages', p.languages, 'services', p.services) END AS page_now
        FROM profile_change_requests r JOIN users u ON u.id = r.user_id LEFT JOIN profiles p ON p.user_id = r.user_id WHERE r.status = 'pending' ORDER BY r.created_at LIMIT 200`)).rows.map((r) => ({ ...r, data: openRequest(cfg, r.user_id, r.data) })));
-  app.get('/panel/profile-changes/:id/photo', { preHandler: panel(), schema: { params: { type: 'object', properties: { id: uuid } } } }, async (req, reply) => {
-    const r = (await db.query('SELECT photo, photo_mime FROM profile_change_requests WHERE id = $1 AND photo IS NOT NULL', [req.params.id])).rows[0];
+  // Фото отдаётся для той версии заявки, что в списке: иначе рядом с одной версией было бы видно фото другой.
+  app.get('/panel/profile-changes/:id/photo', { preHandler: panel(), schema: { params: { type: 'object', properties: { id: uuid } }, querystring: { type: 'object', properties: { v: versionField } } } }, async (req, reply) => {
+    const r = (await db.query(`SELECT photo, photo_mime, ${SEEN.profile_change_requests('r')} AS version FROM profile_change_requests r WHERE id = $1 AND photo IS NOT NULL`, [req.params.id])).rows[0];
     if (!r) throw new HttpError(404, 'not_found');
+    if (req.query.v && req.query.v !== r.version) throw new HttpError(409, 'content_changed');
     return reply.header('Content-Type', r.photo_mime).header('X-Content-Type-Options', 'nosniff').header('Content-Security-Policy', "default-src 'none'; sandbox").header('Cache-Control', 'private, no-store').send(r.photo);
   });
-  const dec = { params: { type: 'object', properties: { id: uuid } }, body: { type: 'object', properties: { reason: { type: 'string', maxLength: 1000 } } } };
+  const dec = { params: { type: 'object', properties: { id: uuid } }, body: { type: 'object', properties: { version: versionField, reason: { type: 'string', maxLength: 1000 } } } };
   app.post('/panel/profile-changes/:id/approve', { preHandler: panel(), schema: dec }, async (req) => tx(db, async (q) => {
     const r = (await q.query(`SELECT * FROM profile_change_requests WHERE id = $1 AND status = 'pending' FOR UPDATE`, [req.params.id])).rows[0];
     if (!r) throw new HttpError(404, 'not_found');
+    await checkSeen(q, 'profile_change_requests', r.id, req.body?.version);
     const uid = r.user_id, d = openRequest(cfg, uid, r.data) || {};
     // Почта в заявке есть, но не открылась: не одобряем молча без неё.
     if (r.data?.email && !d.email) throw new HttpError(409, 'email_unreadable');
@@ -231,8 +235,10 @@ export default async function (app) {
   app.post('/panel/profile-changes/:id/reject', { preHandler: panel(), schema: dec }, async (req) => {
     const reason = validateReason(req.body?.reason);
     return tx(db, async (q) => {
-      const r = (await q.query(`UPDATE profile_change_requests SET status = 'rejected', note = $2, decided_at = now(), decided_by = $3, photo = NULL WHERE id = $1 AND status = 'pending' RETURNING user_id`, [req.params.id, reason, req.auth.user.id])).rows[0];
+      const r = (await q.query(`SELECT id, user_id FROM profile_change_requests WHERE id = $1 AND status = 'pending' FOR UPDATE`, [req.params.id])).rows[0];
       if (!r) throw new HttpError(404, 'not_found');
+      await checkSeen(q, 'profile_change_requests', r.id, req.body?.version);
+      await q.query(`UPDATE profile_change_requests SET status = 'rejected', note = $2, decided_at = now(), decided_by = $3, photo = NULL WHERE id = $1`, [r.id, reason, req.auth.user.id]);
       await audit(q, { req, action: 'profile.change_reject', targetType: 'user', targetId: r.user_id, reason });
       await notify(q, app, r.user_id, { kind: 'profile_rejected', title: 'Изменения отклонены', body: 'Причина: ' + reason, open: 'personal' });
       return { ok: true };

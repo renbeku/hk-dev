@@ -27,6 +27,10 @@
   K.push("Почта в заявке не открывается. Отклоните заявку и попросите отправить её снова.");
   T.push(L === 'en' ? "The email in this request cannot be opened. Reject the request and ask the person to send it again."
     : "Հայտում նշված էլ. փոստը չի բացվում։ Մերժեք հայտը և խնդրեք այն նորից ուղարկել։");
+  // Заявка изменилась, пока её проверяли.
+  K.push("Автор изменил содержимое, пока его проверяли. Посмотрите новую версию и решите ещё раз.");
+  T.push(L === 'en' ? "The author changed the content while it was being checked. Look at the new version and decide again."
+    : "Հեղինակը փոխել է բովանդակությունը ստուգման ընթացքում։ Նայեք նոր տարբերակը և նորից որոշեք։");
   // «Очистить» в «Уведомлениях» владельца.
   K.push("Новых уведомлений нет. Заявки остались в своих разделах.");
   T.push(L === 'en' ? "No new notifications. The requests are still in their sections." : "Նոր ծանուցումներ չկան։ Հայտերը մնացել են իրենց բաժիններում։");
