@@ -2229,7 +2229,7 @@
   }
   // Медцентр, аптека или лаборатория не ответили, а телефон у них указан: экран остаётся, и позвонить можно обычным звонком.
   function ucPhones(list) {
-    $('callTel').innerHTML = `<p>Можно позвонить по телефону</p>${list.map(p => `<button class="glass" type="button" data-tel="${H(p.phone)}"><svg><use href="#i-phonef"/></svg><span>${p.name ? `<small data-no-i18n>${H(p.name)}</small>` : ''}<b>${H(p.phone)}</b></span></button>`).join('')}`;
+    $('callTel').innerHTML = `<p>Можно позвонить по телефону</p>${list.map(p => `<button class="glass" type="button" data-tel="${H(p.phone)}"><svg><use href="#i-phonef"/></svg><span>${p.name ? `<small${p.name === 'Основной филиал' ? '' : ' data-no-i18n'}>${H(p.name)}</small>` : ''}<b>${H(p.phone)}</b></span></button>`).join('')}`;
     call.classList.remove('has-self', 'self-live', 'video'); call.classList.add('ended');
     call.querySelector('[data-call=end] small').textContent = 'Закрыть';
   }

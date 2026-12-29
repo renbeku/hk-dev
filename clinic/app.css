@@ -364,3 +364,5 @@ body:has(>#upd>*) .login{align-items:flex-start;padding:76px 0 16px}body:has(>#u
 /* Статистика: таблицы внутри карточки, без своей рамки. */
 .stat-table{overflow-x:auto;margin-bottom:18px}.stat-table tr:last-child td{border-bottom:0}.stat>.bar{align-items:center}.stat>.bar h2{margin:0}
 @media (max-width:640px){.page-stats>.bar>.chips{flex:1 1 100%;flex-wrap:nowrap}.page-stats>.bar>.chips .chip{flex:1 1 auto;padding:0 6px;white-space:nowrap}.stat-table th,.stat-table td{padding:8px 4px}.stat-table th{font-size:12px}}
+/* Во время разговора в переписке окно звонка наверху: строка ввода внизу свободна. Просьба о разрешениях ждёт конца разговора. */
+@media (min-width:761px){body:has(.page-chats) #call.talk:not(.big){inset:calc(var(--bar) + 172px) 48px auto auto}}body:has(#call.talk[open]) #callask{display:none}
