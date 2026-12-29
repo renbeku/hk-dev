@@ -59,6 +59,15 @@ private const val GEAR = -.35f
 private const val FADE = .45f
 private const val PUSH = 20f
 
+/** Доля обычной скорости: ползунок в панели (rowSpeed в /public/config). 0: ряды стоят, листать их можно. Движение за пальцем не меняется. */
+var rowPace by mutableFloatStateOf(1f); private set
+fun paceRows(percent: Int?) { rowPace = ((percent ?: 100) / 100f).coerceIn(0f, 5f) }
+/** Столько капсул держим в ряду вместе с демо, как ROW_MAX в app.js. */
+private const val ROW_MAX = 24
+private var turn = (0..999).random(); private var turned = 0L
+/** Настоящие люди первыми, демо занимают свободные места и сменяют друг друга, когда ряд открывают снова не раньше чем через минуту. */
+fun <T> withDemo(all: List<T>, turn: Int, demo: (T) -> Boolean): List<T> { val (d, real) = all.partition(demo); val n = minOf(d.size, maxOf(0, ROW_MAX - real.size)); return real + List(n) { d[(turn.toLong() * n + it).mod(d.size)] } }
+
 class CapsRow(val order: Int, val speed: Float, val state: LazyListState, val dir: MutableFloatState, val loop: () -> Boolean) {
     var v = 0f; private var part = 0f
     /** Сдвиг только на целые точки экрана: буквы остаются чёткими, остаток копится. */
@@ -84,7 +93,7 @@ class Gears(private val density: Float, private val calm: Boolean) {
             rows.forEach { val goal = goal(it); val d = it.v - goal; it.move((goal * dt + d * FADE * (1 - e)) * density); it.v = goal + d * e } }; last = now }
         while (!held && moving()) if (endless) withInfiniteAnimationFrameNanos(step) else withFrameNanos(step)
     } }
-    private fun goal(r: CapsRow) = if (calm || !r.loop()) 0f else r.dir.floatValue * abs(r.speed)
+    private fun goal(r: CapsRow) = if (calm || !r.loop()) 0f else r.dir.floatValue * abs(r.speed) * rowPace
     private fun moving() = rows.any { r -> goal(r) != 0f || abs(r.v) > .5f }
 }
 
@@ -130,12 +139,13 @@ class Gears(private val density: Float, private val calm: Boolean) {
 
 /** Два ряда вверху ленты и поиска: медцентры, под ними врачи. Только тарифы Light и Pro, сначала Pro. */
 @Composable fun People(all: List<JsonElement>) {
-    val rows = remember(all) { listOf("clinic", "doctor").map { k -> all.filter { it.str("kind") == k && it.str("plan") in listOf("light", "pro") }.sortedByDescending { it.str("plan") == "pro" } }.filter { it.isNotEmpty() } }
+    val now = remember { val t = System.currentTimeMillis(); if (t - turned > 60_000) { turned = t; turn++ }; turn }
+    val rows = remember(all) { listOf("clinic", "doctor").map { k -> all.filter { it.str("kind") == k && it.str("plan") in listOf("light", "pro") }.sortedByDescending { it.str("plan") == "pro" }.let { l -> withDemo(l, now) { it.bool("demo") } } }.filter { it.isNotEmpty() } }
     val gears = rememberGears()
     if (rows.isNotEmpty()) Column(Modifier.padding(bottom = 24.dp), Arrangement.spacedBy(8.dp)) { rows.forEach { list ->
         val clinic = list[0].str("kind") == "clinic"
         Capsules(list, if (clinic) CAPS_CLINICS else CAPS_DOCTORS, { it.text("id") }, gears = gears, order = if (clinic) 0 else 1) { d -> Row(Modifier.tap { Nav.go(Route.Person(d.text("id"))) }.glass(Pill).padding(6.dp, 5.dp, 17.dp, 5.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-            Avatar(d.title(), d.str("avatar"), 36.dp, true); Column { Txt(d.title(), 15.sp, weight = FontWeight.SemiBold, lines = 1); Txt(tr(if (clinic) (if (d.center()) d.text("city").ifEmpty { "Медцентр" } else orgName(d.str("org"))) else d.text("specialty").ifEmpty { "Врач" }), 13.sp, Muted, lines = 1) }
+            Avatar(d.title(), d.str("thumb")?.ifEmpty { null } ?: d.str("avatar"), 36.dp, true); Column { Txt(d.title(), 15.sp, weight = FontWeight.SemiBold, lines = 1); Txt(tr(if (clinic) (if (d.center()) d.text("city").ifEmpty { "Медцентр" } else orgName(d.str("org"))) else d.text("specialty").ifEmpty { "Врач" }), 13.sp, Muted, lines = 1) }
         } }
     } }
 }

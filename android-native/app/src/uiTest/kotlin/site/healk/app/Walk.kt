@@ -8,6 +8,7 @@ import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -133,10 +134,40 @@ class Walk(private val ui: ComposeTestRule, private val base: String, private va
         // Врач отправляет пост, меняет описание и добавляет специальность, закрывает день для записи
         tap("Мои посты"); press("Новый пост"); type("О чём хотите рассказать?", "Приём по субботам с девяти утра"); tap("Отправить на проверку"); see("Приём по субботам"); see("На проверке"); shot("75-пост-на-проверке"); home()
         tap("Моя страница"); type("О себе", "Принимаю взрослых."); tap("Отправить на проверку"); see("Изменения на проверке"); shot("76-страница-на-проверке"); back()
-        tap("Изменить данные"); tap("Добавить специальность"); tap("Кардиолог"); shot("77-специальность"); tap("Отправить на проверку"); see("Специальности: Терапевт, Кардиолог"); back()
+        tap("Изменить данные"); tap("Отозвать заявку"); see("Заявка отозвана"); gone("Отозвать заявку"); tap("Добавить специальность"); tap("Кардиолог"); shot("77-специальность"); tap("Отправить на проверку"); see("Специальности: Терапевт, Кардиолог"); back()
+        // Форма открывается со значениями из заявки; вернул прежнее: заявка снята
+        tap("Изменить данные"); press("Убрать: Кардиолог"); tap("Отправить на проверку"); see("Изменения отменены"); gone("Изменения на проверке"); back()
         tap("Мой график"); tap("Выходной"); see("День отмечен выходным"); shot("78-выходной"); back()
         press("Поиск"); see("Это вы"); shot("73-поиск"); type("Врач, клиника, город или @ник", "Aram"); see("Найдено: 1"); tap("Dr Aram"); see("Документы проверены!"); check(!find(hasText("Запись на приём"))) { "врач видит запись" }; shot("74-чужая-страница"); home(); leave()
     }
+    private fun mode(on: Boolean) { tool("sql", "q" to "INSERT INTO platform_settings(key, value) VALUES('read_only', '{\"enabled\":$on}') ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value") }
+    /** К началу списка: перед нажатием сценарий мог его подвинуть. */
+    private fun top() { ui.onAllNodes(hasScrollAction()).onLast().performTouchInput { swipeDown() }; ui.waitForIdle() }
+    private fun again() { ui.runOnUiThread { Hk.go { Hk.refresh() } }; ui.waitForIdle() }
+
+    /** Режим чтения: пациент видит, что осталось, закрытая кнопка открывает список шагов, после последнего шага запись продолжается; врач ждёт проверки и исправляет анкету. */
+    fun closed() = try {
+        mode(true); val n = System.nanoTime() % 100_000_000; val mail = "ro$n@example.com"
+        see("Добро пожаловать"); tap("Пациент"); type("Почта или логин", mail); tap("Получить код"); type("Код из письма", tool("mail", "to" to mail).text("code"))
+        see("Регистрация пациента"); type("Логин", "ro$n"); see("Логин свободен"); type("Фамилия", "Asatryan"); type("Имя", "Anna"); type("Дата рождения", "03031991"); tap("Пол"); tap("Женский"); tap("Город"); tap("Gyumri")
+        ui.onAllNodes(hasText("Я принимаю документы HealKap", substring = true)).onLast().let { runCatching { it.performScrollTo() }; it.performClick() }; press2("Зарегистрироваться"); see("Создайте код пароль"); code("258025"); see("Повторите код пароль"); code("258025")
+        wait("Что осталось") { find(hasText("Что осталось")) || find(hasText("Не сейчас")) }; if (find(hasText("Не сейчас"))) tap("Не сейчас"); see("Что осталось"); see("Готово 2 из 3"); see("Ключ не нужен"); shot("80-что-осталось")
+        // Почту нужно подтвердить заново: код приходит на неё же
+        tool("sql", "q" to "UPDATE users SET email_verified_at = NULL WHERE login = 'ro$n'"); again(); see("Готово 1 из 3"); tap("Подтвердите почту"); see("Пришлём 6 цифр"); shot("81-почта"); tap("Получить код на почту"); type("Код из письма", tool("mail", "to" to mail).text("code")); tap("Подтвердить"); gone("Код из письма"); top(); see("Готово 2 из 3")
+        press("Поиск"); type("Врач, клиника, город или @ник", "Aram"); see("Найдено: 1"); tap("Dr Aram"); press("Написать"); see("Остался один шаг"); shot("82-один-шаг"); tap("Позже"); tap("Запись на приём"); see("Остался один шаг")
+        tool("sql", "q" to "INSERT INTO user_avatars(user_id, mime, data) SELECT id, 'image/png', '\\x00' FROM users WHERE login = 'ro$n'"); tool("sql", "q" to "UPDATE users SET opened_at = now() WHERE login = 'ro$n'"); again()
+        see("Аккаунт открыт"); shot("83-открыт"); tap("Продолжить запись"); see("День"); press("Закрыть"); home(); press("Лента"); gone("Что осталось")
+        tool("sql", "q" to "UPDATE users SET closed_at = now(), closed_reason = 'Чужое фото' WHERE login = 'ro$n'"); again(); see("Доступ закрыт"); see("Чужое фото"); shot("84-закрыт"); leave()
+        // Врач: входит сразу после анкеты
+        val dm = "rd$n@example.com"; tap("Врач"); type("Почта или логин", dm); tap("Получить код"); type("Код из письма", tool("mail", "to" to dm).text("code"))
+        see("Регистрация врача"); type("Логин", "rd$n"); see("Логин свободен"); type("Фамилия", "Asatryan"); type("Имя", "Anna"); type("Дата рождения", "03031981"); tap("Город"); tap("Gyumri"); tap("Специальность"); tap("Терапевт"); type("Стаж, лет", "12")
+        ui.onAllNodes(hasText("Я принимаю документы HealKap", substring = true)).onLast().let { runCatching { it.performScrollTo() }; it.performClick() }; press2("Зарегистрироваться"); see("Создайте код пароль"); code("258025"); see("Повторите код пароль"); code("258025")
+        wait("Проверяем анкету") { find(hasText("Проверяем анкету")) || find(hasText("Не сейчас")) }; if (find(hasText("Не сейчас"))) tap("Не сейчас"); see("Проверяем анкету"); shot("85-врач-ждёт"); tap("Посмотреть анкету"); see("Анкета на проверке"); see("Терапевт"); shot("86-анкета"); back()
+        tool("sql", "q" to "UPDATE registration_requests SET status = 'rejected', note = 'Нужен номер лицензии' WHERE user_id = (SELECT id FROM users WHERE login = 'rd$n')"); tool("sql", "q" to "UPDATE users SET status = 'rejected' WHERE login = 'rd$n'"); again()
+        see("Анкету нужно исправить"); see("Нужен номер лицензии"); shot("87-исправить"); tap("Исправить анкету"); type("Номер лицензии", "AM 77"); shot("88-форма"); tap("Отправить снова"); see("Проверяем анкету")
+        tool("sql", "q" to "UPDATE users SET status = 'active', opened_at = now() WHERE login = 'rd$n'"); again(); see("Теперь доступны все функции"); tap("Понятно"); leave()
+    } finally { mode(false) }
+
     private fun shown(t: String) { val r = ui.onAllNodes(hasText(t, substring = true)).onLast().fetchSemanticsNode(); val h = ui.onAllNodes(androidx.compose.ui.test.isRoot()).onFirst().fetchSemanticsNode().size.height; check(r.boundsInRoot.height >= r.size.height - 1 && r.positionInRoot.y + r.size.height <= h) { "не видно без прокрутки: $t" } }
     private fun photo(f: androidx.compose.ui.test.TouchInjectionScope.() -> Unit) { wait("фото") { find(hasContentDescription("Фото")) }; ui.onAllNodes(hasContentDescription("Фото")).onFirst().performTouchInput(f); ui.waitForIdle() }
     /** Нажать без прокрутки, как человек. */

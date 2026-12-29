@@ -105,6 +105,7 @@ suspend fun directory(): List<JsonElement> = Hk.api.get("/app/directory").items(
     PullToRefreshBox(busy, { busy = true; n++; dir.reload() }, Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize(), state, contentPadding = PaddingValues(bottom = 110.dp)) {
             item { Row(Modifier.fillMaxWidth().statusBarsPadding().padding(12.dp, 14.dp, 14.dp, 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { Ic(R.drawable.logo, 0.dp, desc = "HealKap", modifier = Modifier.size(143.dp, 35.dp)); Spacer(Modifier.weight(1f)); if (canPost) IconBtn(R.drawable.ic_plus, tr("Новый пост")) { Nav.go(Route.PostForm()) }; Bell() } }
+            item { AccessCard() }
             item { People(dir.value.orEmpty()) }
             val list = posts
             if (list == null) item { if (error != null) Empty(tr("Не удалось загрузить"), error!!, action = tr("Повторить")) { n++ } else Box(Modifier.fillMaxWidth().padding(60.dp), Alignment.Center) { Spin() } }
@@ -122,7 +123,7 @@ private fun JsonElement.with(vararg f: Pair<String, Any?>) = JsonObject((this as
 
 @Composable fun PostCard(p: JsonElement, dir: List<JsonElement>, full: Boolean = false, onChange: (JsonElement) -> Unit, onOpen: () -> Unit) {
     val a = p.at("author"); val who = dir.find { it.str("id") == a.str("id") }; val media = p.list("media").filter { it.str("kind") in listOf("image", "video") }; val body = p.text("body"); var menu by remember { mutableStateOf(false) }
-    fun like() {
+    fun like() = Access.gate {
         val on = !p.bool("liked"); onChange(p.with("liked" to on, "likes" to (p.int("likes") ?: 0) + if (on) 1 else -1))
         Hk.scope.launch0({}) { try { Hk.api.post("/app/hk/posts/${p.text("id")}/like", obj("on" to on)) } catch (e: Exception) { onChange(p); throw e } }
     }
@@ -131,7 +132,7 @@ private fun JsonElement.with(vararg f: Pair<String, Any?>) = JsonObject((this as
         Row(Modifier.fillMaxWidth().tap(enabled = who != null) { Nav.go(Route.Person(a.text("id"))) }.padding(12.dp), Arrangement.spacedBy(11.dp), Alignment.CenterVertically) {
             if (a == null) AsyncImage(R.drawable.heart, null, Modifier.size(45.dp).clip(CircleShape)) else Avatar(name, a.str("avatar"), 45.dp, true)
             Column(Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) { Txt(name, 15.sp, weight = FontWeight.SemiBold, lines = 1, modifier = Modifier.weight(1f, false)); if (a == null) Badge(true, "pro", false) else who?.let { Badge(it.bool("verified"), it.text("plan"), it.bool("celebrity")) } }
+                Row(verticalAlignment = Alignment.CenterVertically) { Txt(name, 15.sp, weight = FontWeight.SemiBold, lines = 1, modifier = Modifier.weight(1f, false)); if (a == null) Badge(true, "pro", false) else who?.let { Badge(it.ticked(), it.text("plan"), it.bool("celebrity")) } }
                 Txt(tr(if (a == null) "Официальный аккаунт" else if (a.str("role") == "clinic") orgName(a.str("org")) else "Врач"), 12.sp, if (a == null) Blue else Color(0xBDFFFFFF), FontWeight.Medium, lines = 1)
             }
             Box(Modifier.size(38.dp).tap(label = tr("Действия")) { menu = true }, Alignment.Center) { Ic(R.drawable.ic_more, 20.dp) }
@@ -218,7 +219,7 @@ fun sharePage(d: JsonElement) { if (d.text("nick").isNotEmpty() && d.bool("page"
 @Composable fun PostScreen(id: String) {
     val dir = load("dir") { directory() }; val post = load("post$id") { Hk.api.get("/app/hk/posts/$id") }; val com = load("com$id") { Hk.api.get("/app/hk/posts/$id/comments").items() }
     var changed by remember { mutableStateOf<JsonElement?>(null) }; var text by remember { mutableStateOf("") }; var reply by remember { mutableStateOf<JsonElement?>(null) }; var busy by remember { mutableStateOf(false) }
-    fun send() { if (text.isBlank() || busy) return; busy = true; Hk.act({ busy = false }) { Hk.api.post("/app/hk/posts/$id/comments", obj("body" to text.trim(), "replyTo" to reply.str("id"))); text = ""; reply = null; com.reload(); post.reload(); changed = null } }
+    fun send() = Access.gate { if (text.isBlank() || busy) return@gate; busy = true; Hk.act({ busy = false }) { Hk.api.post("/app/hk/posts/$id/comments", obj("body" to text.trim(), "replyTo" to reply.str("id"))); text = ""; reply = null; com.reload(); post.reload(); changed = null } }
     Column(Modifier.fillMaxSize().imePadding()) {
         Top(tr("Публикация"))
         LazyColumn(Modifier.weight(1f)) {
@@ -242,7 +243,7 @@ fun sharePage(d: JsonElement) { if (d.text("nick").isNotEmpty() && d.bool("page"
             Txt(a.text("name"), 13.5.sp, weight = FontWeight.SemiBold, lines = 1); c.str("replyName")?.let { Txt(tr("Ответ для") + " " + it, 12.sp, Blue, lines = 1) }; Txt(c.text("body"), 15.sp)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) { Txt(instant(c.str("createdAt"))?.let { ago(it) }.orEmpty(), 12.sp, Muted); Link(tr("Ответить"), size = 12.5.sp, color = Muted, onClick = onReply); if (c.bool("mine")) Link(tr("Удалить"), size = 12.5.sp, color = Muted) { ask = true } }
         }
-        Column(Modifier.width(40.dp).heightIn(min = 44.dp).tap(label = tr("Нравится")) { liked = !liked; Hk.go { Hk.api.post("/app/hk/comments/${c.text("id")}/like", obj("on" to liked)) } }, horizontalAlignment = Alignment.CenterHorizontally) { Spacer(Modifier.height(6.dp)); Ic(if (liked) R.drawable.ic_heartf else R.drawable.ic_heart, 18.dp, if (liked) Red else Muted); if (n > 0) Txt("$n", 11.5.sp, Muted) }
+        Column(Modifier.width(40.dp).heightIn(min = 44.dp).tap(label = tr("Нравится")) { Access.gate { liked = !liked; Hk.go { Hk.api.post("/app/hk/comments/${c.text("id")}/like", obj("on" to liked)) } } }, horizontalAlignment = Alignment.CenterHorizontally) { Spacer(Modifier.height(6.dp)); Ic(if (liked) R.drawable.ic_heartf else R.drawable.ic_heart, 18.dp, if (liked) Red else Muted); if (n > 0) Txt("$n", 11.5.sp, Muted) }
     }
     if (ask) Ask(tr("Точно удалить?"), yes = tr("Удалить"), danger = true, onNo = { ask = false }) { Hk.act { Hk.api.post("/app/hk/comments/${c.text("id")}/delete"); onGone() } }
 }
