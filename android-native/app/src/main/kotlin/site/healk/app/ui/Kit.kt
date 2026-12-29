@@ -1,5 +1,8 @@
 package site.healk.app
 
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
@@ -89,8 +92,10 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import site.healk.core.at
 import site.healk.core.bool
 import site.healk.core.str
+import site.healk.core.text
 
 /* HealKap Glass: docs/BUTTONS.md и docs/RULES.md, раздел 9. Одна тёмная тема, контурное стекло, теней нет. */
 val Blue = Color(0xFF0D8AF7)
@@ -117,7 +122,7 @@ fun Modifier.tap(enabled: Boolean = true, label: String? = null, role: Role = Ro
 }
 
 @Composable fun Txt(s: String, size: TextUnit = 15.sp, color: Color = White, weight: FontWeight = FontWeight.Normal, modifier: Modifier = Modifier, lines: Int = Int.MAX_VALUE, align: TextAlign = TextAlign.Start, italic: Boolean = false) =
-    Text(s, modifier, color = color, fontSize = size, lineHeight = size * 1.32f, letterSpacing = 0.sp, fontWeight = weight, fontStyle = if (italic) FontStyle.Italic else FontStyle.Normal, maxLines = lines, overflow = if (lines == 1 && s.endsWith(DEMO)) TextOverflow.MiddleEllipsis else TextOverflow.Ellipsis, textAlign = align)   // длинное имя сокращается в середине, метка «Демо» видна всегда
+    Text(if (s.endsWith(DEMO)) s.removeSuffix(DEMO) + tr(DEMO) else s, modifier, color = color, fontSize = size, lineHeight = size * 1.32f, letterSpacing = 0.sp, fontWeight = weight, fontStyle = if (italic) FontStyle.Italic else FontStyle.Normal, maxLines = lines, overflow = if (lines == 1 && s.endsWith(DEMO)) TextOverflow.MiddleEllipsis else TextOverflow.Ellipsis, textAlign = align)   // длинное имя сокращается в середине, метка «Демо» видна всегда
 
 @Composable fun Ic(@DrawableRes id: Int, size: Dp = 22.dp, color: Color = White, desc: String? = null, modifier: Modifier = Modifier) = Icon(painterResource(id), desc, modifier.size(size), tint = color)
 
@@ -193,6 +198,10 @@ enum class Kind { BLUE, GLASS, RED }
 /** Имя врача на экране: «Dr Имя Фамилия». Каталог присылает «Фамилия Имя Отчество». */
 /** Метка демо аккаунта в конце имени, короткое имя её не теряет. */
 const val DEMO = " · Демо"
+/** Демо пост или товар на языке приложения: в tr лежат все языки. Русское название остаётся в titleRu для поиска. */
+fun JsonElement.inLang(): JsonElement = when (val t = at("tr")?.let { it.at(I18n.lang) }) { is JsonObject -> JsonObject(this as JsonObject + t + ("titleRu" to JsonPrimitive(text("title")))); is JsonPrimitive -> JsonObject(this as JsonObject + ("body" to t)); else -> this }
+/** Мелкая строка: просмотры и лайки. */
+@Composable fun Stats(views: Int, likes: Int, modifier: Modifier = Modifier) = Row(modifier, Arrangement.spacedBy(4.dp), Alignment.CenterVertically) { Ic(R.drawable.ic_eye, 14.dp, Muted); Txt("$views", 12.sp, Muted); Spacer(Modifier.width(6.dp)); Ic(R.drawable.ic_heart, 14.dp, Muted); Txt("$likes", 12.sp, Muted) }
 fun docName(kind: String, name: String): String = if (kind != "doctor" || name.startsWith("Dr ")) name else name.removeSuffix(DEMO).trim().split(Regex("\\s+")).let { p -> "Dr " + if (p.size > 1) p[1] + " " + p[0] else p[0] } + if (name.endsWith(DEMO)) DEMO else ""
 fun initials(name: String): String = name.removePrefix("Dr ").split(' ').map { w -> w.dropWhile { !it.isLetterOrDigit() } }.filter { it.isNotEmpty() }.take(2).joinToString("") { it.take(1).uppercase() }
 
