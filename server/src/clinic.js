@@ -186,7 +186,7 @@ async function loadClinic(app, req) {
        JOIN clinics c ON c.user_id = m.clinic_id JOIN users u ON u.id = c.user_id
       WHERE s.token_hash = $1 AND s.kind = 'clinic' AND s.revoked_at IS NULL AND s.expires_at > now()
         AND m.status = 'active' AND ${ENTRY} AND d.status = 'active'
-        AND c.status = ANY($2) AND u.status = 'active'`, [sha256(req.cookies[CLINIC_COOKIE]), OPEN_STATUS])).rows[0];
+        AND c.status = ANY($2) AND u.status = 'active' AND NOT u.demo`, [sha256(req.cookies[CLINIC_COOKIE]), OPEN_STATUS])).rows[0];
   if (!r) return null;
   const own = ownPerms(r), act = actPerms(r);
   return {

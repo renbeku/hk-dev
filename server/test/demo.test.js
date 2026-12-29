@@ -2,14 +2,15 @@
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { setup, Client, ENV } from './helpers.js';
+import { setup, Authenticator, Client, cli, ENV, tokenFrom } from './helpers.js';
 import { hmac } from '../src/crypto.js';
+import { checkKey, issueKey } from '../src/clinic-keys.js';
 import { createDemo, countDemo, deleteDemo, listDemo } from '../src/demo.js';
 import { DEMO, drName, firstName } from '../src/names.js';
 import { build, CLINICS, COVERS, PEOPLE, PRODUCTS } from '../demo/data.mjs';
 import * as TEXTS from '../demo/texts.mjs';
 
-let app, db, before0;
+let app, db, before0, admin;
 const U = {}, actor = { role: 'superadmin', id: null };
 const one = async (sql, a) => (await db.query(sql, a)).rows[0];
 /** Число строк во всех таблицах: после удаления демо всё должно вернуться как было. */
@@ -28,6 +29,9 @@ before(async () => {
   }
   // Настоящий человек уже занял ник, который хотел бы демо врач: он остаётся у человека.
   await db.query('UPDATE users SET login = $2 WHERE id = $1', [U['Пациент'].id, PEOPLE[0].login]);
+  const token = tokenFrom(cli('owner-init', 'Gor')), k = new Authenticator(), c = new Client(app);
+  await c.enroll(token, k); await c.enroll(token, new Authenticator());
+  admin = new Client(app); await admin.login(k); await admin.stepup(k);
   before0 = await sizes();
 });
 after(async () => { await app.close(); });
@@ -83,6 +87,42 @@ test('записаться, написать, оставить отзыв, по�
   assert.equal((await one(`SELECT (SELECT count(*) FROM appointments)::int + (SELECT count(*) FROM orders)::int + (SELECT count(*) FROM chats)::int AS n`)).n, 0);
 });
 
+test('панель: демо пациента не записать к настоящему врачу, демо медцентру не дать кабинет, ключ и почту', async () => {
+  const reason = 'Проверка демо', d = await one(`SELECT id FROM users WHERE demo AND role = 'clinic' LIMIT 1`), p = await one(`SELECT id FROM users WHERE demo AND role = 'patient' LIMIT 1`);
+  const at = new Date(Date.now() + 5 * 86400000).toISOString();
+  assert.equal((await admin.post('/api/panel/records', { doctorId: U['Врач'].id, patientId: p.id, startsAt: at, kind: 'offline', reason })).json.error, 'demo_account');
+  const org = { legalName: 'ООО Проверка', timezone: 'Asia/Yerevan', currency: 'USD' };
+  assert.equal((await admin.req('PUT', '/api/panel/clinics/' + d.id, org)).json.error, 'demo_account');
+  assert.equal((await one('SELECT count(*)::int n FROM clinics')).n, 0);
+  assert.equal((await admin.get('/api/panel/clinics/' + d.id)).json.demo, true);
+  assert.equal((await admin.post(`/api/panel/accounts/${d.id}/edit`, { email: 'demo@example.com', reason })).json.error, 'demo_account');
+  // Кабинет успели подключить раньше, и у владельца уже есть ключ: войти по нему нельзя, новый не выдаётся.
+  await db.query(`INSERT INTO clinics(user_id, legal_name, status) VALUES($1, 'Демо', 'active')`, [d.id]);
+  const m = (await db.query(`INSERT INTO clinic_members(clinic_id, role, full_name, position) VALUES($1, 'owner', 'Владелец', 'Владелец') RETURNING *`, [d.id])).rows[0];
+  assert.equal((await admin.post(`/api/panel/clinics/${d.id}/members/${m.id}/key`, { identity: 'meeting' })).json.error, 'demo_account');
+  assert.equal((await admin.post(`/api/panel/clinics/${d.id}/owner`, { name: 'Другой Владелец', phone: '+37499123456', reason })).json.error, 'demo_account');
+  const { code } = await issueKey(db, app.cfg, m, null), enter = () => checkKey(app, { headers: {}, ip: '127.0.0.1' }, code);
+  await assert.rejects(enter(), /bad_key/);
+  await db.query('UPDATE users SET demo = false WHERE id = $1', [d.id]); assert.equal((await enter()).id, m.id, 'ключ верный, вход закрывает именно метка демо'); await db.query('UPDATE users SET demo = true WHERE id = $1', [d.id]);
+  await db.query('DELETE FROM clinic_keys WHERE clinic_id = $1', [d.id]);
+});
+
+test('настоящие впереди демо: лента до конца без пропусков и повторов, капсулы', async () => {
+  const c = U['Пациент'].c, author = U['Врач'].id, real = [];
+  // Три настоящих поста старше всех демо постов, один HealKap и один новее.
+  for (const [days, by] of [[900, author], [901, author], [902, null], [0, author]]) real.push((await one(`INSERT INTO hk_posts(channels, body, audience, recipients, author_id, created_at) VALUES('{feed}', 'Настоящий', '{"type":"all"}', 0, $1, now() - make_interval(days => $2)) RETURNING id`, [by, days])).id);
+  const all = []; let page, before = '';
+  do { page = (await c.get('/api/app/hk/feed?limit=50' + before)).json; all.push(...page); before = '&before=' + encodeURIComponent(page.at(-1)?.created_at); } while (page.length === 50);
+  assert.deepEqual(all.slice(0, 4).map((p) => p.id), [real[3], real[0], real[1], real[2]]);
+  assert.ok(all.slice(4).every((p) => p.author.name.endsWith(DEMO)));
+  assert.equal(new Set(all.map((p) => p.id)).size, all.length); assert.equal(all.length, 4 + (await countDemo(db)).posts);
+  const mine = (await c.get('/api/app/hk/feed?author=' + author)).json; assert.equal(mine.length, 3);
+  const small = (await c.get('/api/app/hk/feed?limit=2')).json, next = (await c.get('/api/app/hk/feed?limit=4&before=' + encodeURIComponent(small[1].created_at))).json;
+  assert.deepEqual([...small, ...next].map((p) => p.id), all.slice(0, 6).map((p) => p.id), 'страница, где настоящие кончаются и начинаются демо');
+  const caps = (await c.get('/api/public/capsules')).json; assert.equal(caps[0].id, author); assert.equal(caps.length, 100); assert.ok(caps.slice(1).every((x) => x.display_name.endsWith(DEMO)));
+  for (const id of real) await db.query('SELECT hk_delete_post($1)', [id]);
+});
+
 test('полный список: каждая строка из базы, ссылки на страницы', async () => {
   const csv = await listDemo(db, 'https://healk.site'), n = await countDemo(db);
   assert.equal(csv.split('\r\n').length, 2 + n.clinics + n.doctors + n.patients + n.products + n.posts + n.comments + n.reviews);
@@ -93,7 +133,15 @@ test('удаление стирает только демо, настоящие 
   const c = U['Пациент'].c, post = await one('SELECT id FROM hk_posts LIMIT 1');
   assert.equal((await c.post(`/api/app/hk/posts/${post.id}/like`, { on: true })).status, 200);
   assert.ok((await c.post(`/api/app/hk/posts/${post.id}/comments`, { body: 'Настоящий комментарий' })).status === 200);
+  // Жалобы: на демо врача, демо пост и демо товар закроются, на настоящего врача останется, решённая не меняется.
+  const doc = await one(`SELECT id FROM users WHERE demo AND role = 'doctor' LIMIT 1`), item = await one('SELECT id FROM products LIMIT 1');
+  const say = async (targetType, targetId) => (await c.post('/api/app/complaints', { targetType, targetId, text: 'Жалоба' })).json.id;
+  const on = [await say('profile', doc.id), await say('content', post.id), await say('product', item.id)], keep = await say('profile', U['Врач'].id), done = await say('user', doc.id);
+  await db.query(`UPDATE complaints SET status = 'appeal' WHERE id = $1`, [on[1]]); await db.query(`UPDATE complaints SET status = 'resolved', resolution = 'Решено' WHERE id = $1`, [done]);
   const n = await deleteDemo(db, { actor });
+  for (const id of on) assert.deepEqual(await one('SELECT status, resolution FROM complaints WHERE id = $1', [id]), { status: 'resolved', resolution: 'Демо данные стёрты, жалоба закрыта' });
+  assert.equal((await one('SELECT status FROM complaints WHERE id = $1', [keep])).status, 'open'); assert.equal((await one('SELECT resolution FROM complaints WHERE id = $1', [done])).resolution, 'Решено');
+  await db.query('DELETE FROM complaints');
   assert.equal(n.patients, 600);
   assert.deepEqual(await sizes(), before0);
   assert.equal(await deleteDemo(db, { actor }), null);

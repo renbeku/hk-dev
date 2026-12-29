@@ -92,12 +92,15 @@ const ROWS = [
 export const SEX = ['Женский', 'Мужской'];
 // Город везде хранится и показывается латиницей (решение владельца от 28.12.2026). Тот же список в auth.js, сверяет test/city.test.js.
 export const CITIES = ['Yerevan', 'Gyumri', 'Vanadzor', 'Vagharshapat', 'Abovyan', 'Kapan', 'Hrazdan', 'Armavir', 'Gavar', 'Artik', 'Charentsavan', 'Sevan', 'Masis', 'Artashat', 'Ijevan', 'Goris', 'Ashtarak', 'Dilijan', 'Jermuk'];
-const TOWN = new Map([['erevan', 'Yerevan'], ['эчмиадзин', 'Vagharshapat'], ['էջմիածին', 'Vagharshapat'], ['echmiadzin', 'Vagharshapat'], ['ejmiatsin', 'Vagharshapat']]);
-for (const row of ROWS) if (CITIES.includes(row[1]) || ['Moscow', 'Saint Petersburg', 'Riga'].includes(row[1])) for (const w of row) TOWN.set(w.toLowerCase(), row[1]);
+/** Написание без учёта регистра, пробелов, дефисов и армянской «և» (заглавными она пишется «ԵՎ»). */
+const cityKey = (s) => String(s ?? '').toLowerCase().replace(/[\s\-\u2010\u2011\u2013\u2014]+/g, ' ').trim().replace(/եւ|եվ/g, 'և');
+/** Все известные написания. Тот же список в миграции 120, сверяет test/city.test.js. */
+export const TOWN = new Map([['erevan', 'Yerevan'], ['эчмиадзин', 'Vagharshapat'], ['էջմիածին', 'Vagharshapat'], ['echmiadzin', 'Vagharshapat'], ['etchmiadzin', 'Vagharshapat'], ['ejmiatsin', 'Vagharshapat']]);
+for (const row of ROWS) if (CITIES.includes(row[1]) || ['Moscow', 'Saint Petersburg', 'Riga'].includes(row[1])) for (const w of row) TOWN.set(cityKey(w), row[1]);
 /** Город латиницей, на каком бы языке его ни ввели. Незнакомый остаётся как есть. */
-export const cityName = (s) => { const v = String(s ?? '').trim(); return TOWN.get(v.toLowerCase()) ?? v; };
+export const cityName = (s) => { const v = String(s ?? '').trim(); return TOWN.get(cityKey(v)) ?? v; };
 /** Все написания города: по ним его находит поиск. */
 export const cityWords = (city) => [...TOWN].filter(([, en]) => en === city).map(([w]) => w).join(' ');
 /** Город уже назван в адресе, пусть и на другом языке: второй раз его не показывают. */
-export const cityInside = (address, city) => { const a = String(address ?? '').toLowerCase(); return !!city && [city.toLowerCase(), ...[...TOWN].filter(([, en]) => en === city).map(([w]) => w)].some((w) => a.includes(w)); };
+export const cityInside = (address, city) => { const a = cityKey(address); return !!city && [cityKey(city), ...[...TOWN].filter(([, en]) => en === city).map(([w]) => w)].some((w) => a.includes(w)); };
 export default ROWS;

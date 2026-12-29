@@ -96,6 +96,11 @@ export async function deleteDemo(db, { actor } = {}) {
     const ids = (await q.query('SELECT id FROM users WHERE demo FOR UPDATE')).rows.map((r) => r.id);
     if (!ids.length) return null;
     const n = await countDemo(q);
+    // Жалобы настоящих людей на демо остаются в истории, но решать по ним больше нечего.
+    await q.query(`UPDATE complaints SET status = 'resolved', resolution = 'Демо данные стёрты, жалоба закрыта' WHERE status IN ('open', 'appeal') AND target_id IN (
+      SELECT id::text FROM users WHERE demo UNION ALL SELECT id::text FROM products WHERE seller_id IN ${DEMO_IDS} UNION ALL SELECT id::text FROM hk_posts WHERE author_id IN ${DEMO_IDS}
+      UNION ALL SELECT id::text FROM user_posts WHERE author_id IN ${DEMO_IDS} UNION ALL SELECT id::text FROM hk_post_comments WHERE user_id IN ${DEMO_IDS} OR post_id IN (SELECT id FROM hk_posts WHERE author_id IN ${DEMO_IDS})
+      UNION ALL SELECT id::text FROM reviews WHERE author_id IN ${DEMO_IDS} OR profile_id IN ${DEMO_IDS})`);
     await q.query(`SELECT hk_delete_post(id) FROM hk_posts WHERE author_id IN ${DEMO_IDS}`);
     await q.query('DELETE FROM clinic_staff WHERE clinic_id = ANY($1) OR doctor_id = ANY($1)', [ids]);
     await del(q, await foreignKeys(q), 'users', 'id', ids);
