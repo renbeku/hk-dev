@@ -17,7 +17,7 @@ export const HK_AVATAR = '/api/public/hk-avatar';
 /** Пост виден человеку в ленте: он в ленте, не скрыт и адресован всем (или лично ему). Пост врача или медцентра виден, пока автор активен и никто из двоих не заблокировал другого. */
 export const VISIBLE = (p, uid) => `'feed' = ANY(${p}.channels) AND NOT EXISTS (SELECT 1 FROM hk_post_hidden h WHERE h.post_id = ${p}.id)
   AND (${p}.audience->>'type' = 'all' OR EXISTS (SELECT 1 FROM hk_deliveries d WHERE d.post_id = ${p}.id AND d.user_id = ${uid}))
-  AND (${p}.author_id IS NULL OR (EXISTS (SELECT 1 FROM users au WHERE au.id = ${p}.author_id AND au.status = 'active') AND NOT EXISTS (SELECT 1 FROM clinics ac WHERE ac.user_id = ${p}.author_id AND ac.status <> 'active')
+  AND (${p}.author_id IS NULL OR (EXISTS (SELECT 1 FROM users au WHERE au.id = ${p}.author_id AND au.status = 'active' AND au.is_open) AND NOT EXISTS (SELECT 1 FROM clinics ac WHERE ac.user_id = ${p}.author_id AND ac.status <> 'active')
     AND NOT EXISTS (SELECT 1 FROM user_blocks ub WHERE (ub.blocker_id = ${p}.author_id AND ub.blocked_id = ${uid}) OR (ub.blocker_id = ${uid} AND ub.blocked_id = ${p}.author_id))))`;
 /** Счётчики поста; $2 — id человека (или NULL для панели). */
 export const COUNTS = (p) => `

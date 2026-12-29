@@ -123,3 +123,20 @@ test('врач не может указать аптеку или лаборат
   const names = good(await doctor.get('/api/app/workplaces/search?q=a')).items; assert.equal(names.length, 0);
   assert.deepEqual(good(await doctor.get('/api/app/workplaces/search?q=la')).items.map((x) => x.id), []); assert.deepEqual(good(await doctor.get('/api/app/workplaces/search?q=al')).items.map((x) => x.id), [X.clinic.id]);
 });
+
+test('режим чтения: аптека и лаборатория открыты сразу, закрытый пациент им не пишет', async () => {
+  const pid = good(await patient.get('/api/app/me')).id;
+  await db.query(`INSERT INTO platform_settings(key, value) VALUES('read_only', '{"enabled":true}') ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`);
+  try {
+    for (const [kind, name] of [['pharmacy', 'Rophar'], ['lab', 'Rolab']]) {
+      const { id, c } = await make(kind, name);
+      assert.equal((await db.query('SELECT is_open FROM users WHERE id = $1', [id])).rows[0].is_open, true);
+      good(await c.post(A + '/branches', { name: 'Второй', address: 'Mashtots 5', phone: '+37477123123', tz: T }));
+      assert.ok(good(await patient.get('/api/app/directory')).some((x) => x.id === id));
+      await db.query('UPDATE users SET opened_at = NULL WHERE id = $1', [pid]);
+      bad(await patient.post('/api/app/chats', { to: id }), 403, 'read_only');
+      await db.query('UPDATE users SET opened_at = now() WHERE id = $1', [pid]);
+      good(await patient.post('/api/app/chats', { to: id }));
+    }
+  } finally { await db.query(`DELETE FROM platform_settings WHERE key = 'read_only'`); await db.query('UPDATE users SET opened_at = now() WHERE id = $1', [pid]); }
+});

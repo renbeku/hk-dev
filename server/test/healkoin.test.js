@@ -94,7 +94,11 @@ test('врач на проверке ждёт одобрения, удалённ
   await coinsTick(app); assert.equal((await inv(d.id)).status, 'waiting', 'пригласивший заблокирован');
   await db.query(`UPDATE users SET status = 'active' WHERE id = $1`, [A.id]);
   await rules({ enabled: false }); await coinsTick(app); assert.equal((await inv(d.id)).status, 'waiting', 'функция выключена');
-  await rules(); await coinsTick(app);
+  // 72 часа считаются от открытия аккаунта: врача только что одобрили, монет ещё нет.
+  await db.query(`UPDATE healkoin_invites SET created_at = now() - interval '5 days', due_at = now() - interval '2 days' WHERE invitee_id = $1`, [d.id]);
+  await db.query('UPDATE users SET opened_at = now() WHERE id = $1', [d.id]);
+  await rules(); await coinsTick(app); assert.equal((await inv(d.id)).status, 'waiting', 'аккаунт открыт меньше 72 часов');
+  await db.query(`UPDATE users SET opened_at = now() - interval '4 days' WHERE id = $1`, [d.id]); await coinsTick(app);
   assert.equal(await balanceOf(db, A.id), was + 100); assert.equal(await balanceOf(db, d.id), 50);
 });
 

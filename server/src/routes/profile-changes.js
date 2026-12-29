@@ -185,7 +185,7 @@ export default async function (app) {
 
   // ---- Панель ----
   app.get('/panel/profile-changes', { preHandler: panel() }, async () => (await db.query(
-    `SELECT r.id, r.user_id, r.data, r.photo IS NOT NULL AS has_photo, r.remove_photo, r.created_at, ${SEEN.profile_change_requests('r')} AS version, u.display_name, u.role, u.city, u.sex, u.login, ${PANEL_PHOTO('u')} AS avatar,
+    `SELECT r.id, r.user_id, r.data, r.photo IS NOT NULL AS has_photo, r.remove_photo, r.created_at, ${SEEN.profile_change_requests('r')} AS version, u.display_name, u.role, u.city, u.sex, u.login, u.is_open AS open, ${PANEL_PHOTO('u')} AS avatar,
             CASE WHEN p.user_id IS NOT NULL THEN array_remove(array_prepend(nullif(p.specialty, ''), p.specialties_extra), NULL) END AS specialties,
             CASE WHEN r.data ? 'page' THEN json_build_object('bio', p.bio, 'experienceYears', p.experience_years, 'address', p.address, 'publicPhone', p.public_phone, 'hours', p.hours, 'languages', p.languages, 'services', p.services) END AS page_now
        FROM profile_change_requests r JOIN users u ON u.id = r.user_id LEFT JOIN profiles p ON p.user_id = r.user_id WHERE r.status = 'pending' ORDER BY r.created_at LIMIT 200`)).rows.map((r) => ({ ...r, data: openRequest(cfg, r.user_id, r.data) })));
@@ -225,7 +225,7 @@ export default async function (app) {
       // Письмо о смене почты: на прежний адрес (если он известен) и на новый.
       const was = await emailOf(q, cfg, uid);
       if (was !== em) { const lang = await userLang(q, uid), m = MAIL[lang].emailChanged(maskEmail(em)); afterCommit(q, () => { if (was) mailAddress(app, was, m, lang); mailAddress(app, em, m, lang); }); }
-      await q.query('UPDATE users SET email_hash = $2, email_enc = $3, email_mask = $4, email_owner_enc = $5 WHERE id = $1', [uid, eh, encrypt(em, cfg.encPublicKey, 'users.email'), maskEmail(em), sealServer(em, cfg.hmacKey, 'users.email')]);
+      await q.query('UPDATE users SET email_hash = $2, email_enc = $3, email_mask = $4, email_owner_enc = $5, email_verified_at = CASE WHEN email_hash = $2 THEN email_verified_at END WHERE id = $1', [uid, eh, encrypt(em, cfg.encPublicKey, 'users.email'), maskEmail(em), sealServer(em, cfg.hmacKey, 'users.email')]);
     }
     // Новое фото заменяет прежнее везде: старое фото страницы профиля удаляется, иначе оно показывалось бы вместо нового.
     if (r.photo) await q.query(`DELETE FROM profile_media WHERE profile_id = $1 AND kind = 'avatar'`, [uid]);

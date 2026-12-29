@@ -2,6 +2,7 @@ import { audit, tx, HttpError, validateReason, personSearch } from '../lib.js';
 import { requireConfirm } from '../guards.js';
 import { notify } from '../notify.js';
 import { openRequest } from '../request-email.js';
+import { SEEN, versionField } from '../seen.js';
 
 const uuid = { type: 'string', format: 'uuid' };
 
@@ -94,16 +95,20 @@ export default async function (app) {
 
   // ---- Регистрации врачей и медцентров: заявка ждёт проверки, войти можно после одобрения ----
   app.get('/registrations', { preHandler: app.panel({ perm: 'verify_review' }), schema: { querystring: { type: 'object', properties: { status: { enum: ['pending', 'approved', 'rejected'] } } } } }, async (req) =>
-    (await db.query(`SELECT r.user_id AS id, r.role, r.data, r.status, r.note, r.created_at, r.decided_at, u.login, u.status AS user_status
-      FROM registration_requests r JOIN users u ON u.id = r.user_id WHERE r.status = $1 ORDER BY r.created_at ${req.query.status === 'pending' || !req.query.status ? 'ASC' : 'DESC'} LIMIT 200`,
+    (await db.query(`SELECT r.user_id AS id, r.role, r.data, r.status, r.note, r.created_at, r.decided_at, ${SEEN.registration_requests('r')} AS version, u.login, u.status AS user_status
+      FROM registration_requests r JOIN users u ON u.id = r.user_id WHERE r.status = $1 AND u.status <> 'deleted' ORDER BY r.created_at ${req.query.status === 'pending' || !req.query.status ? 'ASC' : 'DESC'} LIMIT 200`,
       [req.query.status || 'pending'])).rows.map((r) => ({ ...r, data: openRequest(app.cfg, r.id, r.data) })));
   const decide = (approve) => async (req) => {
     const note = approve ? (req.body?.reason || '').trim().slice(0, 1000) || null : validateReason(req.body?.reason);
     return tx(db, async (q) => {
+      // Врач мог исправить анкету и отправить её снова: решение относится только к той, что видел проверяющий.
+      const seen = (await q.query(`SELECT ${SEEN.registration_requests('r')} AS v FROM registration_requests r JOIN users u ON u.id = r.user_id WHERE r.user_id = $1 AND u.status IN ('pending','rejected') FOR UPDATE`, [req.params.id])).rows[0];
+      if (!seen) throw new HttpError(404, 'not_found');
+      if (req.body?.version && req.body.version !== seen.v) throw new HttpError(409, 'content_changed');
       const r = (await q.query(`UPDATE registration_requests SET status = $2, note = $3, decided_by = $4, decided_at = now()
         WHERE user_id = $1 AND status = ANY($5) RETURNING role`, [req.params.id, approve ? 'approved' : 'rejected', note, req.auth.user.id, approve ? ['pending', 'rejected'] : ['pending']])).rows[0];
       if (!r) throw new HttpError(404, 'not_found');
-      await q.query(`UPDATE users SET status = $2 WHERE id = $1 AND status IN ('pending','rejected')`, [req.params.id, approve ? 'active' : 'rejected']);
+      await q.query(`UPDATE users SET status = $2, opened_at = CASE WHEN $2 = 'active' THEN coalesce(opened_at, now()) ELSE opened_at END WHERE id = $1 AND status IN ('pending','rejected')`, [req.params.id, approve ? 'active' : 'rejected']);
       await audit(q, { req, action: approve ? 'registration.approve' : 'registration.reject', targetType: 'user', targetId: req.params.id, after: { role: r.role }, reason: note || undefined });
       await notify(q, app, req.params.id, approve
         ? { kind: 'registration_approved', title: 'Регистрация одобрена', body: 'Добро пожаловать в HealKap! Ваш профиль проверен и виден пациентам.' }
@@ -111,7 +116,7 @@ export default async function (app) {
       return { ok: true };
     });
   };
-  const decSchema = { params: { type: 'object', properties: { id: uuid } }, body: { type: 'object', properties: { reason: { type: 'string', maxLength: 1000 } } } };
+  const decSchema = { params: { type: 'object', properties: { id: uuid } }, body: { type: 'object', properties: { reason: { type: 'string', maxLength: 1000 }, version: versionField } } };
   app.post('/registrations/:id/approve', { preHandler: app.panel({ perm: 'verify_review' }), schema: decSchema }, decide(true));
   app.post('/registrations/:id/reject', { preHandler: app.panel({ perm: 'verify_review' }), schema: decSchema }, decide(false));
 }

@@ -17,7 +17,7 @@ import { makeCaptcha, captchaHash } from '../captcha.js';
 import { RESERVED, nickAllowed } from './profiles.js';
 import { AVATAR_URL } from './app-avatar.js';
 import { sendMail, mailEnabled } from '../mail.js';
-import { sealRequest } from '../request-email.js';
+import { openRequest, sealRequest } from '../request-email.js';
 import { mailLater, deviceOf } from '../mail-notify.js';
 import { langOf } from '../lang.js';
 import { MAIL } from '../mail-texts.js';
@@ -27,6 +27,7 @@ import { recordInvite } from '../healkoin.js';
 import { checkSignup, codeRoutes, takeSignup } from './login-code.js';
 import { passkeyRoutes } from './app-passkeys.js';
 import { freshIfNoPw } from '../fresh.js';
+import { ACCESS, readOnlyOn } from '../read-only.js';
 
 const uuid = { type: 'string', format: 'uuid' };
 
@@ -92,7 +93,7 @@ export default async function (app) {
       `WITH cur AS (SELECT DISTINCT ON (user_id) user_id, plan_id FROM subscriptions WHERE effective_at <= now() ORDER BY user_id, effective_at DESC)
        SELECT p.user_id AS id, hk_pub_name(u.display_name, u.role) AS display_name, p.kind, p.verified,
               (NOT $1 AND coalesce(o.value, pf.value) = 'true'::jsonb) AS priority
-         FROM profiles p JOIN users u ON u.id = p.user_id AND u.status = 'active'
+         FROM profiles p JOIN users u ON u.id = p.user_id AND u.status = 'active' AND u.is_open
          LEFT JOIN cur ON cur.user_id = p.user_id
          LEFT JOIN plan_features pf ON pf.plan_id = coalesce(cur.plan_id, 'free') AND pf.feature_key = 'capsule.priority'
          LEFT JOIN account_feature_overrides o ON o.user_id = p.user_id AND o.feature_key = 'capsule.priority' AND (o.until IS NULL OR o.until > now())
@@ -167,12 +168,13 @@ export default async function (app) {
   const nameSchema = { type: 'string', maxLength: 40, pattern: "^[A-Za-z]+(?:[ '\\-][A-Za-z]+)*$" };
   // Простые запросы с другого сайта не пройдут: нужен нестандартный заголовок (браузер требует предварительную проверку CORS).
   const csrf = async (req) => { if (req.headers['x-hk-csrf'] !== '1') throw new HttpError(403, 'csrf'); };
-  const meOf = (u) => ({ id: u.id, login: u.login, name: u.display_name, city: u.city, birth: u.birth ? new Date(u.birth).toISOString().slice(0, 10) : null, sex: u.sex, role: u.role, photo: u.photo || null, phoneMask: u.phone_mask || (u.has_phone ? '•••' : null), emailMask: u.email_mask || (u.has_email ? '•••' : null) });
-  const ME_COLS = `id, login, display_name, city, birth, sex, role, status, phone_mask, email_mask, phone_hash IS NOT NULL AS has_phone, email_hash IS NOT NULL AS has_email, ${AVATAR_URL('users')} AS photo`;
+  const meOf = (u) => ({ id: u.id, login: u.login, name: u.display_name, city: u.city, birth: u.birth ? new Date(u.birth).toISOString().slice(0, 10) : null, sex: u.sex, role: u.role, photo: u.photo || null, ...(u.access ? { access: u.access } : {}), phoneMask: u.phone_mask || (u.has_phone ? '•••' : null), emailMask: u.email_mask || (u.has_email ? '•••' : null) });
+  const ME_COLS = `id, login, display_name, city, birth, sex, role, status, phone_mask, email_mask, phone_hash IS NOT NULL AS has_phone, email_hash IS NOT NULL AS has_email, ${AVATAR_URL('users')} AS photo, ${ACCESS('users')} AS access`;
   // Вход только для активных. Заявка врача или медцентра на проверке / отклонена — понятная причина вместо «заблокирован».
   async function statusGate(u) {
     await notDemo(db, u.id);   // в демо аккаунт не входят, даже если у него откуда то есть почта, пароль или ключ
     if (u.status === 'active') return;
+    if (u.role === 'doctor' && ['pending', 'rejected'].includes(u.status) && await readOnlyOn(db)) return;   // входит и читает
     if (u.status === 'pending') throw new HttpError(403, 'pending_review');
     if (u.status === 'rejected') {
       const note = (await db.query('SELECT note FROM registration_requests WHERE user_id = $1', [u.id])).rows[0]?.note || '';
@@ -197,6 +199,11 @@ export default async function (app) {
     return { available: !(await loginBusy(db, l)) };
   });
 
+  /** Врач регистрируется только с 18 лет. */
+  const doctorAge = (birth) => {
+    const bd = new Date(birth + 'T00:00:00Z'), lim = new Date(); lim.setUTCFullYear(lim.getUTCFullYear() - 18);
+    if (isNaN(bd) || bd > lim || bd.getUTCFullYear() < 1900) throw new HttpError(400, 'bad_birth_doctor');
+  };
   app.post('/app/auth/register', {
     preHandler: csrf,
     config: { rateLimit: { max: Math.max(5, Math.floor(cfg.loginRateMax / 2)), timeWindow: '1 minute' } },   // 5 в минуту при обычных настройках
@@ -226,9 +233,7 @@ export default async function (app) {
       if (isNaN(bd) || bd > lim || bd.getUTCFullYear() < 1900) throw new HttpError(400, 'bad_birth');
     } else {
       need(b.last && b.first && b.specialty?.trim() && b.birth, 'bad_request');
-      // Врач регистрируется только с 18 лет.
-      const bd = new Date(b.birth + 'T00:00:00Z'), lim = new Date(); lim.setUTCFullYear(lim.getUTCFullYear() - 18);
-      if (isNaN(bd) || bd > lim || bd.getUTCFullYear() < 1900) throw new HttpError(400, 'bad_birth_doctor');
+      doctorAge(b.birth);
     }
     const em = b.email.trim().toLowerCase(), eh = hmac(cfg.hmacKey, 'email:' + em);
     // Без пароля входят кодом из письма и ключом. Почта не подтверждена или письма выключены: такой человек потом не вошёл бы.
@@ -236,6 +241,7 @@ export default async function (app) {
     if (!b.password && !mailEnabled(cfg)) throw new HttpError(503, 'mail_off');
     if (b.signup) await checkSignup(db, b.signup, eh, role); else await checkCaptcha(b);   // почта подтверждена кодом: человек уже прошёл проверку
     const pwHash = b.password ? await hashPassword(b.password) : null;
+    const reading = await readOnlyOn(db);   // режим чтения: пациента откроют шаги, врача проверка
     const u = await tx(db, async (q) => {
       await q.query('SELECT pg_advisory_xact_lock(hashtext($1))', ['app-register']);
       if (RESERVED.has(b.login)) throw new HttpError(400, 'login_reserved');
@@ -244,10 +250,10 @@ export default async function (app) {
       if (b.signup) await takeSignup(q, b.signup, eh, role);
       const name = [b.last, b.first, b.mid].filter(Boolean).join(' ');
       const r = (await q.query(
-        `INSERT INTO users(role, status, display_name, login, pw_hash, birth, sex, city, email_hash, email_enc, email_mask, email_owner_enc)
-         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING ${ME_COLS}`,
+        `INSERT INTO users(role, status, display_name, login, pw_hash, birth, sex, city, email_hash, email_enc, email_mask, email_owner_enc, opened_at, email_verified_at)
+         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,CASE WHEN $13 THEN NULL ELSE now() END,CASE WHEN $14 THEN now() END) RETURNING ${ME_COLS}`,
         [role, pro ? 'pending' : 'active', name, b.login, pwHash, b.birth, role === 'patient' ? b.sex : null, cityName(b.city),
-          eh, encrypt(em, cfg.encPublicKey, 'users.email'), maskEmail(em), sealServer(em, cfg.hmacKey, 'users.email')])).rows[0];
+          eh, encrypt(em, cfg.encPublicKey, 'users.email'), maskEmail(em), sealServer(em, cfg.hmacKey, 'users.email'), pro || reading, !!b.signup])).rows[0];
       await q.query('INSERT INTO user_consents(user_id, version, lang) VALUES($1,$2,$3)', [r.id, b.consent.version, b.consent.lang]);
       await recordInvite(q, r.id, b.ref);   // пришёл по приглашению: HealKoin, если функция включена
       if (pro) {
@@ -260,10 +266,10 @@ export default async function (app) {
       await audit(q, { req, actor: r.id, action: 'app.register', targetType: 'user', targetId: r.id, after: { login: b.login, method: 'login', role, pending: pro, consent: b.consent.version, consentLang: b.consent.lang } });
       return r;
     });
-    if (pro) return { ok: true, pending: true };   // сеанса нет: войти можно после одобрения
+    if (pro && !reading) return { ok: true, pending: true };   // сеанса нет: войти можно после одобрения
     const s = await createSession(db, cfg, req, u.id, 'app');
     reply.setCookie(APP_COOKIE, s.token, appCookie());
-    return { ok: true, me: meOf(u) };
+    return { ok: true, ...(pro ? { pending: true } : {}), me: meOf(u) };
   });
 
   app.post('/app/auth/login', {
@@ -549,6 +555,32 @@ export default async function (app) {
     // Общий вход медцентра в кабинете закрывается через столько же минут, что и у сотрудников.
     if (u.role !== 'clinic') return meOf(u);
     return { ...meOf(u), lockMinutes: (await db.query('SELECT lock_minutes FROM clinics WHERE user_id = $1', [u.id])).rows[0]?.lock_minutes ?? 5 };
+  });
+  // Анкета врача: пока её проверяют, она видна ему, а отклонённую он исправляет и отправляет снова.
+  app.get('/app/me/registration', auth(), async (req) => {
+    const r = (await db.query('SELECT status, note, data, created_at FROM registration_requests WHERE user_id = $1', [req.auth.user.id])).rows[0];
+    if (!r) throw new HttpError(404, 'not_found');
+    const { email, ...form } = openRequest(cfg, req.auth.user.id, r.data) || {};
+    return { status: r.status, note: r.status === 'rejected' ? r.note || '' : '', form, sentAt: r.created_at };
+  });
+  app.post('/app/me/registration', { ...auth(), config: { rateLimit: { max: 5, timeWindow: '10 minutes' } }, schema: { body: { type: 'object', required: ['last', 'first', 'birth', 'city', 'specialty'], additionalProperties: false, properties: {
+    last: nameSchema, first: nameSchema, mid: { anyOf: [nameSchema, { type: 'string', maxLength: 0 }] }, birth: { type: 'string', format: 'date' }, city: { ...plain(80), minLength: 1 },
+    specialty: { ...plain(80), minLength: 1 }, experience: { type: 'integer', minimum: 0, maximum: 70 }, license: plain(80), about: text(1000) } } } }, async (req) => {
+    const b = req.body, me = req.auth.user.id, city = cityName(b.city), name = [b.last, b.first, b.mid].filter(Boolean).join(' ');
+    if (!b.specialty.trim()) throw new HttpError(400, 'bad_request');
+    doctorAge(b.birth);
+    return tx(db, async (q) => {
+      // Замок на анкете: одобрить или отклонить её в это же время нельзя.
+      const r = (await q.query(`SELECT r.data FROM registration_requests r JOIN users u ON u.id = r.user_id WHERE r.user_id = $1 AND r.status = 'rejected' AND u.status = 'rejected' FOR UPDATE`, [me])).rows[0];
+      if (!r) throw new HttpError(409, 'not_rejected');
+      const { email } = r.data;   // почта в анкете уже зашифрована, её отсюда не меняют
+      const data = { name, city, email, birth: b.birth, license: (b.license || '').trim(), about: (b.about || '').trim(), specialty: b.specialty.trim(), experience: b.experience ?? null };
+      await q.query(`UPDATE users SET status = 'pending', display_name = $2, birth = $3, city = $4 WHERE id = $1`, [me, name, b.birth, city]);
+      await q.query('UPDATE profiles SET specialty = $2, experience_years = $3, bio = $4, updated_at = now() WHERE user_id = $1', [me, data.specialty, data.experience, data.about]);
+      await q.query(`UPDATE registration_requests SET status = 'pending', note = NULL, decided_by = NULL, decided_at = NULL, created_at = now(), data = $2 WHERE user_id = $1`, [me, JSON.stringify(data)]);
+      await audit(q, { req, action: 'registration.resubmit', targetType: 'user', targetId: me });
+      return { ok: true, pending: true };
+    });
   });
   // Язык, выбранный в приложении: на нём приходят push, уведомления и письма (lang.js).
   app.post('/app/me/lang', { ...auth(), schema: { body: { type: 'object', required: ['lang'], additionalProperties: false, properties: { lang: { type: 'string', pattern: '^[a-z]{2}$' } } } } }, async (req) => {
