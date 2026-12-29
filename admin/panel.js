@@ -684,22 +684,16 @@ window.addEventListener('popstate', (e) => { if (!state.me) return; depth = Math
   }, { passive: true });
 })();
 
-// Шапка закреплена сверху (panel.css): при прокрутке вниз плавно прячется, при прокрутке вверх или у самого верха — появляется.
-// Небольшие движения пальца не считаются (порог 6 px), иначе шапка мигала бы.
+// Шапка закреплена сверху и при листании не меняется (panel.css): под неё подкладывается фон страницы, обрезанный по размеру шапки.
+const topUnder = () => {
+  const top = document.querySelector('header.top'); if (!top) return;
+  const on = window.scrollY > 0; top.classList.toggle('hk-under', on); if (!on) return;
+  const r = top.getBoundingClientRect(), W = document.documentElement.clientWidth;
+  for (const [k, v] of [['h', r.bottom], ['l', Math.max(0, r.left - 12)], ['r', Math.max(0, W - r.right - 12)]]) top.style.setProperty('--top-' + k, v + 'px');
+};
 (() => {
-  let lastY = window.scrollY, raf = 0;
-  const upd = () => {
-    raf = 0; const y = Math.max(0, window.scrollY), dy = y - lastY, top = document.querySelector('header.top');
-    if (!top) { lastY = y; return; }
-    // Подложка (hk-stuck) включается только когда шапка возвращается поверх прокрученной страницы, и гаснет у верха.
-    // Пока шапка уходит, подложку не трогаем: иначе на долю секунды было видно тёмную полосу.
-    if (y < 40) top.classList.remove('hk-away', 'hk-stuck');
-    else if (dy > 6) top.classList.add('hk-away');
-    else if (dy < -6) top.classList.remove('hk-away'), top.classList.add('hk-stuck');
-    else return;   // движение меньше порога — ждём, пока наберётся
-    lastY = y;
-  };
-  window.addEventListener('scroll', () => { if (!raf) raf = requestAnimationFrame(upd); }, { passive: true });
+  let raf = 0; const go = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; topUnder(); }); };
+  window.addEventListener('scroll', go, { passive: true }); window.addEventListener('resize', go);
 })();
 
 async function render() {
@@ -708,7 +702,7 @@ async function render() {
   const groups = GROUPS.filter((g) => !g.top && g.pages.some(visible));
   const cur = groupOf(state.page) || { id: null, pages: [state.page] };   // HealKap и «Мониторинг» вне меню: открываются из шапки
   const tabs = h('nav', { class: 'tabs' + (groups.length > 5 ? ' many' : '') }, groups.map((g) => { const label = g.id === 'system' && !own(state.me) ? 'Профиль' : g.label; return h('button', { class: cur.id === g.id ? 'on' : '', 'aria-label': label, title: label, onclick: () => go(g.pages.find(visible)) }, icon(g.id === 'system' && !own(state.me) ? 'lock' : g.icon, 22), h('span', {}, (TAB_SHORT[window.HK_PANEL_LANG] || {})[label] || label)); }));
-  requestAnimationFrame(() => { if ((window.HK_PANEL_LANG || 'ru') !== 'ru') fitTabs(tabs); fitTitle(); });
+  requestAnimationFrame(() => { if ((window.HK_PANEL_LANG || 'ru') !== 'ru') fitTabs(tabs); fitTitle(); topUnder(); });
   const title = state.page === 'home' ? (own(state.me) ? 'Супер админ' : state.me.head ? 'Главный админ' : 'Админ') : PAGE_DEFS[state.page].title;
   const seg = cur.pages.filter(visible);
   $app.replaceChildren(h('div', { class: 'shell' }, h('aside', { class: 'side' }, h('div', { class: 'brand' }, logo()), tabs, sideActions(groups.length > 5)),

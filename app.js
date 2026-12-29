@@ -377,7 +377,7 @@ $id('doctorList').addEventListener('click', e => {
   else hkChatWithUser(nickHit.id, '', nickHit.avatar, nickHit.nick);
 });
 renderChips(); renderDoctors();
-input.addEventListener('input', renderDoctors);
+input.addEventListener('input', () => { renderDoctors(); $id('searchScroll').scrollTop = 0; });   // новый поиск виден с начала
 const revWord = n => n % 10 === 1 && n % 100 !== 11 ? 'отзыв' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? 'отзыва' : 'отзывов';
 
 /* Справочник с сервера: одобренные врачи и медцентры. Индекс в DOCS — id в интерфейсе, uid — id на сервере. */
@@ -804,7 +804,7 @@ function marketList() {
   return marketSort === 'new' ? list : list.sort((a, b) => !!a.demo - !!b.demo || String(a.currency).localeCompare(String(b.currency)) || (a.price - b.price) * dir);
 }
 function resetMarket() { marketInput.value = ''; activeCat = 'Все'; marketSort = 'new'; renderMarket(); }
-marketInput.addEventListener('input', () => { renderMarket(); });
+marketInput.addEventListener('input', () => { renderMarket(); $id('marketScroll').scrollTop = 0; });
 marketInput.addEventListener('keydown', e => { if (e.key === 'Enter') marketInput.blur(); });
 $id('marketClear').addEventListener('click', e => { e.preventDefault(); marketInput.value = ''; renderMarket(); marketInput.focus(); });
 $id('products').addEventListener('click', e => { if (e.target.closest('[data-market-reset]')) resetMarket(); });
@@ -1015,62 +1015,31 @@ document.querySelectorAll('.scroll > .topbar').forEach(tb => {
   while (wrap.nextElementSibling && wrap.nextElementSibling.matches('.stories,.chips,.search-row,.online-row')) wrap.appendChild(wrap.nextElementSibling);
 });
 
-/* Лента: строки с названием нет, капсулы стоят сразу под часами и не двигаются. Верх экрана одинаков в любом месте ленты:
-   под капсулами лежит тот же фон платформы (копия .bg, совпадает с ним точка в точку), и посты уходят под него.
-   В самом верху копия не нужна (.hk-under снят), поэтому при оттягивании ленты вниз двойного фона не видно. */
-(() => {
-  const sc = document.querySelector('#screen-feed > .scroll'), bg = document.querySelector('.phone > .bg');
-  if (!sc || !bg) return;
-  const wrap = document.createElement('div'), under = document.createElement('div'), copy = document.createElement('div');
-  wrap.className = 'fixhead feed-top'; under.className = 'ft-under'; copy.className = 'bg'; under.setAttribute('aria-hidden', 'true');
-  under.appendChild(copy); wrap.appendChild(under); sc.prepend(wrap);
-  while (wrap.nextElementSibling && wrap.nextElementSibling.matches('.stories')) wrap.appendChild(wrap.nextElementSibling);
-  const fit = () => {
-    const a = under.getBoundingClientRect(), b = bg.getBoundingClientRect(), top = bg.parentElement.getBoundingClientRect().top; if (!a.width || !b.width) return;
-    Object.assign(copy.style, { left: b.left - a.left + 'px', top: b.top - top + 'px', width: b.width + 'px', height: b.height + 'px' });
-  };
-  const upd = () => wrap.classList.toggle('hk-under', sc.scrollTop > 0);
-  sc.addEventListener('scroll', upd, { passive: true });
-  if (window.ResizeObserver) { const ro = new ResizeObserver(fit); ro.observe(bg); ro.observe(under); } else addEventListener('resize', fit);
-  addEventListener('screen', () => { fit(); upd(); }); fit();
-})();
+/* Лента: строки с названием нет, капсулы стоят сразу под часами. */
+{ const sc = document.querySelector('#screen-feed > .scroll'), wrap = document.createElement('div');
+  wrap.className = 'fixhead feed-top'; sc.prepend(wrap);
+  while (wrap.nextElementSibling && wrap.nextElementSibling.matches('.stories')) wrap.appendChild(wrap.nextElementSibling); }
 
-/* Закреплённая шапка экрана при прокрутке (как в панели): вниз — заголовок и кнопки плавно уходят,
-   вверх или у самого верха — возвращаются. Бегущие капсулы, чипсы и поиск (если они есть на экране) остаются и поднимаются к верху;
-   где их нет, уходит вся шапка. Сдвиг — только transform и прозрачность: список под шапкой не прыгает. */
+/* Верх экрана при листании не двигается, не прячется и не темнеет (решение владельца от 29.12.2026), на всех экранах одинаково:
+   под шапкой лежит тот же фон платформы (копия .bg, совпадает с ним точка в точку), и содержимое уходит под него.
+   В самом верху копия не нужна (.hk-under снят), поэтому при оттягивании экрана вниз двойного фона не видно. */
 (() => {
-  const probe = document.createElement('div');
-  probe.style.cssText = 'position:fixed;top:0;height:0;padding-top:env(safe-area-inset-top);visibility:hidden;pointer-events:none';
-  document.body.appendChild(probe);
-  const shiftOf = (fh) => {
-    const tb = fh.querySelector(':scope > .topbar');
-    const rest = [...fh.children].find((c) => c !== tb && c.offsetHeight > 0 && c.childElementCount + (c.matches('label') ? 1 : 0) > 0);
-    if (!rest) { fh.classList.add('hk-solo'); return fh.offsetHeight + 24; }
-    fh.classList.remove('hk-solo');
-    return Math.max(0, rest.offsetTop - probe.offsetHeight - 10);
-  };
-  const st = new WeakMap();
-  const upd = (sc) => {
-    const fh = sc.querySelector(':scope > .fixhead'); if (!fh) return;
-    const s = st.get(sc) || { y: 0 }; st.set(sc, s); s.raf = 0;
-    const y = Math.max(0, sc.scrollTop), dy = y - s.y;
-    // hk-stuck — тёмная подложка под шапкой, когда под ней прокрученный список (видна с фото-фоном).
-    // Где капсулы остаются наверху, подложка держится всё время; где уходит вся шапка — только когда она вернулась.
-    if (y < 40) fh.classList.remove('hk-away', 'hk-stuck');
-    else if (dy > 6) { if (!fh.classList.contains('hk-away')) { fh.style.setProperty('--hk-shift', shiftOf(fh) + 'px'); fh.classList.add('hk-away'); if (!fh.classList.contains('hk-solo')) fh.classList.add('hk-stuck'); } }
-    else if (dy < -6) fh.classList.remove('hk-away'), fh.classList.add('hk-stuck');
-    else return;   // движение меньше порога — ждём, пока наберётся
-    s.y = y;
-  };
+  const bg = document.querySelector('.phone > .bg'); if (!bg) return;
   document.querySelectorAll('.screen > .scroll').forEach((sc) => {
-    if (!sc.querySelector(':scope > .fixhead:not(.feed-top)')) return;
-    sc.addEventListener('scroll', () => { if (sc.scrollLeft) sc.scrollLeft = 0;   // экран не уезжает вбок (подложка шапки шире экрана)
-      const s = st.get(sc) || { y: 0 }; st.set(sc, s); if (!s.raf) s.raf = requestAnimationFrame(() => upd(sc)); }, { passive: true });
+    const wrap = sc.querySelector(':scope > .fixhead'); if (!wrap) return;
+    const under = document.createElement('div'), copy = document.createElement('div');
+    under.className = 'ft-under'; copy.className = 'bg'; under.setAttribute('aria-hidden', 'true'); under.appendChild(copy); wrap.prepend(under);
+    // Место экрана (scr, sc) берём без сдвига, через offset: fit работает и пока экран ещё въезжает сбоку.
+    const scr = sc.parentElement, fit = () => {
+      const s = sc.getBoundingClientRect(), w = wrap.getBoundingClientRect(), b = bg.getBoundingClientRect(), p = bg.parentElement.getBoundingClientRect(); if (!w.width || !b.width) return;
+      Object.assign(under.style, { left: s.left - w.left + 'px', width: s.width + 'px' });
+      Object.assign(copy.style, { left: b.left - p.left - scr.offsetLeft - scr.clientLeft - sc.offsetLeft + 'px', top: b.top - p.top - scr.offsetTop - scr.clientTop - sc.offsetTop + 'px', width: b.width + 'px', height: b.height + 'px' });
+    };
+    const upd = () => { if (sc.scrollLeft) sc.scrollLeft = 0; wrap.classList.toggle('hk-under', sc.scrollTop > 0); };   // экран не уезжает вбок
+    sc.addEventListener('scroll', upd, { passive: true });
+    if (window.ResizeObserver) { const ro = new ResizeObserver(fit); ro.observe(bg); ro.observe(wrap); } else addEventListener('resize', fit);
+    addEventListener('screen', () => { if (sc.parentElement.classList.contains('active')) { fit(); upd(); } }); fit();
   });
-  // На другой экран — шапка снова видна.
-  addEventListener('screen', () => document.querySelectorAll('.fixhead.hk-away').forEach((f) => f.classList.remove('hk-away')));
-  // Вернулись на экран, прокрученный вниз, — подложка на месте.
-  addEventListener('screen', () => document.querySelectorAll('.screen.active > .scroll').forEach((sc) => sc.querySelector(':scope > .fixhead:not(.feed-top)')?.classList.toggle('hk-stuck', sc.scrollTop >= 40)));
 })();
 
 /* свайп от левого края вправо = назад */
