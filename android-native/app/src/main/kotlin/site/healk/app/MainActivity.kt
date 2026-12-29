@@ -144,7 +144,7 @@ class MainActivity : FragmentActivity() {
         val page = Nav.stack.lastOrNull(); val here = if (page is Route.Person) -1 else Nav.tab
         if (page == null || page.withBar()) Row(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(horizontal = 26.dp, vertical = 14.dp).fillMaxWidth().height(74.dp).glass(RoundedCornerShape(50), Color(0xF20B0B0C)).padding(horizontal = 9.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
             val unread = list?.sumOf { it.unread } ?: 0
-            listOf(R.drawable.ic_nav_menu to tr("Лента"), R.drawable.ic_nav_search to tr("Поиск"), R.drawable.ic_nav_grid to tr("Маркетплейс"), R.drawable.ic_nav_chat to tr("Сообщения"), R.drawable.ic_nav_user to tr("Профиль и настройки")).forEachIndexed { i, (ic, t) ->
+            listOf(R.drawable.ic_nav_menu to tr("Лента"), R.drawable.ic_nav_search to tr("Поиск"), R.drawable.ic_nav_grid to tr("HealMarket"), R.drawable.ic_nav_chat to tr("Сообщения"), R.drawable.ic_nav_user to tr("Профиль и настройки")).forEachIndexed { i, (ic, t) ->
                 Box(Modifier.size(70.dp, 58.dp).tap(label = t) { Nav.tab(i) }, Alignment.Center) { Ic(ic, 34.dp, if (here == i) Blue else White); if (i == 3 && unread > 0) Count(unread, Modifier.align(Alignment.TopEnd).offset((-9).dp, 5.dp)) }
             }
         }
@@ -156,7 +156,7 @@ class MainActivity : FragmentActivity() {
     is Route.Person -> PersonScreen(r.id); is Route.Post -> PostScreen(r.id); is Route.Room -> RoomScreen(r.id); is Route.PeerInfo -> PeerScreen(r.id); is Route.Product -> ProductScreen(r.id)
     is Route.Legal -> LegalView(r.kind) { Nav.back() }; is Route.Review -> ReviewScreen(r); is Route.Photo -> PhotoScreen(r)
     is Route.PostForm -> PostFormScreen(r.post); Route.MyPage -> MyPageScreen(); Route.Schedule -> ScheduleScreen(); Route.Diplomas -> DiplomasScreen(); Route.MyPosts -> MyPostsScreen(); Route.MyGoods -> MyGoodsScreen(); Route.Sales -> SalesScreen(); Route.Subscription -> SubscriptionScreen()
-    Route.Hk -> HealKapScreen(); Route.Notes -> NotesScreen(); Route.Appts -> ApptsScreen(); Route.Docs -> DocsScreen(); Route.Favs -> FavsScreen(); Route.Orders -> OrdersScreen(); Route.Cart -> CartScreen(); Route.Edit -> EditScreen()
+    Route.Hk -> HealKapScreen(); Route.Notes -> NotesScreen(); Route.Appts -> ApptsScreen(); Route.Docs -> DocsScreen(); Route.Favs -> FavsScreen(); Route.Orders -> OrdersScreen(); Route.HealPay -> HealPayScreen(); Route.Cart -> CartScreen(); Route.Edit -> EditScreen()
     Route.Security -> SecurityScreen(); Route.Encryption -> EncryptionScreen(); Route.Privacy -> PrivacyScreen(); Route.Devices -> DevicesScreen(); Route.PushPrefs -> PushPrefsScreen(); Route.Language -> Page(tr("Язык")) { Gap(6.dp); LangList() }
 }
 

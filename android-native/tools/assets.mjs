@@ -30,6 +30,7 @@ const EXTRA = {
   steth: '<g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.500H4.800v5a4.700 4.700 0 0 0 9.400 0v-5H13"/><path d="M9.500 13.200v2.300a4.700 4.700 0 0 0 9.400 0v-2"/><circle cx="18.900" cy="11.300" r="2.200"/></g>',
   clinic: line('M5 20.500V6.500A2 2 0 0 1 7 4.500h10a2 2 0 0 1 2 2v14M3 20.500h18M12 8v5M9.500 10.500h5M10 20.500v-3.500h4v3.500', 1.7),
   badge: line('M12 4l2.4 5 5.600.8-4 3.900.9 5.500-4.900-2.600-4.900 2.600.9-5.500-4-3.900 5.600-.8z', 1.7),
+  coin: '<g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M9.5 8.5v7M14.5 8.5v7M9.5 12h5"/></g>',
   minus: line('M5 12h14', 2.2), back0: line('M9 5H20a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H9L2.500 12zM12 9.500l5 5M17 9.500l-5 5', 1.7), finger: line('M7 19c1.500-2 2-4 2-7a3 3 0 0 1 6 0c0 3-.3 5.500-1.500 8.500M4.500 16c.8-1.500 1-2.700 1-4a6.500 6.500 0 0 1 11-4.700M18.300 10c.2.700.2 1.300.2 2 0 2.500-.2 4.800-.8 7M12 12c0 4-.7 6.500-2.200 9', 1.6),
 };
 const attrs = (s) => Object.fromEntries([...s.matchAll(/([\w-]+)="([^"]*)"/g)].map((m) => [m[1], m[2]]));

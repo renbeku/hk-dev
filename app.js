@@ -29,9 +29,15 @@ const rateLine = d => d.reviews ? `<em class="rate">${icon('star')} ${Number(d.r
 const rate = d => d.reviews ? `рейтинг <em class="rate">${d.rating} ${icon('star')}</em>` : 'рейтинга пока нет';
 /* Фото в круге: под ним всегда буквы (или значок), поэтому круг не бывает пустым. Пока фото грузится, видны буквы;
    загрузилось: буквы убираются совсем и не просвечивают сквозь прозрачное фото; не пришло: убирается само фото.
-   src уже безопасен для атрибута. Адреса, которые в этом запуске загрузились, показываем сразу, чтобы при перерисовке буквы не мелькали. */
+   src уже безопасен для атрибута. Адреса, которые в этом запуске загрузились, показываем сразу, чтобы при перерисовке буквы не мелькали.
+   Срок хранения фото вышел и оно едет заново: через четверть секунды возвращаются буквы. */
 const PH_OK = new Set();
-const phAva = (src, attrs, fallback) => `<img${attrs} src="${src}" data-ph="${PH_OK.has(src.replace(/&amp;/g, '&')) ? 'ok' : 'wait'}">${fallback}`;
+let phTimer = 0;
+const phLate = () => { phTimer = 0; document.querySelectorAll('[data-ph="ok"]').forEach(im => { im.dataset.ph = 'wait'; }); };
+const phAva = (src, attrs, fallback) => {
+  const ok = PH_OK.has(src.replace(/&amp;/g, '&')); if (ok) { clearTimeout(phTimer); phTimer = setTimeout(phLate, 250); }
+  return `<img${attrs} src="${src}" data-ph="${ok ? 'ok' : 'wait'}">${fallback}`;
+};
 document.addEventListener('load', e => {
   const im = e.target; if (!im.dataset || !im.dataset.ph) return;
   PH_OK.add(im.getAttribute('src')); if (im.nextElementSibling) im.nextElementSibling.remove(); im.removeAttribute('data-ph');
@@ -494,7 +500,7 @@ function fillProfile(d) {
     <article class="review glass" data-review="${r.id}">
       <div class="review-head">
         <span class="ava">${(i => (RV_PHOTO.test(r.photo || '') ? phAva(r.photo, ' alt="" loading="lazy"', i) : i))(`<i class="rv-ini">${E((r.author || '?')[0])}</i>`)}</span>
-        <span class="who"><b>${E(r.author)}</b><small>${r.kind === 'order' ? 'Покупка в маркетплейсе' : r.kind === 'visit' ? 'Приём подтверждён документом' : r.kind === 'appointment' ? (d.org ? 'Визит в медцентр' : 'Приём у врача') : 'Отзыв'}</small></span>
+        <span class="who"><b>${E(r.author)}</b><small>${r.kind === 'order' ? 'Покупка в HealMarket' : r.kind === 'visit' ? 'Приём подтверждён документом' : r.kind === 'appointment' ? (d.org ? 'Визит в медцентр' : 'Приём у врача') : 'Отзыв'}</small></span>
       </div>
       <p data-no-i18n>${E(r.body).replace(/\n/g, '<br>')}</p>
       <div class="review-foot"><span>${ago(r.created_at)}</span>${stars(r.rating, 'Оценка:')}</div>

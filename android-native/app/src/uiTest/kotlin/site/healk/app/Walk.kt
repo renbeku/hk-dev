@@ -2,6 +2,7 @@ package site.healk.app
 
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.hasScrollAction
@@ -11,6 +12,7 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
@@ -42,12 +44,18 @@ class Walk(private val ui: ComposeTestRule, private val base: String, private va
     /** Нажать на надпись: сначала ищется точная, потом часть. */
     fun tap(t: String) {
         see(t); val n = listOf(hasText(t) and hasClickAction(), hasText(t, substring = true) and hasClickAction(), hasText(t, substring = true)).first { find(it) }
-        ui.onAllNodes(n).onLast().let { x -> runCatching { x.performScrollTo() }; lift(x); x.performClick() }; ui.waitForIdle()
+        ui.onAllNodes(n).onLast().let { x -> runCatching { x.performScrollTo() }; still(x); lift(x); x.performClick() }; ui.waitForIdle()
+    }
+    /** Клавиатура выезжает дольше, чем прокручивается список, и возвращает его к полю ввода: ждём, пока кнопка остановится на виду, как ждёт человек. */
+    private fun still(x: SemanticsNodeInteraction) {
+        if (!find(isFocused() and hasSetTextAction())) return
+        fun place() = x.fetchSemanticsNode().boundsInRoot
+        repeat(20) { val was = place(); Thread.sleep(150); ui.waitForIdle(); if (place() == was && runCatching { x.assertIsDisplayed() }.isSuccess) return; runCatching { x.performScrollTo() }; ui.waitForIdle() }
     }
     private fun lift(x: SemanticsNodeInteraction) { if (under(x)) { ui.onAllNodes(hasScrollAction()).onLast().performTouchInput { swipeUp(centerY, centerY - 240 * density) }; ui.waitForIdle() } }
     /** Надпись под нижней панелью вкладок: человек сначала подвинул бы список. */
     private fun under(x: SemanticsNodeInteraction): Boolean {
-        val bar = ui.onAllNodes(hasContentDescription("Маркетплейс") and hasClickAction()).fetchSemanticsNodes(false).firstOrNull() ?: return false
+        val bar = ui.onAllNodes(hasContentDescription("HealMarket") and hasClickAction()).fetchSemanticsNodes(false).firstOrNull() ?: return false
         return x.fetchSemanticsNode().boundsInRoot.let { it.bottom > bar.boundsInRoot.top && it.height > 0 && it.top < bar.boundsInRoot.bottom }
     }
     fun press(d: String) { wait(d) { find(hasContentDescription(d)) }; ui.onAllNodes(hasContentDescription(d)).onLast().let { n -> runCatching { n.performScrollTo() }; if (d == "Комментарии") lift(n); n.performClick() }; ui.waitForIdle() }
@@ -82,7 +90,7 @@ class Walk(private val ui: ComposeTestRule, private val base: String, private va
         // Врач медцентра с кабинетом: запись ждёт подтверждения
         clear("Врач, клиника, город или @ник"); type("Врач, клиника, город или @ник", "David"); see("Найдено: 1"); tap("Dr David"); tap("Запись на приём"); see("День"); tap(wait { times() }); tap("Записаться на"); see("Мои записи"); see("Ожидает подтверждения"); shot("12-ожидает"); home()
         // Маркет
-        press("Маркетплейс"); see("Тонометр автоматический"); shot("13-маркет"); tap("Тонометр автоматический"); see("Продавец"); shot("14-товар"); tap("В корзину ·"); tap("Перейти в корзину"); see("Оформить заказ"); shot("15-корзина"); tap("Оформить заказ"); see("Получение"); type("Адрес", "Ереван, улица Абовяна, 1"); shot("16-оформление"); tap("Подтвердить заказ"); see("Заказ оформлен"); tap("Мои заказы"); see("Ждёт продавца"); tap("Подробнее"); shot("17-заказы"); home()
+        press("HealMarket"); see("Тонометр автоматический"); shot("13-маркет"); tap("Тонометр автоматический"); see("Продавец"); shot("14-товар"); tap("В корзину ·"); tap("Перейти в корзину"); see("Оформить заказ"); shot("15-корзина"); tap("Оформить заказ"); see("Получение"); type("Адрес", "Ереван, улица Абовяна, 1"); shot("16-оформление"); tap("Подтвердить заказ"); see("Заказ оформлен"); tap("Мои заказы"); see("Ждёт продавца"); tap("Подробнее"); shot("17-заказы"); home()
         // Переписка с врачом, у которого открыто веб приложение
         tool("state", "login" to "aram")
         press("Поиск"); clear("Врач, клиника, город или @ник"); type("Врач, клиника, город или @ник", "Aram"); see("Найдено: 1"); tap("Dr Aram"); press("Написать"); see("сквозным шифрованием"); type("Сообщение", "Здравствуйте! Давление 135 на 85."); press("Отправить"); wait("доставка") { Thread.sleep(700); runCatching { tool("read", "login" to "aram", "peer" to login).items().any { it.at("p").text("body").startsWith("Здравствуйте") } }.getOrDefault(false) }
@@ -91,7 +99,7 @@ class Walk(private val ui: ComposeTestRule, private val base: String, private va
         // Уведомления и настройки
         press("Уведомления"); see("Уведомления"); shot("21-уведомления"); back()
         press("Профиль и настройки"); see("Моё"); shot("22-настройки")
-        for ((row, seen, name) in listOf(Triple("Мои документы", "Документов пока нет", "23-документы"), Triple("Избранные врачи", "Dr Aram", "24-избранные"), Triple("Изменить данные", "Отправить на проверку", "25-данные"), Triple("Пароль и безопасность", "Сохранить пароль", "26-безопасность"), Triple("Шифрование переписки", "Создать код восстановления", "27-шифрование"), Triple("Конфиденциальность", "Писать мне по нику", "28-конфиденциальность"), Triple("Связанные устройства", "Это устройство", "29-устройства"), Triple("Язык", "English", "30-язык"))) { tap(row); see(seen); shot(name); back() }
+        for ((row, seen, name) in listOf(Triple("Мои документы", "Документов пока нет", "23-документы"), Triple("Избранные врачи", "Dr Aram", "24-избранные"), Triple("HealPay", "Что такое HealKoin", "24-healpay"), Triple("Изменить данные", "Отправить на проверку", "25-данные"), Triple("Пароль и безопасность", "Сохранить пароль", "26-безопасность"), Triple("Шифрование переписки", "Создать код восстановления", "27-шифрование"), Triple("Конфиденциальность", "Писать мне по нику", "28-конфиденциальность"), Triple("Связанные устройства", "Это устройство", "29-устройства"), Triple("Язык", "English", "30-язык"))) { tap(row); see(seen); shot(name); back() }
         tap("Язык"); tap("Հայերեն"); wait("армянский") { find(hasText("Լեզու")) }; press("Հետ"); shot("32-настройки-hy"); tap("Լեզու"); tap("Русский"); back()
         // Блокировка экрана и выход
         ui.runOnUiThread { Hk.stage = Hk.Stage.LOCKED }; see("Введите код пароль"); shot("33-блокировка"); code("111222"); see("Неверный код пароль"); code("258025"); leave()
@@ -121,7 +129,7 @@ class Walk(private val ui: ComposeTestRule, private val base: String, private va
         enter("Врач", tool("person", "role" to "doctor", "pro" to true).text("login")); shot("62-лента")
         press("Новый пост"); see("Отправить на проверку"); shot("63-новый-пост"); back()
         press("Профиль и настройки"); see("Работа"); see("Терапевт, стаж 8 лет"); shot("64-настройки")
-        for ((row, seen, name) in listOf(Triple("Моя страница", "Услуги", "65-страница"), Triple("Мой график", "Календарь", "66-график"), Triple("Дипломы и сертификаты", "Пока ничего нет", "67-дипломы"), Triple("Мои посты", "Постов пока нет", "68-посты"), Triple("Мои товары", "товаров по вашему тарифу", "69-товары"), Triple("Заказы покупателей", "Активных заказов нет", "70-заказы"), Triple("Изменить данные", "Дополнительные специальности", "71-данные"), Triple("Подписка", "Pro", "72-подписка"))) { tap(row); see(seen); shot(name); back() }
+        for ((row, seen, name) in listOf(Triple("Моя страница", "Услуги", "65-страница"), Triple("Мой график", "Календарь", "66-график"), Triple("Дипломы и сертификаты", "Пока ничего нет", "67-дипломы"), Triple("HealPay", "Что такое HealKoin", "67-healpay"), Triple("Мои посты", "Постов пока нет", "68-посты"), Triple("Мои товары", "товаров по вашему тарифу", "69-товары"), Triple("Заказы покупателей", "Активных заказов нет", "70-заказы"), Triple("Изменить данные", "Дополнительные специальности", "71-данные"), Triple("Подписка", "Pro", "72-подписка"))) { tap(row); see(seen); shot(name); back() }
         // Врач отправляет пост, меняет описание и добавляет специальность, закрывает день для записи
         tap("Мои посты"); press("Новый пост"); type("О чём хотите рассказать?", "Приём по субботам с девяти утра"); tap("Отправить на проверку"); see("Приём по субботам"); see("На проверке"); shot("75-пост-на-проверке"); home()
         tap("Моя страница"); type("О себе", "Принимаю взрослых."); tap("Отправить на проверку"); see("Изменения на проверке"); shot("76-страница-на-проверке"); back()
