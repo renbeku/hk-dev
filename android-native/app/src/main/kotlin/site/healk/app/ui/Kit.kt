@@ -192,13 +192,14 @@ enum class Kind { BLUE, GLASS, RED }
 /** Метка демо аккаунта в конце имени, короткое имя её не теряет. */
 const val DEMO = " · Демо"
 fun docName(kind: String, name: String): String = if (kind != "doctor" || name.startsWith("Dr ")) name else name.removeSuffix(DEMO).trim().split(Regex("\\s+")).let { p -> "Dr " + if (p.size > 1) p[1] + " " + p[0] else p[0] } + if (name.endsWith(DEMO)) DEMO else ""
-fun initials(name: String): String = name.removePrefix("Dr ").split(' ').filter { it.isNotEmpty() }.take(2).joinToString("") { it.take(1).uppercase() }
+fun initials(name: String): String = name.removePrefix("Dr ").split(' ').map { w -> w.dropWhile { !it.isLetterOrDigit() } }.filter { it.isNotEmpty() }.take(2).joinToString("") { it.take(1).uppercase() }
 
 @Composable fun Avatar(name: String, url: String?, size: Dp = 45.dp, ring: Boolean = false, online: Boolean = false) = Box(Modifier.size(size)) {
     val pad = if (ring) maxOf(2.dp, size * .035f) else 0.dp
     Box(Modifier.fillMaxSize().then(if (ring) Modifier.background(Gold, CircleShape).padding(pad) else Modifier).clip(CircleShape).background(Brush.verticalGradient(listOf(Color(0xFF5E5E63), Color(0xFF3A3A3D)))), Alignment.Center) {
-        Txt(initials(name), (size.value * .34f).sp, weight = FontWeight.SemiBold, lines = 1)
-        Hk.url(url)?.let { AsyncImage(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+        val src = Hk.url(url); var shown by remember(src) { mutableStateOf(false) }   // буквы видны, пока фото не пришло: сквозь прозрачное фото они бы просвечивали
+        if (!shown) Txt(initials(name), (size.value * .34f).sp, weight = FontWeight.SemiBold, lines = 1)
+        src?.let { AsyncImage(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, onSuccess = { shown = true }) }
     }
     if (online) Box(Modifier.align(Alignment.BottomEnd).size(maxOf(11.dp, size * .2f)).clip(CircleShape).background(Color.Black).padding(2.dp).clip(CircleShape).background(Green))
 }

@@ -18,7 +18,7 @@ export default async function (el, { alive }) {
     const open = orders.filter(isOpen), done = orders.filter((o) => !isOpen(o));
     const t = (k, label, n) => html`<button class="chip ${tab === k ? 'on' : ''}" data-tab="${k}" aria-pressed="${tab === k}">${label} ${n}</button>`;
     const list = tab === 'open' ? open : done;
-    draw(el, html`<header class="head"><div><h1>Заказы</h1><p class="muted">Заказы и товары медцентра в маркетплейсе HealKap</p></div></header><div class="chips">${t('open', tr('В работе'), open.length)}${t('done', tr('Завершённые'), done.length)}${t('goods', tr('Товары'), my.products.length)}</div>
+    draw(el, html`<header class="head"><div><h1>Заказы</h1><p class="muted">Заказы и товары медцентра в HealMarket</p></div></header><div class="chips">${t('open', tr('В работе'), open.length)}${t('done', tr('Завершённые'), done.length)}${t('goods', tr('Товары'), my.products.length)}</div>
       ${tab === 'goods' ? goodsList(my) : list.length ? html`<div class="orders">${list.map(order)}</div>` : html`<section class="card">${empty(tab === 'open' ? tr('Заказов в работе нет') : tr('Завершённых заказов нет'))}</section>`}`);
   }
   const open = (p) => { form = true; goodsForm(el, my, p, (changed) => { form = false; render(); if (changed) load().catch(() => {}); }); $('#view').scrollTop = 0; };

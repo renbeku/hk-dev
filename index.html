@@ -11,7 +11,7 @@
 <meta name="apple-mobile-web-app-title" content="HealKap">
 <meta name="application-name" content="HealKap">
 <meta name="format-detection" content="telephone=no">
-<meta name="description" content="HealKap, социальная сеть врачей и пациентов: записи на приём, мессенджер, маркетплейс">
+<meta name="description" content="HealKap, социальная сеть врачей и пациентов: записи на приём, мессенджер, HealMarket">
 <link rel="manifest" href="assets/healkap.webmanifest">
 <link rel="icon" type="image/png" sizes="32x32" href="assets/icons/heart-32.png">
 <link rel="apple-touch-icon" sizes="180x180" href="assets/icons/heart-180.png">
@@ -224,6 +224,7 @@
           <button class="set-row patient-only" data-action="cab" data-cab="mydocs"><span class="set-ico"><svg><use href="#i-folder"/></svg></span><b>Мои документы</b><small id="cntDocs"></small><svg class="row-chev"><use href="#i-chev"/></svg></button>
           <button class="set-row patient-only" data-action="cab" data-cab="favorites"><span class="set-ico"><svg><use href="#i-heart"/></svg></span><b>Избранные врачи</b><small id="cntFav"></small><svg class="row-chev"><use href="#i-chev"/></svg></button>
           <button class="set-row" data-action="cab" data-cab="orders"><span class="set-ico"><svg><use href="#i-bag"/></svg></span><b>Мои заказы</b><small id="cntOrd"></small><svg class="row-chev"><use href="#i-chev"/></svg></button>
+          <button class="set-row" data-action="cab" data-cab="coins"><span class="set-ico"><svg viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M9.5 8.5v7M14.5 8.5v7M9.5 12h5"/></g></svg></span><b data-no-i18n>HealPay</b><small id="cntCoin" data-no-i18n></small><svg class="row-chev"><use href="#i-chev"/></svg></button>
         </div>
 
         <h4 class="tg-h set-h">Аккаунт</h4>
@@ -306,7 +307,7 @@
         <header class="topbar">
           <button class="icon-btn glass" data-action="back" aria-label="Назад"><svg><use href="#i-back"/></svg></button>
           <h1 class="set-title">Мои заказы</h1>
-          <span class="top-actions"><button class="icon-btn glass" data-action="market" aria-label="Маркетплейс"><svg><use href="#i-bag"/></svg></button></span>
+          <span class="top-actions"><button class="icon-btn glass" data-action="market" aria-label="HealMarket"><svg><use href="#i-bag"/></svg></button></span>
         </header>
         <div id="ordList"></div>
       </div>
@@ -360,7 +361,7 @@
       <div class="scroll">
         <header class="topbar">
           <button class="icon-btn glass" data-action="back" aria-label="Назад"><svg><use href="#i-back"/></svg></button>
-          <h1 class="set-title" data-no-i18n>HealKoin</h1>
+          <h1 class="set-title" data-no-i18n>HealPay</h1>
           <span class="top-actions"></span>
         </header>
         <div id="cnBody"></div>
@@ -478,11 +479,11 @@
       </div>
     </section>
 
-    <!-- MARKET -->
+    <!-- HealMarket -->
     <section class="screen" id="screen-market" data-screen="market">
       <div class="scroll" id="marketScroll">
         <header class="topbar">
-          <h1 class="logo">Маркетплейс</h1>
+          <h1 class="logo">HealMarket</h1>
           <div class="top-actions"><button class="icon-btn glass notif-btn" aria-label="Уведомления"><svg><use href="#i-bell"/></svg><i class="notif-badge" hidden></i></button>
             <button class="icon-btn glass" id="mFilterBtn" data-set="mfilter" aria-label="Фильтры"><svg><use href="#i-filter"/></svg><span class="cart-count" id="mFilterDot">1</span></button>
             <button class="icon-btn glass favs-btn" aria-label="Избранное"><svg><use href="#i-heart"/></svg><span class="cart-count" id="favCount">0</span></button>
@@ -653,7 +654,7 @@
     <nav class="bottom-nav glass" aria-label="Навигация">
       <button aria-label="Лента" data-action="home"><svg><use href="#i-nav-menu"/></svg></button>
       <button aria-label="Поиск" data-action="search"><svg><use href="#i-nav-search"/></svg></button>
-      <button aria-label="Маркетплейс" data-action="market"><svg><use href="#i-nav-grid"/></svg></button>
+      <button aria-label="HealMarket" data-action="market"><svg><use href="#i-nav-grid"/></svg></button>
       <button aria-label="Сообщения" title="Сообщения" data-action="chats"><svg><use href="#i-nav-chat"/></svg></button>
       <button aria-label="Профиль и настройки" data-action="settings"><svg><use href="#i-nav-user"/></svg></button>
     </nav>
