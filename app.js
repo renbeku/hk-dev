@@ -235,7 +235,7 @@ function renderStories() {
 }
 renderStories();
 // Перешли на другой экран: через минуту после прошлой смены показываем следующих демо. На открытом экране состав не меняется.
-addEventListener('screen', () => { if (Date.now() - rowAt > 60000 && DOCS.some(d => d.demo)) { rowTurn++; renderStories(); } });
+addEventListener('screen', () => { if (Date.now() - rowAt > 60000 && DOCS.some(d => d.demo)) { rowTurn++; renderStories(); renderPromo(); } });
 
 
 
@@ -775,14 +775,18 @@ const pEsc = t => String(t == null ? '' : t).replace(/[&<>"']/g, c => ({ '&': '&
 const sellerOf = p => (typeof DOCS !== 'undefined' && DOCS.find(d => d.uid === p.seller.uid))
   || { id: [...p.seller.uid].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7), uid: p.seller.uid, short: pEsc(p.seller.name), full: pEsc(p.seller.name), photo: p.seller.avatar || undefined, verified: p.seller.verified, notInCatalog: true };
 const sellerAttrs = s => s.notInCatalog ? `data-action="page-uid" data-uid="${s.uid}"` : `data-action="profile" data-doc="${s.id}"`;
-/* бегущая строка маркетплейса: товары продавцов на тарифе Pro (не больше трёх от одного продавца) */
+/* Бегущая строка HealMarket: товары продавцов на тарифе Pro, не больше трёх от одного. Свободные места, как в рядах «Ленты», занимают демо товары. */
+let promoOn = false;
+addEventListener('screen', e => { if (e.detail === 'market' && !promoOn) { promoOn = true; renderPromo(); } });
 function renderPromo() {
+  if (!promoOn) return;   // до первого захода в HealMarket строку не рисуем: её фото зря грузились бы при запуске
   const used = {};
   const list = PRODUCTS.filter(p => p.promo).filter(p => { used[p.seller.uid] = (used[p.seller.uid] || 0) + 1; return used[p.seller.uid] <= 3; });
-  $id('marketStories').innerHTML = list.map(p => `
+  const demo = PRODUCTS.filter(p => p.demo), n = Math.min(demo.length, Math.max(0, ROW_MAX - list.length));
+  $id('marketStories').innerHTML = list.concat(Array.from({ length: n }, (_, i) => demo[(rowTurn * n + i) % demo.length])).map(p => `
   <button class="story glass promo" data-promo="${p.id}">
-    <span class="s-ava"><img src="${pImg(p)}" alt=""></span>
-    <span class="s-txt"><b data-no-i18n>${pEsc(p.title)}</b><small><em>${rub(p.price, p.currency)}</em>${p.oldPrice ? ` <s>${rub(p.oldPrice, p.currency)}</s>` : ''}</small></span>
+    <span class="s-ava"><img src="${pImg(p)}" alt="" loading="lazy"></span>
+    <span class="s-txt"><b>${p.demo ? `<span class="nm-demo"><span data-no-i18n>${pEsc(p.title)}</span><i class="me-tag">Демо</i></span>` : `<span data-no-i18n>${pEsc(p.title)}</span>`}</b><small><em>${rub(p.price, p.currency)}</em>${p.oldPrice ? ` <s>${rub(p.oldPrice, p.currency)}</s>` : ''}</small></span>
   </button>`).join('');
 }
 // Категории маркетплейса приходят с сервера (те же, что в форме товара).
