@@ -26,7 +26,7 @@
   };
 
   let MY = null, delArm = null, loadedAt = 0, seq = 0;
-  // Плюс в ленте и строка «Мои посты» в настройках видны только тому, кто сейчас может публиковать (.post-only в стилях).
+  // Строка «Мои посты» в настройках видна только тому, кто сейчас может публиковать (.post-only в стилях).
   const access = () => document.documentElement.classList.toggle('can-post', isPro() && !!(MY && MY.can));
   async function load() {
     const uid = window.HK_UID, my = ++seq;
@@ -90,7 +90,7 @@
       hap('success'); $('shClose').click(); say('Пост отправлен на проверку'); load();
     } catch (x) { $('ptSave').disabled = false; err(errText(x)); }
   });
-  for (const id of ['ptAdd', 'feedAdd']) $(id).addEventListener('click', () => openForm(null));
+  $('ptAdd').addEventListener('click', () => openForm(null));
   document.addEventListener('click', async e => {
     const rm = e.target.closest('[data-pt-rm]');
     if (rm) { F.photos = F.photos.filter(x => x !== rm.dataset.ptRm); $('ptPhotos').innerHTML = photos(); return; }

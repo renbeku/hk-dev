@@ -1,7 +1,7 @@
-/* Уведомления: колокольчик в шапке пяти главных экранов меню. Сюда приходит всё от системы — решения модерации, записи на приём,
+/* Уведомления: колокольчик в шапке «Сообщений», других мест у него нет. Сюда приходит всё от системы — решения модерации, записи на приём,
    тариф, блокировка, ответы на комментарии — у пациента, врача и медцентра. Красная точка с числом — непрочитанные. */
 (() => {
-  const btns = [...document.querySelectorAll('.notif-btn')];   // «Лента», «Маркетплейс» и «Сообщения»
+  const btns = [...document.querySelectorAll('.notif-btn')];   // только «Сообщения»
   if (!btns.length) return;
   const H = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const api = (method, url, data) => fetch('/api' + url, { method, credentials: 'same-origin', headers: { 'x-hk-csrf': '1', ...(data ? { 'content-type': 'application/json' } : {}) }, body: data ? JSON.stringify(data) : undefined })
@@ -40,7 +40,7 @@
     const d = new Date(t), today = new Date(); today.setHours(0, 0, 0, 0);
     return d >= today ? 'Сегодня' : d >= today - 864e5 ? 'Вчера' : d >= today - 6 * 864e5 ? 'Последние 7 дней' : 'Раньше';
   };
-  const paint = () => btns.forEach(btn => { const badge = btn.querySelector('.notif-badge'); badge.hidden = !unread; badge.textContent = unread > 99 ? '99+' : unread || ''; btn.setAttribute('aria-label', unread ? `Уведомления: ${unread} новых` : 'Уведомления'); });
+  const paint = () => { btns.forEach(btn => { const badge = btn.querySelector('.notif-badge'); badge.hidden = !unread; badge.textContent = unread > 99 ? '99+' : unread || ''; btn.setAttribute('aria-label', unread ? `Уведомления: ${unread} новых` : 'Уведомления'); }); window.hkUnread && window.hkUnread(unread); };   // число входит в счётчик на «Сообщениях» и на иконке приложения
   async function count() {
     if (!signedIn()) { unread = 0; known = null; return paint(); }
     try {

@@ -907,9 +907,11 @@
     const cb = e.target.closest('[data-callback]');
     if (cb) { e.stopPropagation(); e.preventDefault(); active = chats.find(c => String(c.doc) === cb.dataset.callback) || active; const cd = callTarget(active); if (cd) startCall(cd, cb.dataset.video === '1'); }
   }, true);
-  // Счётчик непрочитанных на кнопке «Сообщения» в нижнем меню и на иконке приложения (экран «Домой»).
+  // Счётчик на кнопке «Сообщения» в нижнем меню и на иконке приложения (экран «Домой»): непрочитанные сообщения и уведомления вместе.
+  let notes = 0;
+  window.hkUnread = n => { notes = n; syncUnread(); };   // notifs.js: пришло уведомление или его прочитали
   function syncUnread() {
-    const n = chats.reduce((s, c) => s + (c.unread || 0), 0);
+    const msgs = chats.reduce((s, c) => s + (c.unread || 0), 0), n = msgs + notes;
     const btn = document.querySelector('.bottom-nav [data-action="chats"]'); if (!btn) return;
     let b = btn.querySelector('.nav-badge');
     if (!b) { b = document.createElement('i'); b.className = 'nav-badge'; btn.appendChild(b); }
