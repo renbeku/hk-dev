@@ -194,8 +194,8 @@
 
   // Настройки → Конфиденциальность: кто может написать мне по нику и кого я заблокировал(а).
   async function privacySheet() {
-    let pol = 'all', list = [], cpol = 'all', open = [], quiet = [];
-    try { [pol, list, cpol, open, quiet] = await Promise.all([srvApi('GET', '/app/me/dm-policy').then(x => x.policy), srvApi('GET', '/app/blocks'), srvApi('GET', '/app/me/calls-policy').then(x => x.policy), window.HK_ROLE === 'patient' ? srvApi('GET', '/app/me/clinic-access') : null, srvApi('GET', '/app/me/greetings')]); } catch (e) { toast(errText(e)); return; }
+    let pol = 'all', list = [], cpol = 'all', open = [], quiet = [], labs = [];
+    try { [pol, list, cpol, open, quiet, labs] = await Promise.all([srvApi('GET', '/app/me/dm-policy').then(x => x.policy), srvApi('GET', '/app/blocks'), srvApi('GET', '/app/me/calls-policy').then(x => x.policy), window.HK_ROLE === 'patient' ? srvApi('GET', '/app/me/clinic-access') : null, srvApi('GET', '/app/me/greetings'), window.HK_ROLE === 'patient' ? srvApi('GET', '/app/me/result-access') : []]); } catch (e) { toast(errText(e)); return; }
     const isPat = true;   // поиск по нику и переписка — у всех аккаунтов приложения
     window.openSheet('Конфиденциальность', `<div class="st-list">
       ${isPat ? `<div class="st-row"><div><b>Писать мне по нику</b></div><i class="switch${pol === 'all' ? ' on' : ''}" data-dm-sw></i></div>
@@ -204,6 +204,8 @@
       ${open ? `<h4 class="st-h">Доступ медцентров к моим данным</h4>
       <div class="st-list">${open.length ? open.map(c => `<div class="st-row"><div><b data-no-i18n>${H(c.name)}</b><small>Видит дату рождения, пол и город</small></div><button class="st-out" data-unshare="${H(c.id)}" data-org="${H(c.org || '')}" data-name="${H(c.name)}">Отозвать</button></div>`).join('')
         : '<div class="st-row"><div><small>Вы никому не открыли эти данные</small></div></div>'}</div>` : ''}
+      ${labs.length ? `<h4 class="st-h">Результаты анализов</h4>
+      <div class="st-list">${labs.map(c => `<div class="st-row"><div><b data-no-i18n>${H(c.name)}</b><small>Может присылать вам результаты</small></div><button class="st-out" data-res-off="${H(c.id)}" data-name="${H(c.name)}">Отозвать</button></div>`).join('')}</div>` : ''}
       ${quiet.length ? `<h4 class="st-h">Поздравления от медцентров</h4>
       <div class="st-list">${quiet.map(c => `<div class="st-row"><div><b data-no-i18n>${H(c.name)}</b><small>Вы отказались от поздравлений</small></div><button class="st-out" data-greet-on="${H(c.id)}">Снова получать</button></div>`).join('')}</div>` : ''}
       <h4 class="st-h">Заблокированные</h4>
@@ -240,6 +242,13 @@
       window.openSheet('Отозвать доступ', `<p class="sh-note">${us.dataset.org === 'lab' ? `Лаборатория «${H(us.dataset.name)}» больше не увидит дату рождения, пол и город из вашего аккаунта. Записи на анализы останутся.` : `Медцентр «${H(us.dataset.name)}» больше не увидит дату рождения, пол и город из вашего аккаунта. Записи на приём останутся.`}</p>
         <div class="sh-acts"><button type="button" class="st-btn st-red" data-unshare-ok="${H(us.dataset.unshare)}">Отозвать</button><button type="button" class="st-btn" data-privacy>Отмена</button></div>`, 'privacy'); return;
     }
+    const ro = e.target.closest('[data-res-off]');
+    if (ro) {
+      window.openSheet('Отозвать разрешение', `<p class="sh-note">Лаборатория «${H(ro.dataset.name)}» больше не сможет присылать вам результаты анализов. Файлы, которые уже пришли, останутся у вас.</p>
+        <div class="sh-acts"><button type="button" class="st-btn st-red" data-res-off-ok="${H(ro.dataset.resOff)}">Отозвать</button><button type="button" class="st-btn" data-privacy>Отмена</button></div>`, 'privacy'); return;
+    }
+    const rk = e.target.closest('[data-res-off-ok]');
+    if (rk) { try { await srvApi('DELETE', '/app/me/result-access/' + rk.dataset.resOffOk); if (window.hkResults) window.hkResults.changed(rk.dataset.resOffOk); toast('Разрешение отозвано'); privacySheet(); } catch (er) { toast(errText(er)); } return; }
     const uo = e.target.closest('[data-unshare-ok]');
     if (uo) { try { await srvApi('DELETE', '/app/me/clinic-access/' + uo.dataset.unshareOk); toast('Доступ отозван'); privacySheet(); } catch (er) { toast(errText(er)); } return; }
     const ub = e.target.closest('[data-unblock]');
@@ -1200,6 +1209,24 @@
     menuFor = { c, mi, m, o };
     window.openSheet('Сообщение', `<div class="st-list msg-acts">${acts.map(([k, t]) => `<button class="st-row" data-msg-act="${k}"><div><b>${t}</b></div></button>`).join('')}</div>`, 'msgmenu');
   }
+  /* Отправить готовый файл в чат врачу или медцентру: человек выбирает, кому. В списке те, с кем он переписывается, его записи и избранное. */
+  let sendAsk = null;
+  window.hkSendFile = (file, title) => {
+    const shut = new Set(chats.filter(x => x.blocked).map(peerOf)), ids = [...chats.filter(x => x.srv && !x.pending && !x.request).map(peerOf), ...(window.hkMyDoctors ? window.hkMyDoctors() : [])];
+    const list = [...new Set(ids)].map(u => u && !shut.has(u) && DOCS.find(k => k.uid === u)).filter(d => d && !d.demo);
+    if (!list.length) return toast('Сначала начните переписку с врачом, потом отправьте файл');
+    sendAsk = { file, to: null };
+    window.openSheet(title, `<div class="st-list fwd-list">${list.map(d => `<button class="st-row fwd-row" data-send-to="${d.uid}"><span class="fwd-ava">${avaOf(d)}</span><span class="fwd-name"><b>${d.org ? d.full : d.short}</b><small>${d.spec || ''}</small></span><i class="fwd-ck"></i></button>`).join('')}</div>
+      <button class="st-btn st-blue fwd-go" id="sendGo" type="button" disabled>Отправить</button>`, 'forward');
+  };
+  document.addEventListener('click', e => {
+    const r = e.target.closest('[data-send-to]');
+    if (r && sendAsk) { sendAsk.to = r.dataset.sendTo; document.querySelectorAll('[data-send-to]').forEach(x => x.classList.toggle('on', x === r)); $('sendGo').disabled = false; return; }
+    if (e.target.closest('#sendGo') && sendAsk && sendAsk.to) {
+      const uid = sendAsk.to, f = sendAsk.file; sendAsk = null; closeSheet2();
+      openServerChat({ uid }).then(() => { const c = chatOf('u:' + uid); if (c && c.sid) srvSendFile(c, f, /^image\//.test(f.type) ? 'photo' : 'doc'); });
+    }
+  });
   const closeSheet2 = () => { const x = $('shClose'); if (x) x.click(); };
   function fwdPicker(c, o) {
     const list = chats.filter(x => x.srv && x.sid && !isHK(x)).sort((a, b) => (b === c) - (a === c) || ((b.msgs.at(-1) || {}).t - (a.msgs.at(-1) || {}).t) || 0);

@@ -2,7 +2,7 @@
 // Шифровать может любой, у кого есть публичный ключ; расшифровать — только владелец приватного.
 // Формат: v1.<эфемерный публичный ключ>.<iv>.<шифртекст+тег>, всё в base64url.
 import {
-  generateKeyPairSync, createPublicKey, createPrivateKey, diffieHellman, hkdfSync,
+  generateKeyPairSync, verify, createPublicKey, createPrivateKey, diffieHellman, hkdfSync,
   randomBytes, createCipheriv, createDecipheriv, createHash, createHmac, timingSafeEqual,
 } from 'node:crypto';
 
@@ -76,4 +76,10 @@ export function openServer(token, secret, aad = '') {
     d.setAAD(Buffer.from(aad)); d.setAuthTag(buf.subarray(buf.length - 16));
     return Buffer.concat([d.update(buf.subarray(0, buf.length - 16)), d.final()]).toString('utf8');
   } catch { return null; }
+}
+
+/** Подпись ключом HKS (ECDSA P-256, открытый ключ в сыром виде). Неверный ключ или подпись: ошибка или false. */
+export function signedBy(sigPub, text, proof) {
+  const p = Buffer.from(sigPub, 'base64'), key = createPublicKey({ format: 'jwk', key: { kty: 'EC', crv: 'P-256', x: p.subarray(1, 33).toString('base64url'), y: p.subarray(33, 65).toString('base64url') } });
+  return verify('sha256', Buffer.from(text), { key, dsaEncoding: 'ieee-p1363' }, Buffer.from(proof, 'base64'));
 }

@@ -33,7 +33,7 @@ class UpdateTest {
         createContext("/") { x -> val b = if (x.requestURI.path.endsWith("latest.json")) """{"version":"$version","size":${apk.size},"sha256":"$sum"}""".toByteArray() else apk; x.sendResponseHeaders(200, b.size.toLong()); x.responseBody.use { it.write(b) } }; start() }
     private val ours = Update.ours
 
-    @Before fun before() { Update.ours = { _, _ -> true }; ui.runOnUiThread { Update.feed = "http://127.0.0.1:${web.address.port}/"; Update.status = Update.Status.IDLE; Update.next = null; Hk.pref("updlater", null) } }
+    @Before fun before() { Update.ours = { _, _ -> true }; ui.runOnUiThread { Nav.reset(); Update.feed = "http://127.0.0.1:${web.address.port}/"; Update.status = Update.Status.IDLE; Update.next = null; Hk.pref("updlater", null) } }
     @After fun after() { web.stop(0); Update.ours = ours; ui.runOnUiThread { Update.feed = ""; Update.status = Update.Status.OFF; Update.next = null } }
     private fun wait(s: Update.Status) = ui.waitUntil(10_000) { ui.waitForIdle(); Update.status == s }
     private fun check() { ui.runOnUiThread { Hk.go { Update.check(true) } } }

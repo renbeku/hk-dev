@@ -35,7 +35,7 @@ private const val MAX_TESTS = 30
 @Composable fun LabSheet(d: JsonElement, names: List<String> = emptyList(), onClose: () -> Unit) {
     val id = d.text("id"); var menu by remember { mutableStateOf<JsonElement?>(null) }; var err by remember { mutableStateOf<String?>(null) }; var n by remember { mutableIntStateOf(0) }; var keep by remember { mutableStateOf(names) }
     var branch by remember { mutableStateOf("") }; var on by remember { mutableStateOf<Set<String>>(emptySet()) }; var q by remember { mutableStateOf("") }
-    var time by remember { mutableStateOf(false) }; var data by remember { mutableStateOf<JsonElement?>(null) }; var day by remember { mutableIntStateOf(0) }; var at by remember { mutableStateOf<String?>(null) }; var consent by remember { mutableStateOf(false) }; var busy by remember { mutableStateOf(false) }
+    var time by remember { mutableStateOf(false) }; var data by remember { mutableStateOf<JsonElement?>(null) }; var day by remember { mutableIntStateOf(0) }; var at by remember { mutableStateOf<String?>(null) }; var consent by remember { mutableStateOf(false) }; var files by remember { mutableStateOf(false) }; var busy by remember { mutableStateOf(false) }
     fun fits(t: JsonElement, b: String) = t.strings("branches").let { it.isEmpty() || b in it }
     val tests = menu?.list("tests").orEmpty().filter { fits(it, branch) }; val picked = tests.filter { it.text("id") in on }
     LaunchedEffect(n) { err = null; menu = null
@@ -80,7 +80,8 @@ private const val MAX_TESTS = 30
                     Txt(tr("Изменить"), 14.sp, Blue, FontWeight.SemiBold) }
                 if (booked) Empty(tr("У вас уже есть запись в эту лабораторию. Сначала отмените её")) else if (days.isEmpty()) Empty(tr("Свободного времени для записи пока нет"))
                 else { DayTime(days, day, at, null, { day = it; at = null }) { at = it }
-                    m.at("share")?.let { ShareBlock(it, "Разрешаю лаборатории «{1}» видеть мои дату рождения, пол и город из аккаунта HealKap", consent, onClose) { x -> consent = x } } }
+                    m.at("share")?.let { ShareBlock(it, "Разрешаю лаборатории «{1}» видеть мои дату рождения, пол и город из аккаунта HealKap", consent, onClose) { x -> consent = x } }
+                    if (m.bool("results")) { Gap(10.dp); Block { SwitchRow(null, tr("Разрешаю лаборатории «{1}» присылать мне результаты анализов в HealKap", d.title()), tr("Записаться можно и без этого. Отозвать можно в настройках."), files, last = true) { files = it } }; if (m.at("share") == null) Link(tr("Политика конфиденциальности"), size = 13.sp) { onClose(); Nav.go(Route.Legal("privacy")) } } }
             }
         }
         Gap(14.dp); val dt = days.getOrNull(day)?.let { LocalDate.parse(it.text("day")) }
@@ -89,8 +90,8 @@ private const val MAX_TESTS = 30
             busy = true; val label = dayName(dt!!).replaceFirstChar { it.lowercase() } + ", " + slot.text("t")
             Hk.act({ busy = false }, mapOf("already_booked" to "У вас уже есть запись в эту лабораторию. Сначала отмените её", "patient_busy" to "На это время у вас уже есть другая запись")) {
                 try {
-                    Hk.api.post("/app/labs/$id/appointments", obj("branchId" to branch, "tests" to picked.map { it.text("id") }, "at" to at, "share" to if (consent) obj("clinicId" to id, "version" to Legal.version, "lang" to I18n.lang) else null))
-                    Hk.say(tr("Заявка отправлена: {1}. Лаборатория её подтвердит", label)); onClose(); Cache.drop("appts"); Nav.go(Route.Appts)
+                    Hk.api.post("/app/labs/$id/appointments", obj("branchId" to branch, "tests" to picked.map { it.text("id") }, "at" to at, "share" to if (consent) obj("clinicId" to id, "version" to Legal.version, "lang" to I18n.lang) else null, "results" to if (files && menu.bool("results")) obj("version" to Legal.version, "lang" to I18n.lang) else null))
+                    Hk.say(tr("Заявка отправлена: {1}. Лаборатория её подтвердит", label)); onClose(); Cache.drop("appts"); Cache.drop("resask:$id"); Nav.go(Route.Appts)
                 } catch (e: HkError) { if (!changed(e)) { turn++; throw e } }
             }
         }

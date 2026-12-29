@@ -373,3 +373,5 @@ body:has(>#upd>*) .login{align-items:flex-start;padding:76px 0 16px}body:has(>#u
 /* Во время разговора в переписке окно звонка наверху: строка ввода внизу свободна. Просьба о разрешениях ждёт конца разговора. */
 @media (min-width:761px){body:has(.page-chats) #call.talk:not(.big){inset:calc(var(--bar) + 172px) 48px auto auto}}body:has(#call.talk[open]) #callask{display:none}
 @media (min-width:761px){body:has(#view>.tabs):has(.page-chats) #call.talk:not(.big){inset-block-start:calc(var(--bar) + 244px)}}
+/* Результаты анализов в карточке записи */
+.results{border-top:1px solid var(--line);margin-top:16px;padding-top:16px}.results h3{margin:0 0 2px;font-size:16px}.results>p{margin-bottom:12px}.results .acts{display:flex;gap:8px;flex:none}.results .rows small+small{margin-top:2px}.file-pick{margin:14px 0 8px;cursor:pointer}.file-pick:focus-within{outline:2px solid var(--accent);outline-offset:2px}#rf{margin-bottom:14px}

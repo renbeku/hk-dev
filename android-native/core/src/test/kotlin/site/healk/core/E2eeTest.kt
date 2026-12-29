@@ -3,6 +3,8 @@ package site.healk.core
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -134,5 +136,36 @@ class E2eeTest {
         assertContentEquals(bytes, a.e2ee.openDoc(d.text("enc"), a.api.download(d.text("url").removePrefix("/api"))))
         val web = tool("restore", "login" to anna.login, "slot" to "3", "code" to a.e2ee.makeBackup()); assertTrue(web.bool("ok"))
         val seen = tool("doc", "login" to anna.login, "slot" to "3").items().single(); assertEquals("Анализ.pdf", seen.text("name")); assertEquals(Crypto.b64(bytes), seen.text("data"))
+    }
+
+    /** Результаты анализов: файл лаборатории открывается, подмена, отзыв и смена ключа видны. */
+    @Test fun labResults() = runBlocking {
+        val lab = Person("clinic"); val a = anna.phone(); a.e2ee.init(); tool("state", "login" to lab.login)
+        suspend fun all(p: Phone = a) = p.api.get("/app/me/results")
+        suspend fun states(d: JsonElement, p: Phone = a) = p.e2ee.resultStates(d.list("items"), d.at("labs"))
+        suspend fun read(id: String, p: Phone = a, change: (ByteArray) -> ByteArray = { it }): String { val d = all(p); val r = d.list("items").first { it.str("id") == id }; val (m, b) = p.e2ee.openResult(r, d.at("labs"), change(p.api.download("/app/me/results/$id/file"))); return m.name + "|" + m.mime + "|" + b.decodeToString() }
+        fun code(f: suspend () -> Unit) = assertFailsWith<HkError> { runBlocking { f() } }.code
+        val one = tool("result", "to" to anna.login, "lab" to lab.login, "text" to "Глюкоза 5,1", "tests" to listOf(listOf("1", "Глюкоза \"крови\"/натощак"), listOf("2", "ТТГ | гормон"))).text("id")
+        assertEquals("Анализ.pdf|application/pdf|Глюкоза 5,1", read(one)); assertEquals("Анализ.pdf", a.e2ee.resultMeta(all().list("items").single()).name)
+        // Код тот же, что на сайте. Страница вместо файла открыться не может.
+        val html = tool("result", "to" to anna.login, "lab" to lab.login, "mime" to "text/html", "name" to "x.html").text("id"); assertTrue("|application/octet-stream|" in read(html))
+        // Подменили файл, строку или лабораторию.
+        assertEquals("res_forged", code { read(one) { it.copyOf().also { b -> b[0] = (b[0] + 1).toByte() } } })
+        val d = all(); val r = d.list("items").first { it.str("id") == one } as JsonObject
+        for (x in listOf("tests" to listOf(listOf("1", "Другой")), "at" to "2020-01-01T00:00:00.000Z", "hash" to "AA", "appt" to anna.id)) assertEquals("res_forged", a.e2ee.resultStates(listOf(JsonObject(r + (x.first to toJson(x.second)))), d.at("labs"))[one]?.code, x.first)
+        // Исправленный файл заменяет прежний, отзыв действует только с верной подписью.
+        val fixed = tool("result", "to" to anna.login, "lab" to lab.login, "prev" to one, "text" to "Глюкоза 6,2").text("id")
+        states(all()).let { assertEquals(E2ee.ResultState.Kind.NEXT, it[one]?.kind); assertEquals(E2ee.ResultState.Kind.OK, it[fixed]?.kind) }
+        tool("stopResult", "lab" to lab.login, "id" to fixed); assertEquals(E2ee.ResultState.Kind.STOP, states(all())[fixed]?.kind)
+        tool("stopResult", "lab" to lab.login, "id" to html, "bad" to true); assertEquals("res_forged", states(all())[html]?.code)
+        // Лаборатория начала список заново: этот телефон прежний ключ помнит, новый телефон говорит, что подпись уже не проверить.
+        val b = anna.phone(); b.e2ee.init(); b.e2ee.restoreWithCode(a.e2ee.makeBackup())
+        val next = tool("result", "to" to anna.login, "lab" to lab.login, "by" to "fresh", "text" to "новый").text("id")
+        assertTrue(read(next).endsWith("|новый")); assertTrue(read(one).endsWith("|Глюкоза 5,1")); assertTrue(read(next, b).endsWith("|новый")); assertEquals("res_key_gone", code { read(one, b) })
+        assertEquals(tool("resultCode", "login" to anna.login, "slot" to "7", "backup" to a.e2ee.makeBackup()).text("code"), a.e2ee.resultCode())
+        // Ключ HKS лаборатории сменился без подписи прежним: файл ждёт, пока человек сверит код.
+        tool("reset", "login" to lab.login); tool("result", "to" to anna.login, "lab" to lab.login)
+        assertEquals("res_key_changed", states(all())[one]?.code)
+        a.e2ee.trustPeer(lab.id, a.e2ee.peerKey(lab.id, true).key!!); assertTrue(read(one).endsWith("|Глюкоза 5,1"))
     }
 }

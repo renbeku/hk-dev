@@ -157,7 +157,7 @@ class MainActivity : FragmentActivity() {
 
 @Composable private fun Screen(r: Route) = when (r) {
     is Route.Person -> PersonScreen(r.id); is Route.Post -> PostScreen(r.id); is Route.Room -> RoomScreen(r.id); is Route.PeerInfo -> PeerScreen(r.id); is Route.Product -> ProductScreen(r.id)
-    is Route.Legal -> LegalView(r.kind) { Nav.back() }; is Route.Review -> ReviewScreen(r); is Route.Photo -> PhotoScreen(r)
+    is Route.Legal -> LegalView(r.kind) { Nav.back() }; is Route.Review -> ReviewScreen(r); is Route.Results -> ResultsScreen(r.appt); is Route.Photo -> PhotoScreen(r)
     is Route.PostForm -> PostFormScreen(r.post); Route.MyPage -> MyPageScreen(); Route.Schedule -> ScheduleScreen(); Route.Diplomas -> DiplomasScreen(); Route.MyPosts -> MyPostsScreen(); Route.Sales -> SalesScreen(); Route.Subscription -> SubscriptionScreen()
     Route.Hk -> HealKapScreen(); Route.Notes -> NotesScreen(); Route.Appts -> ApptsScreen(); Route.Docs -> DocsScreen(); Route.Favs -> FavsScreen(); Route.Orders -> OrdersScreen(); Route.HealPay -> HealPayScreen(); Route.Cart -> CartScreen(); Route.Edit -> EditScreen(); Route.DoctorForm -> DoctorFormScreen()
     Route.Security -> SecurityScreen(); Route.Encryption -> EncryptionScreen(); Route.Privacy -> PrivacyScreen(); Route.Devices -> DevicesScreen(); Route.PushPrefs -> PushPrefsScreen(); Route.Language -> Page(tr("Язык")) { Gap(6.dp); LangList() }

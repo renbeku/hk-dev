@@ -193,6 +193,19 @@ class Walk(private val ui: ComposeTestRule, private val base: String, private va
         wait("просмотр товара") { saved("view") > 1 }; see("$likes"); press("В избранное"); see("${likes + 1}"); shot("92-демо-страница"); wait("лайк товара") { saved("like") == 1 }; ui.runOnUiThread { I18n.set("en") }; see("Handmade soap with lavender"); see("Demo product"); shot("93-демо-en"); ui.runOnUiThread { I18n.set("ru") }; home(); leave()
     } finally { tool("demo", "on" to false); ui.runOnUiThread { I18n.set("ru") } }
 
+    /** Результаты анализов: кнопка в записи, страница, фото, отправка врачу, документы, отзыв. */
+    fun results() {
+        val me = tool("person", "role" to "patient").text("login"); val lab = tool("person", "role" to "clinic").text("login"); enter("Пациент", me)
+        val png = java.util.Base64.getEncoder().encodeToString(java.io.ByteArrayOutputStream().also { android.graphics.Bitmap.createBitmap(300, 400, android.graphics.Bitmap.Config.ARGB_8888).apply { eraseColor(android.graphics.Color.WHITE) }.compress(android.graphics.Bitmap.CompressFormat.PNG, 90, it) }.toByteArray())
+        wait("ключ человека") { tool("sql", "q" to "SELECT 1 FROM e2ee_keys k JOIN users u ON u.id = k.user_id WHERE u.login = '$me'").items().isNotEmpty() }
+        val one = tool("result", "to" to me, "lab" to lab, "mime" to "image/png", "name" to "Анализ крови", "base64" to png, "tests" to listOf(listOf("1", "Общий анализ крови"), listOf("2", "Глюкоза")))
+        press("Профиль и настройки"); tap("Мои записи"); tap("Прошедшие"); see("Результат готов"); shot("95-запись-с-результатом"); tap("Результаты: 1")
+        see("Анализ крови"); see("Общий анализ крови, Глюкоза"); see("Отправить врачу"); see("Результат не диагноз"); shot("96-результаты")
+        tap("Открыть"); wait("фото") { find(hasContentDescription("Фото")) }; back(); tap("Отправить врачу"); see("Сначала начните переписку"); shot("97-кому-отправить"); back()   // закрывает окно вместе со страницей
+        tool("stopResult", "lab" to lab, "id" to one.text("id")); back(); tap("Мои документы"); see("Анализы"); see("Общий анализ крови, Глюкоза"); shot("98-документы-анализы"); tap("Общий анализ крови, Глюкоза"); see("Лаборатория отозвала файл: в результате была ошибка"); shot("99-отозван")
+        tap("Удалить"); see("Удалить файл?"); tap("Удалить"); see("Результатов пока нет")
+    }
+
     private fun shown(t: String) { val r = ui.onAllNodes(hasText(t, substring = true)).onLast().fetchSemanticsNode(); val h = ui.onAllNodes(androidx.compose.ui.test.isRoot()).onFirst().fetchSemanticsNode().size.height; check(r.boundsInRoot.height >= r.size.height - 1 && r.positionInRoot.y + r.size.height <= h) { "не видно без прокрутки: $t" } }
     private fun photo(f: androidx.compose.ui.test.TouchInjectionScope.() -> Unit) { wait("фото") { find(hasContentDescription("Фото")) }; ui.onAllNodes(hasContentDescription("Фото")).onFirst().performTouchInput(f); ui.waitForIdle() }
     /** Нажать без прокрутки, как человек. */

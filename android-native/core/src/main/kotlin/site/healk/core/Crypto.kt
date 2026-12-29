@@ -125,4 +125,5 @@ object Crypto {
     }
 
     fun sha512(text: String): ByteArray = MessageDigest.getInstance("SHA-512").digest(text.encodeToByteArray())
+    fun sha256(data: ByteArray): ByteArray = MessageDigest.getInstance("SHA-256").digest(data)
 }

@@ -51,7 +51,8 @@ test('вид выбирают при создании, прежние остаю
 });
 
 test('закрытые разделы сервер не отдаёт даже владельцу', async () => {
-  assert.deepEqual(closedRoutes('clinic'), []);
+  // У медцентра закрыты только результаты анализов: их присылает лаборатория.
+  assert.deepEqual(closedRoutes('clinic').filter((x) => !x.includes(' /app/clinic/results')), []); bad(await X.clinic.c.get(A + '/results/keys'), 403, 'section_closed');
   const no = '00000000-0000-4000-8000-000000000000';
   for (const kind of ['pharmacy', 'lab']) {
     const closed = closedRoutes(kind); assert.ok(closed.length > 35);

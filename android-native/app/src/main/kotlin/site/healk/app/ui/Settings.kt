@@ -27,7 +27,7 @@ import site.healk.core.*
 import java.time.LocalDate
 
 @Composable fun SettingsScreen() {
-    val me = Hk.me; val pro = Hk.pro; val appts = load("appts") { Hk.api.get("/app/appointments").items() }; val fresh = load("me") { Hk.api.get("/app/me") }; val orders = load("orders") { Hk.api.get("/app/orders").list("orders") }; val dir = load("dir") { directory() }; val coins = load("coins") { Hk.api.get("/app/coins") }
+    val me = Hk.me; val pro = Hk.pro; val res = results().value; val appts = load("appts") { Hk.api.get("/app/appointments").items() }; val fresh = load("me") { Hk.api.get("/app/me") }; val orders = load("orders") { Hk.api.get("/app/orders").list("orders") }; val dir = load("dir") { directory() }; val coins = load("coins") { Hk.api.get("/app/coins") }
     var out by remember { mutableStateOf(false) }; var del by remember { mutableStateOf(false) }; var photo by remember { mutableStateOf(false) }; val pick = avatarPicker { fresh.reload() }
     Column(Modifier.fillMaxSize().scroll()) {
         val m = fresh.value ?: me; val card = dir.value?.find { it.str("id") == me.str("id") }
@@ -45,7 +45,7 @@ import java.time.LocalDate
             Title(tr("Моё")); Block {
                 if (!pro) { val next = appts.value.orEmpty().count { it.str("status") == "booked" && !it.bool("past") }; val docs = load("docs") { Hk.api.get("/app/me/documents").list("items") }
                     SetRow(R.drawable.ic_calendar, tr("Мои записи"), value = if (appts.value == null) "" else if (next > 0) plural(next, "{1} предстоящая", "{1} предстоящие", "{1} предстоящих") else tr("Нет предстоящих")) { Nav.go(Route.Appts) }
-                    SetRow(R.drawable.ic_folder, tr("Мои документы"), value = docs.value?.size?.toString().orEmpty()) { Nav.go(Route.Docs) }
+                    SetRow(R.drawable.ic_folder, tr("Мои документы"), value = docs.value?.size?.let { it + (res?.items?.size ?: 0) }?.toString().orEmpty()) { Nav.go(Route.Docs) }
                     SetRow(R.drawable.ic_heart, tr("Избранные врачи"), value = "${Favs.ids.size}") { Nav.go(Route.Favs) } }
                 SetRow(R.drawable.ic_bag, tr("Мои заказы"), value = sum) { Nav.go(Route.Orders) }
                 SetRow(R.drawable.ic_coin, "HealPay", value = coins.value.str("balance").orEmpty(), last = true) { Nav.go(Route.HealPay) }
@@ -115,7 +115,7 @@ import java.time.LocalDate
     }
     if (wipe) Ask(tr("Удалить все уведомления?"), yes = tr("Удалить"), danger = true, onNo = { wipe = false }) { Hk.act { Hk.api.post("/app/notifications/delete"); box.reload() } }
 }
-private fun noteIcon(k: String) = if (k.startsWith("appt") || k.startsWith("schedule")) R.drawable.ic_calendar else if (k.startsWith("order") || k.startsWith("product")) R.drawable.ic_bag else if (k.contains("comment")) R.drawable.ic_comment else if (k.contains("approved") || k == "verified") R.drawable.ic_check1 else R.drawable.ic_bell
+private fun noteIcon(k: String) = if (k.startsWith("result")) R.drawable.ic_file else if (k.startsWith("appt") || k.startsWith("schedule")) R.drawable.ic_calendar else if (k.startsWith("order") || k.startsWith("product")) R.drawable.ic_bag else if (k.contains("comment")) R.drawable.ic_comment else if (k.contains("approved") || k == "verified") R.drawable.ic_check1 else R.drawable.ic_bell
 
 @Composable fun PushPrefsScreen() {
     val box = load("prefs") { Hk.api.get("/app/push/prefs") }; var off by remember(box.value) { mutableStateOf(box.value.list("groups").flatMap { it.list("items") }.filter { !it.bool("on") }.map { it.text("key") }.toSet()) }
@@ -130,7 +130,7 @@ private fun noteIcon(k: String) = if (k.startsWith("appt") || k.startsWith("sche
 /* ---------- мои записи ---------- */
 
 @Composable fun ApptsScreen() {
-    val box = load("appts") { Hk.api.get("/app/appointments").items() }; val dir = load("dir") { directory() }; var past by remember { mutableStateOf(false) }; var cancel by remember { mutableStateOf<JsonElement?>(null) }; var move by remember { mutableStateOf<JsonElement?>(null) }; var again by remember { mutableStateOf<Pair<JsonElement, List<String>>?>(null) }
+    val box = load("appts") { Hk.api.get("/app/appointments").items() }; val res = results().value; val dir = load("dir") { directory() }; var past by remember { mutableStateOf(false) }; var cancel by remember { mutableStateOf<JsonElement?>(null) }; var move by remember { mutableStateOf<JsonElement?>(null) }; var again by remember { mutableStateOf<Pair<JsonElement, List<String>>?>(null) }
     Column(Modifier.fillMaxSize()) {
         Top(tr("Мои записи")) { IconBtn(R.drawable.ic_plus, tr("Новая запись")) { Nav.tab(1) } }; Tabs(listOf(tr("Предстоящие"), tr("Прошедшие")), if (past) 1 else 0, Modifier.padding(23.dp, 14.dp, 23.dp, 14.dp)) { past = it == 1 }
         box.Show { all -> val l = all.filter { (it.str("status") != "booked" || it.bool("past")) == past }.let { x -> if (past) x.sortedByDescending { it.text("at") } else x.sortedBy { it.text("at") } }
@@ -139,11 +139,12 @@ private fun noteIcon(k: String) = if (k.startsWith("appt") || k.startsWith("sche
                 val doc = a.at("doctor"); val d = dir.value?.find { it.str("id") == doc.str("id") }; val off = a.str("status") == "cancelled"
                 Block { Column(Modifier.padding(16.dp)) {
                     Row(Modifier.tap(d != null) { Nav.go(Route.Person(doc.text("id"))) }, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Avatar(doc.text("name"), d?.str("avatar"), 50.dp, true); Column(Modifier.weight(1f)) { Row(verticalAlignment = Alignment.CenterVertically) { Txt(d?.title() ?: docName(doc.text("role"), doc.text("name")), 15.5.sp, weight = FontWeight.SemiBold, lines = 1, modifier = Modifier.weight(1f, false)); d?.let { Badge(it.ticked(), it.text("plan"), it.bool("celebrity"), 15.dp) } }; d?.let { Txt(about(it), 12.5.sp, Muted, lines = 1) } } }
-                    Gap(12.dp); val st = if (off) "Отменена" to Red else if (past) "Приём состоялся" to Muted else if (a.bool("wait")) "Ожидает подтверждения" to Muted else "Подтверждена" to Green; Txt(tr(st.first), 13.5.sp, st.second, FontWeight.SemiBold)
+                    Gap(12.dp); val st = if (off) "Отменена" to Red else if (a.bool("lab") && (res?.ready(a.text("id")) ?: 0) > 0) "Результат готов" to Green else if (past) "Приём состоялся" to Muted else if (a.bool("wait")) "Ожидает подтверждения" to Muted else "Подтверждена" to Green; Txt(tr(st.first), 13.5.sp, st.second, FontWeight.SemiBold)
                     val day = runCatching { LocalDate.parse(a.text("day")) }.getOrNull(); Info(R.drawable.ic_calendar, (day?.let { dayName(it) + ", " + weekday(it) + ", " } ?: "") + a.text("t") + (a.int("minutes")?.let { " · " + tr("{1} мин", it) } ?: ""), true)
                     listOf(a.at("clinic").str("name") ?: a.text("clinic").takeIf { !it.startsWith("{") }, a.str("address")).filter { !it.isNullOrEmpty() }.joinToString(", ").let { if (it.isNotEmpty()) Info(R.drawable.ic_pinf, it) }
                     if (a.bool("lab")) a.list("tests").forEach { t -> Info(R.drawable.ic_docs, t.text("name")); if (!past) Column(Modifier.padding(start = 26.dp)) { TestHints(t) } }
                     else Info(R.drawable.ic_docs, a.text("service").let { s -> if (s.startsWith("Консультация: ")) tr("Консультация") + ": " + tr(s.substringAfter(": ").replaceFirstChar { it.uppercase() }).replaceFirstChar { it.lowercase() } else tr(s) })
+                    ResultButton(a, res)
                     Gap(12.dp); val rv = a.at("review")
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         if (!past) { if (a.bool("movable") && a.str("clinic") == null && a.at("clinic") == null && d != null) Btn(tr("Перенести"), Modifier.weight(1f), Kind.GLASS, height = 42.dp) { Access.gate(true) { move = a } }; Btn(tr("Отменить"), Modifier.weight(1f), Kind.RED, height = 42.dp) { cancel = a } }
@@ -172,6 +173,7 @@ private fun noteIcon(k: String) = if (k.startsWith("appt") || k.startsWith("sche
 /* ---------- мои документы ---------- */
 
 @Composable fun DocsScreen() {
+    val res = results().value ?: ResData(); val some = res.items.isNotEmpty()
     val box = load("docs") { Hk.api.get("/app/me/documents").list("items") }; val st by Hk.e2ee.state.collectAsState(); var f by remember { mutableStateOf("") }; var add by remember { mutableStateOf(false) }; var pick by remember { mutableStateOf<JsonElement?>(null) }; var kind by remember { mutableStateOf("file") }; var busy by remember { mutableStateOf("") }
     fun put(p: Picked) = Hk.act({ busy = "" }) { busy = "+"; if (Hk.e2ee.init() != E2ee.State.READY) throw HkError("e2ee_restore")
         val image = p.mime.startsWith("image/"); val b = if (image) shrink(p.bytes, 2600, 90) else p.bytes; if (b.size > 15 shl 20) throw HkError("bad_media")
@@ -183,8 +185,8 @@ private fun noteIcon(k: String) = if (k.startsWith("appt") || k.startsWith("sche
     Column(Modifier.fillMaxSize()) {
         Top(tr("Мои документы")) { if (busy == "+") Spin() else IconBtn(R.drawable.ic_plus, tr("Добавить документ")) { add = true } }
         if (st == E2ee.State.RESTORE) Block(Modifier.padding(14.dp, 4.dp)) { SetRow(R.drawable.ic_lock, tr("Откройте переписку на этом устройстве"), note = tr("Документы зашифрованы тем же ключом, что и переписка"), last = true) { Nav.go(Route.Encryption) } }
-        Gap(4.dp); Chips(listOf("" to tr("Все"), "xray" to tr("Рентген"), "photo" to tr("Фото"), "file" to tr("Файлы")), f) { f = it }; Gap(8.dp)
-        box.Show { all -> val l = all.filter { f.isEmpty() || it.str("kind") == f }; if (l.isEmpty()) Empty(tr("Документов пока нет"), tr("Нажмите плюс, чтобы добавить снимок, фото или файл")) else LazyColumn(contentPadding = PaddingValues(14.dp, 4.dp, 14.dp, 130.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { items(l, { it.text("id") }) { d -> val m = remember(d, st) { meta(d) }
+        Gap(4.dp); Chips(listOfNotNull("" to tr("Все"), ("res" to tr("Анализы")).takeIf { some }, "xray" to tr("Рентген"), "photo" to tr("Фото"), "file" to tr("Файлы")), f) { f = it }; Gap(8.dp)
+        box.Show { all -> val l = all.filter { f.isEmpty() || it.str("kind") == f }; val lab = if (f.isEmpty() || f == "res") res.items else emptyList(); if (l.isEmpty() && lab.isEmpty()) Empty(tr("Документов пока нет"), tr("Нажмите плюс, чтобы добавить снимок, фото или файл")) else LazyColumn(contentPadding = PaddingValues(14.dp, 4.dp, 14.dp, 130.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { items(lab, { "r" + it.text("id") }) { ResultRow(res, it) }; items(l, { it.text("id") }) { d -> val m = remember(d, st) { meta(d) }
             Row(Modifier.fillMaxWidth().tap(busy.isEmpty()) { show(d) }.glass(RoundedCornerShape(24.dp)).padding(12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Box(Modifier.size(46.dp).glass(RoundedCornerShape(15.dp)), Alignment.Center) { if (busy == d.text("id")) Spin(20.dp) else Ic(when (d.str("kind")) { "xray" -> R.drawable.ic_xray; "photo" -> R.drawable.ic_image; else -> R.drawable.ic_file }, 22.dp, Blue) }
                 Column(Modifier.weight(1f)) { Txt(m?.name ?: d.str("name")?.ifEmpty { null } ?: tr("Зашифрованный документ"), 15.sp, weight = FontWeight.Medium, lines = 1); Txt(tr(mapOf("xray" to "Рентген", "photo" to "Фото")[d.text("kind")] ?: "Файл") + " · " + (instant(d.str("createdAt"))?.let { dayName(it.day()) }.orEmpty()) + " · " + fileSize(m?.size ?: d.num("size")?.toLong() ?: 0), 12.5.sp, Muted, lines = 1) }
                 Box(Modifier.size(40.dp).tap(label = tr("Действия")) { pick = d }, Alignment.Center) { Ic(R.drawable.ic_more, 20.dp, Muted) } } } } }

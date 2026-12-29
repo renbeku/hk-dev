@@ -6,7 +6,7 @@
 // частями по PART: в памяти службы одна часть, а не весь файл. Размер и содержимое ответа от этого не меняются.
 import { Readable } from 'node:stream';
 
-const TABLES = new Set(['chat_media', 'hk_media', 'clinic_chat_files']);
+const TABLES = new Set(['chat_media', 'hk_media', 'clinic_chat_files', 'lab_results']);
 export const PART = 1024 * 1024;
 
 // null — Range нет или он не про байты; 'bad' — за пределами файла; иначе {start, end}.

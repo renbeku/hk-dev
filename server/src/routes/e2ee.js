@@ -1,7 +1,7 @@
 // Сквозное шифрование переписки (E2EE): открытые ключи, резервная копия ключа и подключение нового устройства.
 // Ключ переписки создаёт и хранит телефон. Сервер видит только открытые ключи и зашифрованные данные:
 // резервная копия зашифрована кодом восстановления, ключ для нового устройства — временным ключом этого устройства.
-import { createPublicKey, verify } from 'node:crypto';
+import { signedBy } from '../crypto.js';
 import { HttpError, audit, tx } from '../lib.js';
 import { needStepup } from '../clinic.js';
 import { notify } from '../notify.js';
@@ -34,8 +34,7 @@ const SEEN = `(d.place IS NULL OR (d.place = 'app' AND NOT EXISTS (SELECT 1 FROM
 /** Новый ключ подписан прежним. То же проверяют устройства (e2ee.js, walk), но без проверки здесь чужой ключ отключил бы все места без подтверждения личности. */
 function signedByOld(uid, old, b) {
   try {
-    const p = Buffer.from(old.sig_pub, 'base64'), key = createPublicKey({ format: 'jwk', key: { kty: 'EC', crv: 'P-256', x: p.subarray(1, 33).toString('base64url'), y: p.subarray(33, 65).toString('base64url') } });
-    return verify('sha256', Buffer.from(['hk-rotate', uid, old.enc_pub, old.sig_pub, b.encPub, b.sigPub].join('|')), { key, dsaEncoding: 'ieee-p1363' }, Buffer.from(b.proof, 'base64'));
+    return signedBy(old.sig_pub, ['hk-rotate', uid, old.enc_pub, old.sig_pub, b.encPub, b.sigPub].join('|'), b.proof);
   } catch { return false; }
 }
 
@@ -246,7 +245,8 @@ export default async function (app) {
   // Открытые ключи собеседника: только того, с кем есть переписка. Ключа ещё нет — key: null.
   app.get('/app/e2ee/keys/:id', { preHandler: auth(), schema: { params: { type: 'object', properties: { id: uuid } } } }, async (req) => {
     const me = req.auth.user.id, peer = req.params.id;
-    const ok = peer === me || (await db.query(`SELECT 1 FROM chats WHERE (starter_id = $1 AND pro_id = $2) OR (starter_id = $2 AND pro_id = $1)`, [me, peer])).rowCount;
+    const ok = peer === me || (await db.query(`SELECT 1 FROM chats WHERE (starter_id = $1 AND pro_id = $2) OR (starter_id = $2 AND pro_id = $1)
+      UNION ALL SELECT 1 FROM lab_results WHERE patient_id = $1 AND lab_id = $2 LIMIT 1`, [me, peer])).rowCount;   // от лаборатории есть результат: его подпись проверяют её ключом
     if (!ok) throw new HttpError(404, 'not_found');
     const r = (await db.query('SELECT * FROM e2ee_keys WHERE user_id = $1', [peer])).rows[0];
     const chain = r ? await chainOf(peer) : [];

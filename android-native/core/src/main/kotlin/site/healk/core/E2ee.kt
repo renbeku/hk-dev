@@ -15,6 +15,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.decodeFromJsonElement
@@ -278,6 +279,88 @@ class E2ee(private val api: Api, private val store: Store, private val scope: Co
     }
 
     fun openDoc(enc: String, bytes: ByteArray): ByteArray = J.decodeFromString<DocEnvelope>(enc).let { Crypto.dec(unwrap(it.w, it.e), unb64(it.iv), bytes, "hkdoc1") }
+
+    /* ---------- результаты анализов: то же, что в `e2ee.js` ---------- */
+
+    /** Что показать у результата: OK действует, NEXT заменён, STOP отозван, иначе код ошибки в [code]. */
+    data class ResultState(val kind: Kind, val code: String? = null) { enum class Kind { OK, NEXT, STOP, BAD } }
+
+    private fun sha(b: ByteArray) = b64(Crypto.sha256(b))
+    private fun sha(s: String) = sha(s.encodeToByteArray())
+    private fun resKeysBase(lab: String, st: JsonElement) = listOf("hk-res", "keys", lab, st.text("signer"), st.text("n"),
+        st.list("keys").joinToString(",") { listOf(it.text("n"), it.text("sig"), it.text("copy")).joinToString(":") }, st.list("members").map { it.string() }.sorted().joinToString(",")).joinToString("|")
+    private fun resFileBase(r: JsonElement) = listOf("hk-res", "file", r.text("lab"), me, r.text("appt"), r.text("id"), r.text("v"), r.text("prev"), r.text("n"), r.text("at"),
+        sha((r.at("tests") ?: JsonArray(emptyList())).toString()), r.text("hash"), sha(r.text("env"))).joinToString("|")
+    private fun resStopBase(r: JsonElement, s: JsonElement) = listOf("hk-res", "stop", r.text("lab"), r.text("id"), s.text("reason"), s.text("n"), s.text("at")).joinToString("|")
+
+    /**
+     * Ключи результатов лаборатории, которым можно верить: номер и ключ подписи. [g]: ответ сервера о лаборатории ({ st, gone, chain }).
+     * `res_key_changed`: ключ лаборатории сменился без подписи прежним, `res_key_wait`: список ещё не подписан новым ключом.
+     */
+    private suspend fun resultKeys(lab: String, g: JsonElement?): Map<Int, String> {
+        val st = g.at("st") ?: throw err("res_forged"); val gone = g.bool("gone"); val signer = st.text("signer")
+        if (st.at("keys") !is JsonArray || st.at("members") !is JsonArray) throw err("res_forged")
+        var c = if (gone) null else peerKey(lab)
+        if (c?.key != null && c.key.sigPub != signer) c = peerKey(lab, true)   // ключ могли сменить минуту назад
+        if (c?.changed == true) throw err("res_key_changed")
+        var trusted = c?.key?.sigPub; val genuine by lazy { Crypto.verify(signer, resKeysBase(lab, st), st.str("proof")) }
+        if (gone) {   // лаборатории в HealKap уже нет: сверяем с тем ключом, который запомнили, смену принимаем по подписям
+            val pin = pin(lab); trusted = if (pin == null) signer else pin.sigPub
+            if (pin != null && pin.sigPub != signer) {
+                val chain = g.list("chain").map { it.to<Hop>() }; val from = chain.find { it.oldSig == pin.sigPub }; val last = chain.find { it.newSig == signer }
+                if (from != null && last != null && walk(lab, PubKey(from.oldEnc, from.oldSig), PubKey(last.newEnc, last.newSig), chain) != null) {
+                    trusted = signer; pinSet(lab, pin.copy(encPub = last.newEnc, sigPub = last.newSig, olds = (listOf(pin.sigPub) + pin.olds).take(15)))
+                }
+            }
+            if (pin == null && genuine) pinSet(lab, Pin("", signer))
+        }
+        if (trusted == null) throw err("res_forged")
+        if (signer != trusted) throw err("res_key_wait")
+        if (!genuine) throw err("res_forged")
+        // Ключи из прежних проверенных списков остаются: лаборатория могла начать список заново, а старые файлы у пациента открываются.
+        val was = load<Map<Int, String>>("keys", box("res|$lab")).orEmpty().toMutableMap()
+        for (k in st.list("keys")) { val n = k.int("n") ?: throw err("res_forged"); val sig = k.text("sig"); if (was[n] != null && was[n] != sig) throw err("res_forged"); was[n] = sig }
+        save("keys", box("res|$lab"), was.toMap()); return was
+    }
+
+    /** Проверить строку результата и, если дан шифр, его отпечаток. true: лаборатория отозвала файл, и подпись отзыва верна. */
+    private fun checkResult(r: JsonElement, keys: Map<Int, String>, bytes: ByteArray? = null): Boolean {
+        val s = r.at("stop"); val sig = keys[(s ?: r).int("n")] ?: throw err("res_key_gone")
+        if (s != null) { if (!Crypto.verify(sig, resStopBase(r, s), s.str("sig"))) throw err("res_forged"); return true }
+        if (!Crypto.verify(sig, resFileBase(r), r.str("sig")) || (bytes != null && sha(bytes) != r.text("hash"))) throw err("res_forged")
+        return false
+    }
+
+    /** «Заменён» ставим по проверенной подписи новой строки, а не со слов сервера. */
+    suspend fun resultStates(items: List<JsonElement>, labs: JsonElement?): Map<String, ResultState> = withContext(Dispatchers.Default) {
+        val keys = HashMap<String, Result<Map<Int, String>>>(); val out = LinkedHashMap<String, ResultState>()
+        for (r in items) out[r.text("id")] = try {
+            val lab = r.text("lab"); val k = keys.getOrPut(lab) { try { Result.success(resultKeys(lab, labs.at(lab))) } catch (e: CancellationException) { throw e } catch (e: Exception) { Result.failure(e) } }.getOrThrow()
+            ResultState(if (checkResult(r, k)) ResultState.Kind.STOP else ResultState.Kind.OK)
+        } catch (e: CancellationException) { throw e } catch (e: Exception) { ResultState(ResultState.Kind.BAD, (e as? HkError)?.code ?: "res_forged") }
+        fun ok(id: String?) = out[id]?.kind == ResultState.Kind.OK
+        for (r in items) { val prev = r.str("prev"); if (prev != null && ok(r.text("id")) && ok(prev)) out[prev] = ResultState(ResultState.Kind.NEXT) }
+        out
+    }
+
+    /** Код моего ключа: его называют лаборатории, когда она переспрашивает после смены телефона. */
+    fun resultCode(): String { val m = key ?: return ""; val h = Crypto.sha256("hk-res|code|${m.encPub}|${m.sigPub}".encodeToByteArray())
+        return (0 until 6).joinToString(" ") { i -> ((0..2).fold(0) { a, j -> (a shl 8) or (h[i * 3 + j].toInt() and 0xff) } % 10000).toString().padStart(4, '0') } }
+
+    /** Файл открывается в другом приложении, поэтому страницей он быть не может, что бы ни стояло в описании. */
+    private fun resMime(m: String) = if (m in setOf("application/pdf", "image/jpeg", "image/png")) m else "application/octet-stream"
+    private fun resKey(env: JsonElement): ByteArray { k(); return try { unwrap(env.text("w"), env.text("e")) } catch (_: Exception) { throw err("res_no_key") } }
+
+    fun resultMeta(r: JsonElement): Doc {
+        val env = J.parseToJsonElement(r.text("env"))
+        val m = J.parseToJsonElement(Crypto.dec(resKey(env), unb64(env.text("miv")), unb64(env.text("m")), "hk-res|meta|" + r.text("id")).decodeToString())
+        return Doc(m.text("name"), resMime(m.text("mime")), m.num("size")?.toLong() ?: 0)
+    }
+
+    suspend fun openResult(r: JsonElement, labs: JsonElement?, bytes: ByteArray): Pair<Doc, ByteArray> = withContext(Dispatchers.Default) {
+        if (checkResult(r, resultKeys(r.text("lab"), labs.at(r.text("lab"))), bytes)) throw err("res_stopped")
+        val env = J.parseToJsonElement(r.text("env")); resultMeta(r) to Crypto.dec(resKey(env), unb64(env.text("iv")), bytes, "hk-res|data|" + r.text("id"))
+    }
 
     /* ---------- устройство ---------- */
 

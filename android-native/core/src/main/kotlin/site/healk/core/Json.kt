@@ -35,3 +35,4 @@ fun JsonElement?.num(name: String): Double? = str(name)?.toDoubleOrNull()
 fun JsonElement?.bool(name: String): Boolean = str(name) == "true"
 fun JsonElement?.list(name: String): List<JsonElement> = (at(name) as? JsonArray).orEmpty()
 fun JsonElement?.items(): List<JsonElement> = (this as? JsonArray).orEmpty()
+fun JsonElement?.string(): String = (this as? JsonPrimitive)?.contentOrNull.orEmpty()
