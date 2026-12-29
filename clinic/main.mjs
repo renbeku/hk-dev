@@ -6,6 +6,7 @@ import home from './pages/home.mjs';
 import calendar from './pages/calendar.mjs';
 import hours from './pages/hours.mjs';
 import chats from './pages/chats.mjs';
+import crew from './pages/crew.mjs';
 import doctors from './pages/doctors.mjs';
 import shifts from './pages/shifts.mjs';
 import rooms from './pages/rooms.mjs';
@@ -34,19 +35,20 @@ import { search } from './search.mjs';
 import './update.mjs';
 import { offerPin } from './pin.mjs';
 import { askAccess, hangUp, listen, talking } from './calls.mjs';
+import { Crew } from './crew-keys.mjs';
 import { linkResume, lostBackup, showAsks } from './secure.mjs';
 
 // «Запись» у сотрудника это записи по врачам; у общего входа, которому они закрыты, общий график медцентра.
-const PAGES = { home, rooms, board: (el, ctx) => (me.member ? board : calendar)(el, ctx), patients, hours, shifts, chats, doctors, branches, page, services, waits, greetings, posts, orders, goods, reviews, notices, stats, staff, devices, history, healpay, settings };
+const PAGES = { home, rooms, board: (el, ctx) => (me.member ? board : calendar)(el, ctx), patients, hours, shifts, chats, crew, doctors, branches, page, services, waits, greetings, posts, orders, goods, reviews, notices, stats, staff, devices, history, healpay, settings };
 // Раздел, значок, название, право, нужен ли вход сотрудника. staff и owner: раздел только для входа сотрудника или владельца.
-const NAV = [['home', 'home', tr('Главная')], ['board', 'board', tr('Запись'), 'appts.view'], ['rooms', 'door', tr('Кабинеты'), 'appts.view', true], ['patients', 'user', tr('Пациенты'), 'patients', true], ['waits', 'queue', tr('Лист ожидания'), 'appts.view', true], ['greetings', 'gift', tr('Поздравления'), 'greet', true], ['hours', 'clock', tr('График'), 'branch.hours'], ['shifts', 'plan', tr('Смены'), 'appts.view', true], ['chats', 'chat', tr('Сообщения'), 'chats'], ['doctors', 'doc', tr('Врачи'), 'doctors'], ['branches', 'pin', tr('Филиалы'), 'staff'], ['page', 'page', tr('Страница'), 'profile.edit'], ['services', 'price', tr('Услуги и цены'), 'profile.edit', true], ['posts', 'post', tr('Посты'), 'posts'], ['orders', 'bag', tr('Заказы'), 'orders'], ['goods', 'bag', tr('Мои товары'), 'market'], ['reviews', 'star', tr('Отзывы')], ['notices', 'bell', tr('Уведомления'), 'notices'],
+const NAV = [['home', 'home', tr('Главная')], ['board', 'board', tr('Запись'), 'appts.view'], ['rooms', 'door', tr('Кабинеты'), 'appts.view', true], ['patients', 'user', tr('Пациенты'), 'patients', true], ['waits', 'queue', tr('Лист ожидания'), 'appts.view', true], ['greetings', 'gift', tr('Поздравления'), 'greet', true], ['hours', 'clock', tr('График'), 'branch.hours'], ['shifts', 'plan', tr('Смены'), 'appts.view', true], ['chats', 'chat', tr('Сообщения'), 'chats'], ['crew', 'chat', tr('Сотрудники'), 'staff'], ['doctors', 'doc', tr('Врачи'), 'doctors'], ['branches', 'pin', tr('Филиалы'), 'staff'], ['page', 'page', tr('Страница'), 'profile.edit'], ['services', 'price', tr('Услуги и цены'), 'profile.edit', true], ['posts', 'post', tr('Посты'), 'posts'], ['orders', 'bag', tr('Заказы'), 'orders'], ['goods', 'bag', tr('Мои товары'), 'market'], ['reviews', 'star', tr('Отзывы')], ['notices', 'bell', tr('Уведомления'), 'notices'],
   ['stats', 'chart', tr('Статистика'), 'stats', true], ['staff', 'team', tr('Персонал'), 'staff.view'], ['devices', 'screen', tr('Устройства'), 'staff'], ['history', 'log', tr('История'), 'audit.view'], ['healpay', 'coin', 'HealPay'], ['settings', 'gear', tr('Настройки')]];
 /** Есть ли право. Общий вход медцентра может всё, кроме сотрудников, отделений и истории. general: записи в сам медцентр, у них нет ни филиала, ни отделения. branch.hours: часы своего филиала, заведующему они закрыты. market: товары видят и те, кто ведёт только заказы, менять их может право goods. */
 const can = (p) => !p || (p === 'general' ? has('doctors') && can('appts.view') && !me.member?.bounded : p === 'branch.hours' ? can('schedule.edit') && me.member?.reach !== 'departments' : p === 'doctors' ? has('doctors') && ((!!me.member && can('appts.view')) || can('doctors.manage')) : p === 'market' ? can('goods') || can('orders') : p === 'staff' ? !!me.member : p === 'owner' ? me.member?.role === 'owner' : p === 'stats' ? me.member?.role === 'owner' || me.member?.post === 'manager' : p === 'rooms' ? has('booking') && (me.member?.role === 'owner' || ['manager', 'chief'].includes(me.member?.post)) : !me.member && /^(audit|staff|departments)\.|^pay$/.test(p) ? false : !me.member || me.member.permissions.includes(p));
 const visible = (name) => { const n = NAV.find((x) => x[0] === name); return !!n && (!PAGE_NEEDS[name] || has(PAGE_NEEDS[name])) && can(n[3]) && (!n[4] || !!me.member); };
 // Разделы с вкладками: в меню один пункт, у каждой вкладки своё право.
-const TABS = { patients: ['patients', 'waits', 'greetings'], doctors: ['doctors', 'shifts'], branches: ['branches', 'hours'], page: ['page', 'posts', 'reviews'], orders: ['orders', 'goods'] };
-const GROUP = { orders: 'HealMarket' };   // у раздела своё название, даже если открыта одна вкладка
+const TABS = { chats: ['chats', 'crew'], patients: ['patients', 'waits', 'greetings'], doctors: ['doctors', 'shifts'], branches: ['branches', 'hours'], page: ['page', 'posts', 'reviews'], orders: ['orders', 'goods'] };
+const GROUP = { orders: 'HealMarket', chats: tr('Сообщения') }, TAB = { chats: tr('Пациенты') };   // у раздела своё название, даже если открыта одна вкладка
 const titleOf = (name) => NAV.find((x) => x[0] === name)[2];
 const groupOf = (name) => Object.keys(TABS).find((g) => TABS[g].includes(name)) || name;
 /** Вкладки раздела, открытые этому человеку. У раздела без вкладок он сам. */
@@ -61,7 +63,7 @@ const OPEN = { board: 'board', schedule: 'board', appointments: 'board', sales: 
 
 const root = $('#root');
 let me = null, cur = null, leave = null, turn = 0, timer = 0, seen = null;
-const counts = { chats: 0, notices: 0, board: 0 };   // board: просьбы врачей и записи, которые ждут подтверждения
+const counts = { chats: 0, crew: 0, notices: 0, board: 0 };   // board: просьбы врачей и записи, которые ждут подтверждения
 let beat = 0;   // события спрашиваем раз в 20 секунд, а пока связи нет, раз в 5
 
 /** Филиал слева вверху. Выбирает только владелец, у остальных там их филиалы. */
@@ -87,8 +89,8 @@ async function go(name, arg) {
   const el = document.createElement('section');
   el.className = 'page page-' + name;
   const bar = document.createElement('div');
-  if (tabs.length > 1) { bar.className = 'chips tabs'; draw(bar, tabs.map((k) => html`<button class="chip ${k === name ? 'on' : ''}" data-go="${k}" aria-pressed="${k === name}">${titleOf(k)}</button>`)); }
-  view.replaceChildren(...(tabs.length > 1 ? [bar, el] : [el])); view.scrollTop = 0;
+  if (tabs.length > 1) { bar.className = 'chips tabs'; draw(bar, tabs.map((k) => html`<button class="chip ${k === name ? 'on' : ''}" data-go="${k}" aria-pressed="${k === name}">${TAB[k] || titleOf(k)}${k in counts && html`<i class="cnt" data-cnt="${k}" hidden></i>`}</button>`)); }
+  view.replaceChildren(...(tabs.length > 1 ? [bar, el] : [el])); view.scrollTop = 0; showCounts();
   // alive: раздел ещё открыт; медленный ответ сервера не рисует поверх другого раздела.
   const ctx = { me, can, go, arg, alive: () => my === turn, refreshCounts: poll, openNotice };
   try { const off = await PAGES[name](el, ctx); if (my === turn) leave = off || null; else off?.(); }
@@ -102,6 +104,7 @@ function openNotice(open) {
   const o = String(open || '');
   if (o === 'call') return;   // нажали на уведомление о звонке: окно звонка уже на экране
   if (o.startsWith('chat:')) return go('chats', o.slice(5));
+  if (o.startsWith('crew:')) return go('crew', o.slice(5));
   go(OPEN[o] || 'notices');
 }
 
@@ -114,11 +117,11 @@ function shell() {
   const m = me.member, nav = menuOf();
   draw(root, html`<div class="shell ${slim() ? 'slim' : ''}"><aside><div class="brand">${me.photo ? phImg(fileUrl(me.photo), '', brandIcon) : brandIcon}<div><span class="wm" role="img" aria-label="HealKap"></span><small title="${me.name}">${me.name}</small></div></div>
     ${me.branches?.length > 0 && (picks() ? html`<button class="place" id="place" title="${tr('Филиал')}: ${placeName()}">${icon('pin')}<span><small>Филиал</small><b>${placeName()}</b></span>${icon('down')}</button>` : html`<div class="place" id="place" title="${tr('Филиал')}: ${placeName()}">${icon('pin')}<span><small>Филиал</small><b>${placeName()}</b></span></div>`)}
-    <nav id="nav" aria-label="Разделы">${nav.map(([k, i, t]) => html`<button data-go="${k}" title="${t}">${icon(i)}<span>${t}</span><i class="cnt" data-cnt="${k}" hidden></i></button>`)}</nav>
+    <nav id="nav" aria-label="Разделы">${nav.map(([k, i, t]) => html`<button data-go="${k}" title="${t}">${icon(i)}<span>${t}</span><i class="cnt" data-sum="${k}" hidden></i></button>`)}</nav>
     <div class="foot"><button data-slim title="Свернуть или развернуть меню">${icon('side')}<span>Свернуть меню</span></button><button data-exit title="Выйти">${icon('out')}<span>Выйти</span></button></div></aside>
     <div class="work"><header class="top"><button class="round" data-menu aria-label="Меню" aria-expanded="false" aria-controls="nav">${icon('menu')}</button><h2 id="title"></h2><div class="find" id="find"></div>
       <div class="now-at" title="Время медцентра"><b id="time"></b><small id="date"></small></div><div class="net" id="net" role="status"></div>
-      ${visible('notices') && html`<button class="round" data-go="notices" aria-label="Уведомления" title="Уведомления">${icon('bell')}<i class="cnt" data-cnt="notices" hidden></i></button>`}${visible('chats') && html`<button class="round" data-go="chats" aria-label="Непрочитанные сообщения" title="Непрочитанные сообщения">${icon('chat')}<i class="cnt" data-cnt="chats" hidden></i></button>`}
+      ${visible('notices') && html`<button class="round" data-go="notices" aria-label="Уведомления" title="Уведомления">${icon('bell')}<i class="cnt" data-cnt="notices" hidden></i></button>`}${tabsOf('chats').length > 0 && html`<button class="round" data-go="${tabsOf('chats')[0]}" aria-label="Непрочитанные сообщения" title="Непрочитанные сообщения">${icon('chat')}<i class="cnt" data-sum="chats" hidden></i></button>`}
       <button class="me" data-go="settings" title="${m ? [m.name, jobOf(m), me.device.name].join(', ') : me.name}">${m ? avatar(m.name, m.photo) : avatar(me.name, me.photo)}<span><b>${m ? m.name : me.name}</b><small>${m ? jobOf(m) : html`Общий вход`}</small><small>${m ? me.device.name : '@' + me.login}</small></span></button>
       ${m && html`<button class="round" data-lock aria-label="Закрыть экран" title="Закрыть экран">${icon('lock')}</button>`}</header><div><div id="asks" role="status"></div><div id="callask"></div></div>
     <main id="view" tabindex="-1"></main></div><button class="shade" tabindex="-1" aria-label="Закрыть меню"></button></div>`);
@@ -220,29 +223,41 @@ function showLock(name = me?.member?.name, pin = me?.pin, ways = me?.ways) {
 // ---- Новые события ----
 function showCounts() {
   for (const k of Object.keys(counts)) { for (const el of $$(`[data-cnt="${k}"]`)) { el.hidden = !counts[k]; el.textContent = counts[k] > 99 ? '99+' : counts[k]; } }
-  window.hkDesktop?.badge(counts.chats + counts.notices);
+  for (const el of $$('[data-sum]')) { const sum = me ? tabsOf(el.dataset.sum).reduce((s, k) => s + (counts[k] || 0), 0) : 0; el.hidden = !sum; el.textContent = sum > 99 ? '99+' : sum; }
+  window.hkDesktop?.badge(counts.chats + counts.crew + counts.notices);
 }
 async function poll() {
   if (!me || locked) return;
   const who = me;
   const watching = me.member && has('booking') && can('appts.view');
-  const [n, list, asked, wait] = await Promise.all([can('notices') ? get('/app/notifications?lang=' + LANG).catch(() => null) : null, can('chats') ? get('/app/chats').catch(() => null) : null, watching && has('doctors') ? get('/app/clinic/asks').catch(() => null) : null, watching && can('appts.manage') ? get('/app/clinic/appts/waiting').catch(() => null) : null]);
+  const [n, list, asked, wait, team] = await Promise.all([can('notices') ? get('/app/notifications?lang=' + LANG).catch(() => null) : null, can('chats') ? get('/app/chats').catch(() => null) : null, watching && has('doctors') ? get('/app/clinic/asks').catch(() => null) : null, watching && can('appts.manage') ? get('/app/clinic/appts/waiting').catch(() => null) : null, me.member ? get('/app/clinic/chat/unread').catch(() => null) : null]);
   if (me !== who) return;
   if (asked || wait) counts.board = (asked || []).length + (wait || []).length;
   if (n) counts.notices = n.unread;
   if (list) counts.chats = list.reduce((s, c) => s + c.unread, 0);
+  if (team) { counts.crew = team.unread; pass(team.wait); }
   showCounts();
-  if (me.member && !n && !list && !asked) await get('/app/clinic/me').catch(() => {});   // сеанс живёт, пока кабинет открыт
+  if (me.member && !n && !list && !asked && !team) await get('/app/clinic/me').catch(() => {});   // сеанс живёт, пока кабинет открыт
   if ((!n && can('notices')) || (!list && can('chats'))) return;
   // О том, что было до запуска, не напоминаем. Текста переписки в уведомлении компьютера нет: он медицинский.
   const fresh = new Map([...(n?.items || []).filter((x) => !x.read).map((x) => ['n' + x.id, { title: x.title, body: x.body, page: x.open }]),
     ...(list || []).filter((c) => c.unread && !c.last.me).map((c) => ['m' + c.last.id, { title: c.peer.name, body: tr('Новое сообщение'), page: 'chat:' + c.id }]),
+    ...(team?.last || []).map((m) => ['t' + m.id, { title: m.name, body: m.all ? tr('Новое сообщение в общем чате') : tr('Новое сообщение от коллеги'), page: 'crew:' + m.chat }]),
     // У кого раздела «Уведомления» нет, тот узнаёт о просьбе врача и о новой записи отсюда.
     ...(can('notices') ? [] : asked || []).map((k) => ['a' + k.id, { title: tr('Просьба врача'), body: k.doctor, page: 'board' }]),
     ...(can('notices') ? [] : wait || []).map((a) => ['w' + a.id, { title: tr('Новая запись ждёт подтверждения'), body: LAB ? a.patient : a.doctor, page: 'board' }])]);
-  if (seen) for (const [k, v] of fresh) if (!seen.has(k)) window.hkDesktop?.notify(v.title, v.body, v.page);
+  if (seen) for (const [k, v] of fresh) if (!seen.has(k)) tell(v);
   seen = new Set([...(seen || []), ...fresh.keys()].slice(-500));
 }
+/** Уведомление компьютера: в программе её средствами, в браузере, если человек разрешил и кабинет сейчас не перед глазами. */
+function tell(v) {
+  if (window.hkDesktop) return window.hkDesktop.notify(v.title, v.body, v.page);
+  if (document.hasFocus() || !('Notification' in window) || Notification.permission !== 'granted') return;
+  const note = new Notification(v.title, { body: v.body, tag: v.page }); note.onclick = () => { focus(); note.close(); openNotice(v.page); };
+}
+/** Новым компьютерам коллег нужны ключи чата сотрудников. Кому этот компьютер не доверяет, тому не передаст, поэтому каждый раз не пробуем. */
+let passed = '', passes = 0;
+function pass(wait) { const k = wait.join(); if (k && (k !== passed || ++passes % 15 === 0)) { passed = k; Crew.start(me.member.id).then(Crew.share).catch(() => { passed = ''; }); } }
 window.hkDesktop?.onOpen(openNotice);
 
 // ---- Вход ----
@@ -255,14 +270,15 @@ function start(user) {
   listen(can('chats') ? { go } : null);
   shell(); go('home'); poll(); offerPin(user, () => me === user && !locked);
   clearInterval(timer); let n = 0; timer = setInterval(() => { asks(); if (++n % 36 === 0 && !locked) rekey(user); if (online && ++beat % 4) return; poll().catch(() => {}); }, 5000);
+  if (me.member) Crew.start(me.member.id).catch(() => {});   // ключи нужны коллегам заранее, даже если чат ещё не открывали
   if (can('chats')) window.HKE2EE?.init().then(() => { if (me === user) linkResume(); return rekey(user); }).catch(() => {});
 }
 /** Ключ переписки меняет рабочее место владельца. Уволить сотрудника может и главврач, поэтому проверяем и пока кабинет открыт. */
 const rekey = (user) => Promise.resolve(me === user && can('chats') && (!me.member || me.member.role === 'owner') ? window.HKE2EE?.rotateIfDue() : null).catch(() => {}).then(() => { if (me === user && !locked && !$('#dlg').open) lostBackup(); });
 function stop() {
   if (!me && !locked) return;
-  me = null; clearInterval(timer); listen(null);
-  counts.chats = counts.notices = 0; showCounts();
+  // Что бы ни случилось по пути, экран с данными пациентов закрывается.
+  try { me = null; clearInterval(timer); listen(null); counts.chats = counts.crew = counts.notices = 0; showCounts(); } catch (e) { console.error(e); }
   localStorage.removeItem('hk_session'); localStorage.removeItem(LOCKED); localStorage.removeItem(NAME);
   if (!staffMode) sessionStorage.setItem(SHARED, '1');
   restart();
