@@ -948,7 +948,7 @@ function renderMarket() {
       <div class="p-media">
         <img src="${pImg(p)}" alt="${pEsc(p.title)}" loading="lazy">
         <div class="p-head" ${sellerAttrs(s)}>
-          <span class="ava">${avaHTML(s)}</span><b>${nameTag(s, s.short)}</b>${badgeOf(s)}
+          <span class="ava">${avaHTML(s)}</span><b>${nameTag(s, p.demo && (window.HK_LANG || 'ru') === 'ru' ? s.short.replace(/^Медцентр «(.+?)»/, '$1') : s.short)}</b>${badgeOf(s)}
         </div>
         ${p.oldPrice ? `<span class="p-sale">−${Math.round((1 - p.price / p.oldPrice) * 100)}%</span>` : p.kind === 'checkup' ? '<span class="p-sale p-kind">Чекап</span>' : ''}
       </div>
@@ -1011,6 +1011,26 @@ document.querySelectorAll('.scroll > .topbar').forEach(tb => {
   while (wrap.nextElementSibling && wrap.nextElementSibling.matches('.stories,.chips,.search-row,.online-row')) wrap.appendChild(wrap.nextElementSibling);
 });
 
+/* Лента: строки с названием нет, капсулы стоят сразу под часами и не двигаются. Верх экрана одинаков в любом месте ленты:
+   под капсулами лежит тот же фон платформы (копия .bg, совпадает с ним точка в точку), и посты уходят под него.
+   В самом верху копия не нужна (.hk-under снят), поэтому при оттягивании ленты вниз двойного фона не видно. */
+(() => {
+  const sc = document.querySelector('#screen-feed > .scroll'), bg = document.querySelector('.phone > .bg');
+  if (!sc || !bg) return;
+  const wrap = document.createElement('div'), under = document.createElement('div'), copy = document.createElement('div');
+  wrap.className = 'fixhead feed-top'; under.className = 'ft-under'; copy.className = 'bg'; under.setAttribute('aria-hidden', 'true');
+  under.appendChild(copy); wrap.appendChild(under); sc.prepend(wrap);
+  while (wrap.nextElementSibling && wrap.nextElementSibling.matches('.stories')) wrap.appendChild(wrap.nextElementSibling);
+  const fit = () => {
+    const a = under.getBoundingClientRect(), b = bg.getBoundingClientRect(), top = bg.parentElement.getBoundingClientRect().top; if (!a.width || !b.width) return;
+    Object.assign(copy.style, { left: b.left - a.left + 'px', top: b.top - top + 'px', width: b.width + 'px', height: b.height + 'px' });
+  };
+  const upd = () => wrap.classList.toggle('hk-under', sc.scrollTop > 0);
+  sc.addEventListener('scroll', upd, { passive: true });
+  if (window.ResizeObserver) { const ro = new ResizeObserver(fit); ro.observe(bg); ro.observe(under); } else addEventListener('resize', fit);
+  addEventListener('screen', () => { fit(); upd(); }); fit();
+})();
+
 /* Закреплённая шапка экрана при прокрутке (как в панели): вниз — заголовок и кнопки плавно уходят,
    вверх или у самого верха — возвращаются. Бегущие капсулы, чипсы и поиск (если они есть на экране) остаются и поднимаются к верху;
    где их нет, уходит вся шапка. Сдвиг — только transform и прозрачность: список под шапкой не прыгает. */
@@ -1039,14 +1059,14 @@ document.querySelectorAll('.scroll > .topbar').forEach(tb => {
     s.y = y;
   };
   document.querySelectorAll('.screen > .scroll').forEach((sc) => {
-    if (!sc.querySelector(':scope > .fixhead')) return;
+    if (!sc.querySelector(':scope > .fixhead:not(.feed-top)')) return;
     sc.addEventListener('scroll', () => { if (sc.scrollLeft) sc.scrollLeft = 0;   // экран не уезжает вбок (подложка шапки шире экрана)
       const s = st.get(sc) || { y: 0 }; st.set(sc, s); if (!s.raf) s.raf = requestAnimationFrame(() => upd(sc)); }, { passive: true });
   });
   // На другой экран — шапка снова видна.
   addEventListener('screen', () => document.querySelectorAll('.fixhead.hk-away').forEach((f) => f.classList.remove('hk-away')));
   // Вернулись на экран, прокрученный вниз, — подложка на месте.
-  addEventListener('screen', () => document.querySelectorAll('.screen.active > .scroll').forEach((sc) => sc.querySelector(':scope > .fixhead')?.classList.toggle('hk-stuck', sc.scrollTop >= 40)));
+  addEventListener('screen', () => document.querySelectorAll('.screen.active > .scroll').forEach((sc) => sc.querySelector(':scope > .fixhead:not(.feed-top)')?.classList.toggle('hk-stuck', sc.scrollTop >= 40)));
 })();
 
 /* свайп от левого края вправо = назад */

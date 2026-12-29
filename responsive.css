@@ -59,8 +59,6 @@ input,textarea{-webkit-user-select:text;user-select:text}
   .stage{display:block;position:fixed;inset:0;padding:0}
   .phone{position:fixed;inset:0;width:100%;max-width:none;height:auto;border-radius:0;border:0;box-shadow:none}
 }
-#screen-feed .topbar{padding-top:calc(var(--st) + 14PX);margin-bottom:6PX}
-#screen-feed .fixhead{padding-bottom:8PX}
 #screen-search .topbar{padding-top:calc(var(--st) + 18PX);margin-bottom:0}
 #screen-chats .topbar{margin-bottom:10PX}
 #screen-search .topbar{padding-top:calc(var(--st) + 6PX)}
@@ -1787,7 +1785,6 @@ html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5):not(#_b1) #screen-chat .m
 .dipl-btns>*{flex:1;justify-content:center}
 #screen-diplomas .scroll{padding-bottom:120PX}
 /* Надпись «HealKap» вверху ленты — крупнее */
-#screen-feed .topbar .logo{font-size:34PX;line-height:40PX;letter-spacing:-.4PX}
 
 /* «Настройки уведомлений»: переключатели видов; обязательные — приглушены и не выключаются. */
 .ns{padding-bottom:24PX}
@@ -2282,11 +2279,8 @@ button.g-item{padding:0;background:rgba(255,255,255,.05);cursor:pointer}
   .bottom-nav [data-action="chats"] .nav-badge{position:static;order:3;margin-left:auto;flex:none;box-shadow:none}
 }
 
-/* ===== Лента: уведомления и плюс справа вверху. Плюс и «Мои посты» видны только тому, кто может публиковать (html.can-post, posts.js) ===== */
+/* «Мои посты» видны только тому, кто может публиковать (html.can-post, posts.js) */
 html:not(.can-post) .post-only{display:none!important}
-#screen-feed .notif-btn{margin-left:auto}
-#feedAdd{margin-left:10PX}
-#feedAdd{width:2.8125rem;height:2.8125rem;flex:none;align-self:center}
 /* Колокольчик на вложенных экранах: заголовок по центру, пока помещается между кнопками; длинный переносится на вторую строку */
 .cab .topbar{display:grid;grid-template-columns:minmax(max-content,1fr) minmax(0,auto) minmax(max-content,1fr);align-items:center;column-gap:8PX}
 .cab .topbar .top-actions{justify-self:end}
@@ -2329,8 +2323,6 @@ html:not(#_x1):not(#_x2) #screen-chats .topbar :is(.icon-btn,.call-pill){flex-sh
 html:not(#_x1):not(#_x2):is(:lang(hy),:lang(ka)) #screen-chats .topbar .logo{font-size:min(18PX,4.6vw)}
 
 /* Логотип: надпись HealKap (assets/icons/logo.svg, правила в docs/BUTTONS.md). Высота картинки вместе с хвостом «p». */
-html:not(#_x1) #screen-feed .topbar .logo{display:flex;align-items:center}
-html:not(#_x1) #screen-feed .topbar .logo img{display:block;width:auto;height:31PX;margin-top:5PX}   /* хвост «p» не поднимает буквы: середина прописных на линии кнопок */
 /* Корзина: товар не в наличии, снятые с продажи и прежняя цена */
 html:not(#_x1):not(#_x2) .ct-off :is(img,.ct-title,.ct-info>small,.ct-row b){opacity:.5}
 html:not(#_x1):not(#_x2) .ct-gone{align-items:center;justify-content:space-between}
@@ -2818,3 +2810,20 @@ html:not(#_x1):not(#_x2) .p-stats i{font-style:normal}
 html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10):not(#_x11):not(#_x12) .pd-meta .p-stats{gap:14PX;margin:0}
 /* Метка «Демо» поверх фото читается на любом снимке. */
 html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10):not(#_x11):not(#_x12) :is(.media-head,.p-head) .nm-demo>.me-tag{color:#fff;border-color:rgba(255,255,255,.55);background:rgba(0,0,0,.5)}
+
+/* Лента: сверху сразу капсулы, под часами. В приложении с экрана «Домой» на iPhone на 14 px ниже выреза: выше iOS сама размывает
+   полосу под часами. Под капсулами копия фона платформы (app.js), посты уходят под неё, поэтому верх при листании не меняется. */
+.feed-h1{position:absolute;width:1PX;height:1PX;margin:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+#screen-feed .feed-top{padding-top:calc(env(safe-area-inset-top,0px) + 8PX);padding-bottom:12PX}
+html.ios-app #screen-feed .feed-top{padding-top:calc(env(safe-area-inset-top,0px) + 14PX)}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6) #screen-feed .feed-top{background:none;border-image:none}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6) .feed-top::after{content:none}
+.ft-under{position:absolute;inset:0 -0.75rem;z-index:-1;overflow:hidden;pointer-events:none;visibility:hidden;-webkit-mask:linear-gradient(#000 calc(100% - 12PX),transparent);mask:linear-gradient(#000 calc(100% - 12PX),transparent)}
+.hk-under>.ft-under{visibility:visible}
+@media (min-width:600px) and (orientation:landscape), (min-width:900px) and (min-height:521px){.ft-under{left:calc(-0.75rem - var(--rail))}}
+html:not(#_x1) .ft-under>.bg{inset:0 auto auto 0;margin:0}
+
+/* Число на «Сообщениях» в нижнем меню: сообщения и уведомления вместе, красный как у колокольчика. */
+html:not(#_x1) .nav-badge{background:var(--hk-danger)}
+/* «99+» не закрывает сам колокольчик */
+#screen-chats .notif-badge{top:-7PX;right:-7PX}

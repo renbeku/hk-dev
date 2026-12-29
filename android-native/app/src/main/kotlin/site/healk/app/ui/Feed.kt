@@ -89,28 +89,29 @@ import site.healk.core.toJson
 
 suspend fun directory(): List<JsonElement> = Hk.api.get("/app/directory").items()
 
-@Composable fun Bell() = IconBtn(R.drawable.ic_bell, tr("Уведомления"), dot = Hk.unreadNotes) { Nav.go(Route.Notes) }
+@Composable fun Bell() = IconBtn(R.drawable.ic_bell, tr("Уведомления"), dot = Hk.unreadNotes, dotColor = Red) { Nav.go(Route.Notes) }
 
 @kotlin.OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable fun FeedScreen() {
     var posts by remember { mutableStateOf(Cache.get<List<JsonElement>>("feed")) }; var error by remember { mutableStateOf<String?>(null) }; var end by remember { mutableStateOf(false) }; var busy by remember { mutableStateOf(false) }; var n by remember { mutableIntStateOf(0) }
     val dir = load("dir") { directory() }; val state = rememberLazyListState()
-    val canPost = Hk.pro && load("myposts") { myPosts() }.value.bool("can")   // плюс виден только тому, кто сейчас может публиковать
     LaunchedEffect(n) { try { posts = Hk.api.get("/app/hk/feed?limit=20").items().also { Cache.put("feed", it); end = it.size < 20 }; error = null } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { error = errText(e) } finally { busy = false } }
     LaunchedEffect(state) { snapshotFlow { state.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }.collect { i ->
         val now = posts ?: return@collect
         if (!end && i >= now.size - 3) runCatching { Hk.api.get("/app/hk/feed?limit=20&before=" + Uri.encode(now.last().text("created_at"))).items() }.getOrNull()?.let { more -> end = more.isEmpty(); posts = (now + more).distinctBy { it.text("id") } }
     } }
     Views(posts)
-    PullToRefreshBox(busy, { busy = true; n++; dir.reload() }, Modifier.fillMaxSize()) {
-        LazyColumn(Modifier.fillMaxSize(), state, contentPadding = PaddingValues(bottom = 110.dp)) {
-            item { Row(Modifier.fillMaxWidth().statusBarsPadding().padding(12.dp, 14.dp, 14.dp, 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { Ic(R.drawable.logo, 0.dp, desc = "HealKap", modifier = Modifier.size(143.dp, 35.dp)); Spacer(Modifier.weight(1f)); if (canPost) IconBtn(R.drawable.ic_plus, tr("Новый пост")) { Nav.go(Route.PostForm()) }; Bell() } }
-            item { AccessCard() }
-            item { People(dir.value.orEmpty()) }
-            val list = posts
-            if (list == null) item { if (error != null) Empty(tr("Не удалось загрузить"), error!!, action = tr("Повторить")) { n++ } else Box(Modifier.fillMaxWidth().padding(60.dp), Alignment.Center) { Spin() } }
-            else if (list.isEmpty()) item { Empty(tr("Пока нет публикаций"), tr("Новости HealKap, врачей и медцентров появятся здесь")) }
-            else items(list, { it.text("id") }) { p -> PostCard(p, dir.value.orEmpty(), onChange = { x -> posts = posts?.map { if (it.text("id") == x.text("id")) x else it }; Cache.put("feed", posts!!) }) { Nav.go(Route.Post(p.text("id"))) } }
+    // Капсулы сразу под часами и не двигаются: посты уходят под них, верх экрана при листании не меняется.
+    Column(Modifier.fillMaxSize()) {
+        Box(Modifier.statusBarsPadding().padding(top = 8.dp)) { People(dir.value.orEmpty(), 8.dp) }
+        PullToRefreshBox(busy, { busy = true; n++; dir.reload() }, Modifier.fillMaxWidth().weight(1f)) {
+            LazyColumn(Modifier.fillMaxSize(), state, contentPadding = PaddingValues(top = 8.dp, bottom = 110.dp)) {
+                item { AccessCard() }
+                val list = posts
+                if (list == null) item { if (error != null) Empty(tr("Не удалось загрузить"), error!!, action = tr("Повторить")) { n++ } else Box(Modifier.fillMaxWidth().padding(60.dp), Alignment.Center) { Spin() } }
+                else if (list.isEmpty()) item { Empty(tr("Пока нет публикаций"), tr("Новости HealKap, врачей и медцентров появятся здесь")) }
+                else items(list, { it.text("id") }) { p -> PostCard(p, dir.value.orEmpty(), onChange = { x -> posts = posts?.map { if (it.text("id") == x.text("id")) x else it }; Cache.put("feed", posts!!) }) { Nav.go(Route.Post(p.text("id"))) } }
+            }
         }
     }
 }
