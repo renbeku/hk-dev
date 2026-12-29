@@ -24,6 +24,7 @@ class ScreensTest {
     @org.junit.Before fun fresh() { Nav.reset(); Cache.clear() }
     @Test fun walk() = Walk(ui, SERVER, 10_000) { captureScreenRoboImage("build/screens/$it.png") }.all()
     @Test fun doctor() = Walk(ui, SERVER, 10_000) { captureScreenRoboImage("build/screens/$it.png") }.doctor()
+    @Test fun demo() = Walk(ui, SERVER, 10_000) { captureScreenRoboImage("build/screens/$it.png") }.demo()
     @Test fun closed() = Walk(ui, SERVER, 10_000) { captureScreenRoboImage("build/screens/$it.png") }.closed()
     /** Экран ниже, буквы крупнее: на таком телефоне кнопка регистрации раньше уходила под край. */
     @Test @Config(qualifiers = "w360dp-h720dp-420dpi", fontScale = 1.15f) fun signup() = Walk(ui, SERVER, 10_000) { captureScreenRoboImage("build/screens/$it.png") }.signup()
