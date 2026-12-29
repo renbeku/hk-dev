@@ -2061,6 +2061,7 @@ export default [
   ["Файл больше 15 МБ", "The file is larger than 15 MB", "Ֆայլը 15 ՄԲ-ից մեծ է"],
   ["Файл другого человека", "Another person’s file", "Այլ մարդու ֆայլ"],
   ["Файл сотрётся у вас и у пациента, останется отметка с причиной. Если пациент уже скачал файл, вернуть его нельзя.", "The file will be erased for you and the patient, a note with the reason will stay. If the patient has already downloaded it, it cannot be taken back.", "Ֆայլը կջնջվի ձեզ մոտ և պացիենտի մոտ, կմնա նշում պատճառով։ Եթե պացիենտն արդեն ներբեռնել է ֆայլը, այն հետ վերցնել հնարավոր չէ։"],
+  ["Файл, который он заменил, снова станет у пациента действующим. Если и там ошибка, отзовите его тоже.", "The file it replaced will become valid for the patient again. If that one also has an error, recall it too.", "Ֆայլը, որին այն փոխարինել էր, պացիենտի համար կրկին կդառնա գործող։ Եթե այնտեղ էլ սխալ կա, հետ կանչեք նաև այն։"],
   ["Этот компьютер новый. Сначала подтвердите его в чате сотрудников, потом ключ придёт сам.", "This computer is new. First confirm it in the staff chat, then the key will arrive by itself.", "Այս համակարգիչը նոր է։ Նախ հաստատեք այն աշխատակիցների չատում, հետո բանալին ինքը կգա։"],
   ["Этот файл лаборатория больше не открывает", "The laboratory can no longer open this file", "Լաբորատորիան այլևս չի բացում այս ֆայլը"],
   ["Я сверил имя и дату рождения в файле с пациентом", "I have checked the name and date of birth in the file against the patient", "Ես համեմատել եմ ֆայլի անունն ու ծննդյան ամսաթիվը պացիենտի տվյալների հետ"],

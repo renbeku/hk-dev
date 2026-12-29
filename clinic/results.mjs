@@ -96,7 +96,7 @@ function more(ctx, a, d, r, reopen) {
     run(b, () => go().catch((e) => sure(e, a.patient.name, go)));
   } });
 }
-const stopForm = (ctx, r, reopen) => { const w = dialog(tr('Отозвать результат?'), html`<p class="muted">Файл сотрётся у вас и у пациента, останется отметка с причиной. Если пациент уже скачал файл, вернуть его нельзя.</p>
+const stopForm = (ctx, r, reopen) => { const w = dialog(tr('Отозвать результат?'), html`<p class="muted">Файл сотрётся у вас и у пациента, останется отметка с причиной. Если пациент уже скачал файл, вернуть его нельзя.</p>${r.prev && html`<p class="note">Файл, который он заменил, снова станет у пациента действующим. Если и там ошибка, отзовите его тоже.</p>`}
   <label>Причина<select name="reason">${Object.entries(REASONS).map(([k, v]) => html`<option value="${k}">${v}</option>`)}</select></label><div class="actions"><button type="button" class="btn" data-k="back">Назад</button><button type="button" class="btn danger" data-k="ok">Отозвать</button></div>`, { onClick: (b) => {
   if (b.dataset.k === 'back') return reopen();
   run(b, async () => { await post(`${U}/${r.id}/stop`, await Results.stop(await keys(ctx), r.id, $('[name=reason]', w).value)); toast(tr('Результат отозван')); await reopen(); });
