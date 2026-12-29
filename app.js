@@ -200,7 +200,7 @@ const specsOf = d => (d.specs && d.specs.length ? d.specs : [d.spec]);
 const hasSpec = (d, s) => specsOf(d).includes(s);
 const subOf = d => d.org ? `${d.spec}${d.city ? `, г. ${d.city}` : ''}` : `${specsOf(d).join(', ')}${d.exp ? `, стаж ${d.exp} ${yrs(d.exp)}` : ''}`;
 // Галочка у имени: синяя у медийной личности при любой подписке; у остальных врачей и медцентров с сервера только после проверки документов, цвет по подписке.
-const tickOf = d => !d || d.celebrity ? 'media' : d.uid && !d.verified ? '' : d.plan || 'media';
+const tickOf = d => !d || d.celebrity ? 'media' : d.uid && !d.verified && !(d.demo && d.plan === 'pro') ? '' : d.plan || 'media';   // у демо с Pro галочка только для вида, рядом всегда метка «Демо»
 // Метка «Демо» стоит отдельно от имени: длинное имя обрезается многоточием, метка видна всегда.
 const nameTag = (d, name = d.org ? d.full : d.short) => d.demo ? `<span class="nm-demo"><span>${name.replace(/ · Демо$/, '')}</span><i class="me-tag">Демо</i></span>` : name;
 const badgeOf = d => tickOf(d) && icon('verified-' + tickOf(d), 'badge');
@@ -210,17 +210,27 @@ const esc = t => t.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, 
 const clip = (t, n) => t.length <= n ? t : `<span data-full="${esc(t)}">${t.slice(0, n).trim()} <span class="more-link">... ещё</span></span>`;
 
 /* Бегущие капсулы: фото, имя и под ним специальность; у медцентра город. Вид в docs/BUTTONS.md */
+const ROW_MAX = 24;   // столько капсул держим в ряду вместе с демо: полный круг идёт около десяти минут, больше только нагружало бы телефон
+let rowTurn = Math.floor(Math.random() * 1000), rowAt = 0;
 function renderStories() {
-  // Два ряда: сверху медцентры, под ними врачи. Внутри ряда порядок по тарифу. Пустой ряд скрыт (.stories:empty).
-  const row = org => DOCS.filter(d => !!d.org === org && planW(d) > 0).sort((x, y) => planW(y) - planW(x) || x.id - y.id).map(d => `
+  // Два ряда: сверху медцентры, под ними врачи. Внутри ряда порядок по тарифу, настоящие раньше демо. Пустой ряд скрыт (.stories:empty).
+  rowAt = Date.now();
+  const list = org => {
+    const all = DOCS.filter(d => !!d.org === org && planW(d) > 0).sort((x, y) => planW(y) - planW(x) || x.id - y.id), real = all.filter(d => !d.demo), demo = all.filter(d => d.demo);
+    const n = Math.min(demo.length, Math.max(0, ROW_MAX - real.length));   // демо занимают свободные места и сменяют друг друга
+    return real.concat(Array.from({ length: n }, (_, i) => demo[(rowTurn * n + i) % demo.length]));
+  };
+  const row = org => list(org).map(d => `
   <button class="story glass" data-action="profile" data-doc="${d.id}">
-    <span class="s-ava">${avaHTML(d)}</span>
+    <span class="s-ava">${avaHTML(d.thumb ? { ...d, photo: d.thumb } : d)}</span>
     <span class="s-txt"><b>${nameTag(d)}</b><small>${org ? d.city || d.spec : d.spec}</small></span>
   </button>`).join('');
   $id('stories').innerHTML = $id('chips').innerHTML = row(true);
   $id('storiesDoc').innerHTML = $id('chipsDoc').innerHTML = row(false);
 }
 renderStories();
+// Перешли на другой экран: через минуту после прошлой смены показываем следующих демо. На открытом экране состав не меняется.
+addEventListener('screen', () => { if (Date.now() - rowAt > 60000 && DOCS.some(d => d.demo)) { rowTurn++; renderStories(); } });
 
 
 
@@ -382,7 +392,7 @@ async function loadDirectory(force) {
     DOCS.push({ id: i, uid: x.id, org: clinic, kind: x.kind, full: x.name || 'Без имени', short: clinic ? x.name : (w.length > 1 ? `Dr ${w[1]} ${w[0]}` : w[0] ? `Dr ${w[0]}` : 'Врач') + mark, demo: !!x.demo,   // врач везде — «Dr Имя Фамилия», полное ФИО только на его странице
       spec: clinic ? 'Медцентр' : (x.specialty || 'Врач'), specs: clinic ? [] : [x.specialty || 'Врач', ...(x.extra || [])], city: x.city, cityWords: x.cityWords || '', exp: x.experience || 0, nick: x.nick, page: x.page, plan: PLAN_MAP[x.plan] || 'free',
       rating: x.rating || 0, reviews: x.reviews || 0, address: x.address, phone: x.phone, hours: x.hours, bio: x.bio, education: x.education || [],
-      verified: x.verified, celebrity: x.celebrity, photo: x.avatar, staffU: x.staff || [], staff: [], cabinet: !!x.cabinet, hasPosts: !!x.hasPosts, hasSvc: !!x.hasServices, hasGal: !!x.hasGallery, me: !!x.me, online: !!x.online });
+      verified: x.verified, celebrity: x.celebrity, photo: x.avatar, thumb: x.thumb || '', staffU: x.staff || [], staff: [], cabinet: !!x.cabinet, hasPosts: !!x.hasPosts, hasSvc: !!x.hasServices, hasGal: !!x.hasGallery, me: !!x.me, online: !!x.online });
     idx.set(x.id, i);
   });
   ONLINE_IDS.clear(); DOCS.forEach(d => { if (d.online) ONLINE_IDS.add(d.id); });
@@ -1044,11 +1054,12 @@ document.querySelectorAll('.scroll > .topbar').forEach(tb => {
   const calm=matchMedia('(prefers-reduced-motion: reduce)');   // «Уменьшение движения»: сами ряды стоят, листают их пальцем
   const at=x=>`translate3d(${-x}px,0,0)`;
   const all=[];
+  let k=1; try{const v=localStorage.getItem('hk_row_speed'); if(v!==null) k=Math.min(5,Math.max(0,+v/100||0))}catch(_){}   // ползунок «Скорость» в панели: доля обычной скорости, 0 строки стоят
 
   function makeRow(id,speed,group){
     const el=document.getElementById(id); if(!el) return null;
     let track=null, anim=null, n=0, loop=0, end=0, width=0, pad=0, x=0;   // x: сколько точек ряда уехало за левый край; pad: отступ слева, на широком экране под ним меню
-    const r={el,speed:Math.abs(speed),dir:Math.sign(speed),v:0,seen:false};
+    const r={el,base:Math.abs(speed),speed:Math.abs(speed)*k,dir:Math.sign(speed),v:0,seen:false};
     const place=()=>anim?pad+(anim.effect.getComputedTiming().progress||0)*loop:x;
     const set=v=>{x=v; if(track) track.style.transform=x||loop?at(x):''};
     // По кругу место держим не меньше отступа: иначе на стыке слева пусто.
@@ -1056,7 +1067,7 @@ document.querySelectorAll('.scroll > .topbar').forEach(tb => {
     r.stop=()=>{if(anim){const v=place();anim.cancel();anim=null;put(v)}};
     r.move=d=>put(x+d);
     r.run=()=>{   // медленный ход
-      if(!loop) return;
+      if(!loop||!r.speed) return;
       if(anim){ if(anim.playState!=='running') anim.play(); return; }
       const time=loop/r.speed*1000, left=r.dir>0;
       anim=track.animate([{transform:at(pad)},{transform:at(pad+loop)}],{duration:time,iterations:Infinity,direction:left?'normal':'reverse'});
@@ -1123,6 +1134,7 @@ document.querySelectorAll('.scroll > .topbar').forEach(tb => {
       };
       raf=requestAnimationFrame(step);
     };
+    g.pace=()=>{ if(raf||g.drag||wheel) return; rows.forEach(r=>r.stop()); g.sync(); };   // новая скорость с того же места; палец и толчок не прерываем
     const reset=()=>{g.halt();g.drag=null;hover=g.focus=false;g.sync()};
     for(const id in ids){
       const r=makeRow(id,ids[id],g); if(!r) continue; rows.push(r); const el=r.el;
@@ -1156,8 +1168,12 @@ document.querySelectorAll('.scroll > .topbar').forEach(tb => {
       new IntersectionObserver(es=>{r.seen=es[es.length-1].isIntersecting;g.sync()}).observe(el);
     }
     rows.forEach(r=>r.start());
-    all.push({sync:g.sync,reset,rows});
+    all.push({sync:g.sync,pace:g.pace,reset,rows});
   }
+  window.hkRowSpeed=pct=>{
+    const v=Math.min(5,Math.max(0,+pct/100||0)); if(v===k) return; k=v;
+    all.forEach(g=>{ g.rows.forEach(r=>{r.speed=r.base*k}); g.pace(); });
+  };
   // Вернулись на экран: пауза от прошлого касания снята, ряд едет с того же места.
   addEventListener('screen',()=>all.forEach(g=>g.reset()));
   document.addEventListener('visibilitychange',()=>all.forEach(g=>g.sync()));

@@ -2102,7 +2102,7 @@ function lookCard(s) {
     range.addEventListener('input', () => save(Number(range.value)));
     const el = h('div', { class: 'lk-sl' },
       h('div', { class: 'lk-sl-h' }, h('span', {}, o.title), auto ? h('span', { class: 'lk-sl-r' }, auto, val) : val),
-      h('div', { class: 'lk-sl-row' }, h('button', { class: 'btn sm lk-step', type: 'button', 'aria-label': 'Меньше', onclick: () => step(-o.step) }, '−'), h('div', { class: 'lk-track' }, bub, range, scale),
+      h('div', { class: 'lk-sl-row' }, h('button', { class: 'btn sm lk-step lk-minus', type: 'button', 'aria-label': 'Меньше', onclick: () => step(-o.step) }, '−'), h('div', { class: 'lk-track' }, bub, range, scale),
         h('button', { class: 'btn sm lk-step', type: 'button', 'aria-label': 'Больше', onclick: () => step(o.step) }, '+')),
       o.note ? h('p', { class: 'muted lk-sl-note' }, o.note) : null);
     sliders.push({ key: o.key, show, refresh: () => paint(L()[o.key]) });
@@ -2144,6 +2144,59 @@ function lookCard(s) {
     h('div', { class: 'lk-gal-h' }, h('b', {}, 'Галерея фонов'), none), gal, more, file,
     h('p', { class: 'muted lk-note' }, 'Ползунки меняют вид только у места, выбранного вверху, и действуют, когда стоит фото. Без фото фон и блоки сплошные.'),
     scrimS, dimS, blurS, glintS, saveRow);
+}
+// ---- Скорость бегущих строк приложения: ползунок, над ним окошко с теми же капсулами ----
+// Обычная скорость стоит посередине: левая половина от нуля до неё, правая до пятикратной. Одна доля на все строки, поэтому
+// соотношение между ними не меняется. Окошко едет с выбранной скоростью сразу, приложение получает её после «Сохранить».
+async function rowSpeedCard() {
+  const d = await api('GET', '/settings/row-speed'); let saved = d.pct, pct = d.pct;
+  const goods = await fetch('/api/public/market').then((r) => (r.ok ? r.json() : null)).then((m) => ((m && m.products) || []).filter((p) => p.promo && p.photos && p.photos[0]).slice(0, 12)
+    .map((p) => ({ name: p.title, sub: money(p.price * 100, p.currency), img: '/api/public/market/photo/' + p.photos[0] }))).catch(() => []);
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // точек в секунду, минус это вправо: те же числа, что в app.js (GROUPS)
+  const ROWS = [['Медцентры', d.clinics, 8], ['Врачи', d.doctors, -20 / 3], ['HealMarket', goods, 10]].filter((r) => r[1].length);
+  const caps = (x, copy) => h('span', { class: 'rs-cap', ...(copy ? { 'aria-hidden': 'true' } : {}) }, avatarNode(x.img || (x.photo && '/api/panel' + x.photo), x.name.replace(/^Dr /, ''), 'avatar rs-ava'),
+    h('span', { class: 'rs-t' }, h('b', { 'data-no-i18n': '' }, h('span', {}, x.name), x.demo ? h('i', {}, 'Демо') : null), h('small', {}, x.sub || '')));
+  const tracks = [], pv = h('div', { class: 'rs-pv' }, ROWS.map(([, list, speed]) => {
+    // короткий список повторяем, чтобы ряд заполнял окошко
+    const base = []; while (base.length < 10) base.push(...list);
+    const t = h('div', { class: 'rs-track' }, base.map((x) => caps(x)), base.map((x) => caps(x, true))); tracks.push([t, speed, null]); return h('div', { class: 'rs-row' }, t);
+  }));
+  const run = () => tracks.forEach((r) => {
+    const [t, speed] = r, loop = (t.scrollWidth + 8) / 2; if (!t.isConnected || loop < 50) return;
+    const done = r[2] ? r[2].effect.getComputedTiming().progress || 0 : 0;
+    if (!r[2] || r[3] !== loop) { if (r[2]) r[2].cancel(); r[3] = loop;
+      r[2] = t.animate([{ transform: 'translate3d(0,0,0)' }, { transform: `translate3d(${-loop}px,0,0)` }], { duration: loop / Math.abs(speed) * 1000, iterations: Infinity, direction: speed > 0 ? 'normal' : 'reverse' });
+      r[2].currentTime = (speed > 0 ? done : 1 - done) * loop / Math.abs(speed) * 1000; }
+    if (calm || !pct) r[2].pause(); else { r[2].playbackRate = pct / 100; if (r[2].playState !== 'running') r[2].play(); }
+  });
+  const ro = new ResizeObserver(run); tracks.forEach(([t]) => ro.observe(t));
+  const toPos = (v) => (v <= 100 ? v : 100 + (v - 100) / 4), toPct = (x) => (x <= 100 ? x : 100 + (x - 100) * 4);
+  const val = h('b', { class: 'lk-val' }), bub = h('span', { class: 'lk-bub' });
+  const left = (x) => `calc(14px + (100% - 28px) * ${x / 200})`;
+  const range = h('input', { type: 'range', min: '0', max: '200', step: '5', class: 'blur-range', 'aria-label': 'Скорость бегущих строк' });
+  const word = (v) => (v === 0 ? 'Стоят' : v === 100 ? 'Обычная' : v + ' %');
+  const saveBtn = h('button', { class: 'btn primary', type: 'button' }, 'Сохранить'), undo = h('button', { class: 'btn', type: 'button', onclick: () => set(saved) }, 'Отменить');
+  const norm = h('button', { class: 'btn rs-norm', type: 'button', onclick: () => set(100) }, 'Вернуть обычную скорость');
+  const acts = h('div', { class: 'row lk-save' }, saveBtn, undo);
+  const set = (v) => {
+    pct = v; const x = toPos(v); range.value = String(x); range.style.setProperty('--p', left(x)); bub.style.left = left(x);
+    val.textContent = word(v); bub.textContent = String(v); range.setAttribute('aria-valuetext', word(v)); norm.disabled = v === 100; saveBtn.disabled = undo.disabled = v === saved; acts.classList.toggle('off', v === saved); run();
+  };
+  range.addEventListener('input', () => set(toPct(Number(range.value))));
+  const step = (n) => set(toPct(Math.max(0, Math.min(200, toPos(pct) + n))));
+  saveBtn.onclick = async () => { const v = pct; saveBtn.disabled = true; if (await act(() => api('PUT', '/settings/row-speed', { pct: v }), 'Скорость сохранена')) saved = v; set(pct); };
+  const card = h('div', { class: 'card lk rs' }, h('h2', {}, 'Бегущие строки'),
+    h('p', { class: 'muted lk-hint' }, 'Капсулы вверху «Ленты», «Поиска» и HealMarket. Двигайте ползунок: в окошке сразу видно новую скорость.'),
+    ROWS.length ? pv : h('p', { class: 'muted' }, 'Показать нечего: нет врачей и медцентров с подпиской.'),
+    calm ? h('p', { class: 'muted lk-sl-note' }, 'На этом устройстве включено «Уменьшение движения», поэтому образец стоит. У людей с этой настройкой строки тоже стоят.') : null,
+    h('div', { class: 'lk-sl' }, h('div', { class: 'lk-sl-h' }, h('span', {}, 'Скорость'), val),
+      h('div', { class: 'lk-sl-row' }, h('button', { class: 'btn sm lk-step lk-minus', type: 'button', 'aria-label': 'Меньше', onclick: () => step(-5) }, '−'),
+        h('div', { class: 'lk-track' }, bub, range, h('div', { class: 'lk-scale' }, [[0, 'Стоят'], [100, 'Обычная'], [500, '500']].map(([v, t]) => h('button', { type: 'button', class: 'lk-mark' + (v === 100 ? ' rs-mid' : ''), style: `left:${left(toPos(v))}`, onclick: () => set(v) }, t)))),
+        h('button', { class: 'btn sm lk-step', type: 'button', 'aria-label': 'Больше', onclick: () => step(5) }, '+'))),
+    norm, acts, h('p', { class: 'muted lk-sl-note' }, 'Люди увидят новую скорость, когда заново откроют приложение.'));
+  set(pct); requestAnimationFrame(run);
+  return card;
 }
 // ---- Сообщения от имени HealKap: текст, фото, видео, документ, аудио, геолокация; в чат и/или в ленту; всем или выбранным ----
 const fmtSize = (n) => (n >= 1048576 ? (n / 1048576).toFixed(1) + ' МБ' : Math.max(1, Math.round(n / 1024)) + ' КБ');
@@ -2472,7 +2525,7 @@ function maintCard(s, reload) {
 }
 async function pgLook(el) {
   const s = await api('GET', '/settings');
-  el.append(lookCard(s));
+  el.append(lookCard(s), await rowSpeedCard());
 }
 async function pgHkMsg(el) { el.append(hkComposerCard()); el.append(await hkHistoryCard()); }
 async function pgHkPush(el) { el.append(hkPushCard()); }
@@ -2878,7 +2931,7 @@ const ACTION_RU = {
   'profile.recommend': 'Профиль рекомендован к проверке', 'profile.page_update': 'Страница профиля изменена', 'profile.media_add': 'Фото профиля добавлено', 'profile.media_delete': 'Фото профиля удалено', 'profile.staff_update': 'Врачи медцентра изменены',
   'verify.set': 'Отметка проверки выдана', 'verify.unset': 'Отметка проверки снята', 'license.add': 'Добавлена лицензия', 'license.review': 'Лицензия проверена', 'record.create': 'Создана запись на приём', 'record.cancel': 'Запись на приём отменена', 'record.reschedule': 'Запись на приём перенесена',
   'settings.healkoin': 'Правила HealKoin изменены', 'coin.adjust': 'Исправлен баланс HealKoin', 'coin.invite_reject': 'Приглашение HealKoin отклонено',
-  'settings.blur': 'Размытие', 'settings.dim': 'Затемнение', 'settings.glint': 'Блики', 'app.e2ee_reset': 'Создан новый ключ переписки', 'app.e2ee_cut': 'Устройство отключено от переписки, ключ сменён', 'app.password_change': 'Пароль изменён в приложении', 'app.password_reset': 'Пароль восстановлен по почте', 'app.password_reset_request': 'Запрошено восстановление пароля', 'app.code_request': 'Отправлен код на почту', 'app.confirm': 'Подтверждение личности в приложении', 'app.passkey_add': 'Добавлен ключ для входа', 'app.passkey_remove': 'Удалён ключ для входа', 'app.session_revoke': 'Сеанс в приложении завершён', 'app.session_revoke_others': 'Завершены другие сеансы в приложении', 'backup.rollback': 'База откатена к резервной копии', 'backup.rollback_start': 'Запущен откат базы к резервной копии', 'panel.push.on': 'Включены уведомления панели', 'review.create': 'Оставлен отзыв', 'review.doc_view': 'Просмотрен документ отзыва', 'staff.change_request': 'Сотрудник запросил изменение своих данных', 'staff.change_approve': 'Изменение данных сотрудника одобрено', 'staff.change_reject': 'Изменение данных сотрудника отклонено', 'staff.change_cancel': 'Сотрудник отменил запрос изменения',
+  'settings.blur': 'Размытие', 'settings.dim': 'Затемнение', 'settings.glint': 'Блики', 'settings.row_speed': 'Скорость бегущих строк', 'app.e2ee_reset': 'Создан новый ключ переписки', 'app.e2ee_cut': 'Устройство отключено от переписки, ключ сменён', 'app.password_change': 'Пароль изменён в приложении', 'app.password_reset': 'Пароль восстановлен по почте', 'app.password_reset_request': 'Запрошено восстановление пароля', 'app.code_request': 'Отправлен код на почту', 'app.confirm': 'Подтверждение личности в приложении', 'app.passkey_add': 'Добавлен ключ для входа', 'app.passkey_remove': 'Удалён ключ для входа', 'app.session_revoke': 'Сеанс в приложении завершён', 'app.session_revoke_others': 'Завершены другие сеансы в приложении', 'backup.rollback': 'База откатена к резервной копии', 'backup.rollback_start': 'Запущен откат базы к резервной копии', 'panel.push.on': 'Включены уведомления панели', 'review.create': 'Оставлен отзыв', 'review.doc_view': 'Просмотрен документ отзыва', 'staff.change_request': 'Сотрудник запросил изменение своих данных', 'staff.change_approve': 'Изменение данных сотрудника одобрено', 'staff.change_reject': 'Изменение данных сотрудника отклонено', 'staff.change_cancel': 'Сотрудник отменил запрос изменения',
   'settings.currency': 'Валюта изменена', 'settings.currency_revert': 'Перевод валюты отменён', 'settings.theme': 'Тема', 'settings.features': 'Отключение функций', 'settings.auth_methods': 'Способы регистрации', 'settings.panel_title': 'Заголовок панели', 'settings.panel_background': 'Фон панели', 'settings.scrim': 'Затемнение фона', 'settings.panel_look': 'Вид панели', 'settings.admin_background': 'Фон панели админов', 'settings.background_upload': 'Загружен фон', 'settings.background_delete': 'Фон удалён',
   'maintenance.enable': 'Обслуживание включено', 'maintenance.disable': 'Обслуживание выключено', 'maintenance.allow': 'Доступ во время обслуживания изменён', 'platform.disable': 'Платформа отключена', 'platform.enable': 'Платформа включена', 'emergency.rollback': 'Откат настроек',
   'announcement.publish': 'Объявление опубликовано', 'announcement.archive': 'Объявление снято', 'broadcast.send': 'Рассылка', 'hk.message.send': 'Сообщение от HealKap', 'hk.push.send': 'Push уведомление', 'hk.post.hide': 'Публикация HealKap скрыта', 'hk.post.restore': 'Публикация HealKap возвращена',
