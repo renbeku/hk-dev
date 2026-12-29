@@ -121,12 +121,12 @@ fun Modifier.tap(enabled: Boolean = true, label: String? = null, role: Role = Ro
 
 @Composable fun Ic(@DrawableRes id: Int, size: Dp = 22.dp, color: Color = White, desc: String? = null, modifier: Modifier = Modifier) = Icon(painterResource(id), desc, modifier.size(size), tint = color)
 
-@Composable fun IconBtn(@DrawableRes id: Int, desc: String, size: Dp = 44.dp, color: Color = White, fill: Color = Glass, dot: Int = 0, enabled: Boolean = true, onClick: () -> Unit) = Box {
+@Composable fun IconBtn(@DrawableRes id: Int, desc: String, size: Dp = 44.dp, color: Color = White, fill: Color = Glass, dot: Int = 0, dotColor: Color = Blue, enabled: Boolean = true, onClick: () -> Unit) = Box {
     Box(Modifier.size(size).alpha(if (enabled) 1f else .4f).tap(enabled, desc, onClick = onClick).glass(CircleShape, fill), Alignment.Center) { Ic(id, size * .48f, color) }
-    if (dot > 0) Count(dot, Modifier.align(Alignment.TopEnd).offset(4.dp, (-3).dp))
+    if (dot > 0) Count(dot, Modifier.align(Alignment.TopEnd).offset(4.dp, (-3).dp), dotColor)
 }
 
-@Composable fun Count(n: Int, modifier: Modifier = Modifier) = Box(modifier.heightIn(min = 19.dp).widthIn(min = 19.dp).clip(Pill).background(Blue).padding(horizontal = 5.dp), Alignment.Center) { Txt(if (n > 99) "99+" else "$n", 11.sp, weight = FontWeight.Bold) }
+@Composable fun Count(n: Int, modifier: Modifier = Modifier, color: Color = Blue) = Box(modifier.heightIn(min = 19.dp).widthIn(min = 19.dp).clip(Pill).background(color).padding(horizontal = 5.dp), Alignment.Center) { Txt(if (n > 99) "99+" else "$n", 11.sp, weight = FontWeight.Bold) }
 
 enum class Kind { BLUE, GLASS, RED }
 
