@@ -54,7 +54,7 @@ test('метка остаётся в коротких именах', async () =>
 
 test('создаётся один раз, числа как заказаны, ник человека не занят', async () => {
   const n = await createDemo(db, { actor });
-  assert.deepEqual([n.clinics, n.doctors, n.patients, n.products], [16, 160, 600, 290]);
+  assert.deepEqual([n.clinics, n.doctors, n.patients, n.products], [16, 160, 600, 248]);
   assert.ok(n.posts > 250 && n.likes > 10000 && n.views > n.likes && n.comments > 500 && n.reviews > 1000);
   assert.equal(await createDemo(db, { actor }), null);
   assert.equal((await one('SELECT login FROM users WHERE id = $1', [U['Пациент'].id])).login, PEOPLE[0].login);
@@ -69,7 +69,7 @@ test('демо видны с меткой: справочник, лента, т�
   const feed = (await c.get('/api/app/hk/feed')).json, posts = feed.posts || feed.items || feed;
   assert.ok(posts.length && posts.every((p) => JSON.stringify(p).includes('· Демо')));
   const items = (await c.get('/api/public/market')).json, goods = Array.isArray(items) ? items : items.items || items.products;
-  assert.equal(goods.length, 290); assert.ok(goods.every((p) => p.demo && !p.inStock && !p.promo && p.title.endsWith(DEMO)));
+  assert.equal(goods.length, 248); assert.ok(goods.every((p) => p.demo && !p.inStock && !p.promo && p.title.endsWith(DEMO)));
   const page = await c.get('/api/public/profile/' + demo[0].nick);
   assert.equal(page.json.demo, true); assert.equal(page.headers['x-robots-tag'], 'noindex');
 });

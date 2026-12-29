@@ -755,7 +755,7 @@ document.addEventListener('scroll', e => {
 
 if (DOCS[0]) fillProfile(DOCS[0]);
 
-/* marketplace: товары с сервера (/api/public/market). Публикуют врачи и медцентры, каждый товар проверен модератором. */
+/* marketplace: товары с сервера (/api/public/market). Публикуют только медцентры, каждый товар проверен модератором. */
 let PRODUCTS = [];
 const pById = id => PRODUCTS.find(p => p.id === id);
 const pImg = (p, i = 0) => p && p.photos && p.photos[i] ? '/api/public/market/photo/' + p.photos[i] : '';
@@ -931,7 +931,7 @@ function renderMarket() {
         </div>
       </div>
     </article>`;
-  }).join('') || (activeCat === 'Все' ? `<div class="empty glass"><b>Пока нет товаров</b><small>Здесь появятся товары и чекапы врачей и медцентров. Каждый проверен HealKap</small></div>`
+  }).join('') || (activeCat === 'Все' ? `<div class="empty glass"><b>Пока нет товаров</b><small>Здесь появятся товары и чекапы медцентров. Каждый проверен HealKap</small></div>`
     : `<div class="empty glass"><b>В категории «${activeCat}» пока нет товаров</b><small>Выберите другую категорию в фильтрах</small></div>`);
   cartSync(); favSync();
 }

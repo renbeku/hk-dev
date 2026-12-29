@@ -134,6 +134,8 @@ const TITLE = [
   ['HealKap снял товар', 'Product removed by HealKap', 'HealKap-ը հանել է ապրանքը'],
   ['Цены ваших товаров переведены в другую валюту', 'The prices of your products were converted to another currency', 'Ձեր ապրանքների գները փոխարկվել են այլ արժույթի'],
   ['Товар снова в продаже', 'Product is back on sale', 'Ապրանքը կրկին վաճառքում է'],
+  ['Ваши товары удалены из MARKET', 'Your products were removed from MARKET', 'Ձեր ապրանքները հեռացվել են MARKET-ից'],
+  ['Товары убраны из корзины и избранного', 'Products removed from your cart and favourites', 'Ապրանքները հեռացվել են զամբյուղից և ընտրվածներից'],
 ];
 
 // Тексты уведомлений: вид, русский, английский, армянский. Вид нужен, чтобы не принять за наш текст то, что написал человек.
@@ -142,6 +144,10 @@ const REASON = ['Причина: {1}', 'Reason: {1}', 'Պատճառը՝ {1}'];
 const BODY = [
   [/^(registration_rejected|account_blocked|profile_rejected|comment_hidden|post_rejected|order_)/, ...REASON],
   [/^review_rejected$/, 'Причина: {1}. Напишите отзыв заново.', 'Reason: {1}. Please write the review again.', 'Պատճառը՝ {1}։ Գրեք կարծիքը նորից։'],
+  [/^product_removed$/, 'Теперь там продают только медцентры. Завершите оставшиеся заказы покупателей. Удалено товаров: {1}.', 'Only medical centers sell there now. Please complete the remaining customer orders. Products removed: {1}.', 'Այժմ այնտեղ վաճառում են միայն բժշկական կենտրոնները։ Ավարտեք գնորդների մնացած պատվերները։ Հեռացված ապրանքներ՝ {1}։'],
+  [/^product_removed$/, 'Теперь там продают только медцентры. Удалено товаров: {1}.', 'Only medical centers sell there now. Products removed: {1}.', 'Այժմ այնտեղ վաճառում են միայն բժշկական կենտրոնները։ Հեռացված ապրանքներ՝ {1}։'],
+  [/^product_gone$/, 'Теперь в MARKET продают только медцентры. Убраны: {1} и ещё {2}.', 'Only medical centers sell in MARKET now. Removed: {1} and {2} more.', 'Այժմ MARKET-ում վաճառում են միայն բժշկական կենտրոնները։ Հեռացվել են՝ {1} և ևս {2}։'],
+  [/^product_gone$/, 'Теперь в MARKET продают только медцентры. Убраны: {1}.', 'Only medical centers sell in MARKET now. Removed: {1}.', 'Այժմ MARKET-ում վաճառում են միայն բժշկական կենտրոնները։ Հեռացվել են՝ {1}։'],
   [/^review_published$/, 'Спасибо! Ваш отзыв прошёл проверку и виден всем.', 'Thank you! Your review passed the check and is visible to everyone.', 'Շնորհակալություն։ Ձեր կարծիքն անցել է ստուգումը և տեսանելի է բոլորին։'],
   [/^registration_approved$/, 'Добро пожаловать в HealKap! Ваш профиль проверен и виден пациентам.', 'Welcome to HealKap! Your profile is verified and visible to patients.', 'Բարի գալուստ HealKap։ Ձեր պրոֆիլը ստուգված է և տեսանելի է պացիենտներին։'],
   [/^account_unblocked$/, 'Вы снова можете пользоваться HealKap.', 'You can use HealKap again.', 'Դուք կրկին կարող եք օգտվել HealKap-ից։'],

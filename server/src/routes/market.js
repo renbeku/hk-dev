@@ -1,8 +1,9 @@
-// Маркетплейс HealKap: товары и чекапы врачей и медцентров, их модерация и заказы.
+// MARKET: товары и чекапы медцентров, их модерация и заказы.
 //
-// Кто публикует: только врач или медцентр с действующим аккаунтом, если тариф (или личная настройка владельца) даёт
+// Кто публикует: только корпоративный аккаунт (SELLER_ROLES, сейчас медцентр; решение владельца от 29.12.2026), действующий, если тариф (или личная настройка владельца) даёт
 // возможность «marketplace.publish», и в пределах «marketplace.items» (по умолчанию Free — 0, Light — 10, Pro — 100; меняется в панели).
-// Пациенты, админы и владелец товары не публикуют.
+// Врачи, пациенты, админы и владелец товары не публикуют. Товар продаётся от имени учреждения: сотрудника, который его выставил, видно только в истории кабинета.
+// Прежние заказы врача остаются у него и у покупателя, врач их завершает (/app/sales); его товары удалила миграция 123.
 // Модерация: каждый новый товар и каждое изменение проверяет модератор (право «moderate»). Пока изменения
 // опубликованного товара на проверке, покупатели видят прежнюю версию. Отказ и блокировка — всегда с причиной.
 // Видимость: товар в витрине, только если он одобрен, не снят продавцом, продавец активен, право публикации у него
@@ -23,7 +24,7 @@ const idParams = { type: 'object', properties: { id: uuid } };
 const PHOTO_MAX = 2 * 1024 * 1024, PHOTOS = 6;
 export const CATEGORIES = ['Уход за зубами', 'Отбеливание', 'Гигиена', 'Уход за кожей', 'Витамины', 'Ортопедия', 'Приборы', 'Медтехника', 'Чекапы', 'Другое'];
 export const MARKET_RULES = [
-  'Публикуют только врачи и медцентры, если это входит в их тариф. Сколько товаров можно держать, зависит от тарифа.',
+  'Публикуют только медцентры, если это входит в их тариф. Сколько товаров можно держать, зависит от тарифа.',
   'Только товары и услуги для здоровья и ухода, связанные с вашей практикой. Чекапы: комплексные обследования, которые проходят у вас.',
   'Нельзя: рецептурные и сильнодействующие препараты, товары без обязательной регистрации или сертификата, подделки, услуги без лицензии.',
   'Фото: только настоящие фото товара, без чужих логотипов, водяных знаков и контактов.',
@@ -39,10 +40,13 @@ const CONTACT_RE = [
   /(?:\+|\b0|\b8)[\s\-()]*\d(?:[\s\-()]*\d){7,}/,
   /t\.me|telegram|телеграм|whats\s?app|вотсап|ватсап|viber|вайбер|instagram|инстаграм/i,
 ];
+/** Роли аккаунтов, которые могут продавать: только учреждения. Новый вид продавца добавляется сюда. */
+export const SELLER_ROLES = ['clinic'];
+const SELLS = (u) => `${u}.role IN (${SELLER_ROLES.map((r) => `'${r}'`).join(',')})`;
 const hasContacts = (...t) => t.some((s) => s && CONTACT_RE.some((re) => re.test(s)));
 
 /** SQL-условие: товар p (продавец u) виден в витрине. */
-export const LIVE = (p = 'p', u = 'u') => `${p}.status = 'published' AND NOT ${p}.hidden AND ${u}.status = 'active' AND ${u}.role IN ('doctor','clinic')
+export const LIVE = (p = 'p', u = 'u') => `${p}.status = 'published' AND NOT ${p}.hidden AND ${u}.status = 'active' AND ${SELLS(u)}
   AND hk_feature(${p}.seller_id, 'marketplace.publish') = 'true'::jsonb
   AND (SELECT count(*) FROM products p2 WHERE p2.seller_id = ${p}.seller_id AND p2.status = 'published' AND NOT p2.hidden
         AND (p2.published_at, p2.id) < (${p}.published_at, ${p}.id))
@@ -75,7 +79,7 @@ export default async function (app) {
       FROM users WHERE id = $1`, [uid])).rows[0];
     const used = (await q.query('SELECT count(*)::int n FROM products WHERE seller_id = $1', [uid])).rows[0].n;
     let reason = null;
-    if (!u || (u.role !== 'doctor' && u.role !== 'clinic')) reason = 'not_pro';
+    if (!u || !SELLER_ROLES.includes(u.role)) reason = 'not_pro';
     else if (u.status !== 'active') reason = 'account_inactive';
     else if (u.pub !== true) reason = 'not_in_plan';
     else if (u.lim < 1) reason = 'not_in_plan';
@@ -223,6 +227,7 @@ export default async function (app) {
   });
   // Снять с продажи / вернуть в продажу (без новой проверки: товар не менялся).
   app.post('/app/market/products/:id/hide', { preHandler: auth(), schema: { params: idParams, body: { type: 'object', required: ['hidden'], additionalProperties: false, properties: { hidden: { type: 'boolean' } } } } }, async (req) => {
+    if (!req.body.hidden && !SELLER_ROLES.includes(req.auth.user.role)) throw new HttpError(403, 'not_pro');
     const r = await db.query('UPDATE products SET hidden = $3, updated_at = now() WHERE id = $1 AND seller_id = $2 RETURNING title', [req.params.id, req.auth.user.id, req.body.hidden]);
     if (!r.rowCount) throw new HttpError(404, 'not_found');
     req.clinicTarget = r.rows[0].title;
@@ -335,7 +340,7 @@ export default async function (app) {
     const st = req.query.status || 'queue';
     const where = st === 'queue' ? `(p.status = 'pending' OR p.draft IS NOT NULL)` : `p.status = $1`;
     const rows = (await db.query(`SELECT p.*, ${SELLER}, u.role AS seller_role, u.status AS seller_status, ${photosOf('p')} AS photos, ${photosOf('p', false)} AS draft_photos,
-        hk_feature(p.seller_id, 'marketplace.publish') = 'true'::jsonb AS seller_can,
+        ${SELLS('u')} AND hk_feature(p.seller_id, 'marketplace.publish') = 'true'::jsonb AS seller_can,
         (SELECT count(*)::int FROM complaints c WHERE c.target_type = 'product' AND c.target_id = p.id::text AND c.status <> 'resolved') AS complaints
       FROM products p JOIN users u ON u.id = p.seller_id LEFT JOIN profiles pr ON pr.user_id = u.id
       WHERE ${where} ORDER BY ${st === 'queue' ? 'p.submitted_at' : 'p.updated_at DESC'} LIMIT 200`, st === 'queue' ? [] : [st])).rows;

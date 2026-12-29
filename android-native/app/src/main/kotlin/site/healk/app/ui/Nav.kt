@@ -22,7 +22,6 @@ sealed interface Route {
     data object Schedule : Route
     data object Diplomas : Route
     data object MyPosts : Route
-    data object MyGoods : Route
     data object Sales : Route
     data object Subscription : Route
     data object Notes : Route
@@ -65,7 +64,7 @@ object Nav {
             "feed" -> tab(0)
             "hk" -> { tab(3); go(Route.Hk) }
             "schedule" -> page(Route.Schedule)
-            "myproducts" -> page(Route.MyGoods)
+            "myproducts" -> page(Route.Sales)   // «Мои товары» у врача больше нет, остались прежние заказы
             "myposts" -> page(Route.MyPosts)
             "sales" -> page(Route.Sales)
             "mypage" -> page(Route.MyPage)

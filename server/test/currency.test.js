@@ -16,7 +16,7 @@ const apply = async (b) => { await owner.stepup(k1); return owner.put(S, { ...b,
 
 before(async () => {
   ({ app, db } = await setup());
-  for (const [k, phone, role] of [['P', '+37499810001'], ['D', '+37499810002', 'doctor']]) {
+  for (const [k, phone, role] of [['P', '+37499810001'], ['D', '+37499810002', 'clinic']]) {
     const c = new Client(app); assert.equal((await c.post('/api/app/auth/sms/verify', { phone, code: '123456', role })).status, 200);
     U[k] = { c, id: (await db.query('SELECT id FROM users WHERE phone_hash = $1', [hmac(ENV.HK_HMAC_KEY, phone)])).rows[0].id };
   }

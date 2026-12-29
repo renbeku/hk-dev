@@ -1,4 +1,5 @@
-/* Маркетплейс для врача и медцентра: «Мои товары» (добавить, изменить, снять с продажи, удалить) и «Заказы покупателей».
+/* MARKET для медцентра: «Мои товары» (добавить, изменить, снять с продажи, удалить) и «Заказы покупателей».
+   Врачи не продают: «Мои товары» у них нет, «Заказы покупателей» видны, только если остались прежние заказы.
    Правила те же, что на сервере: публикация — на тарифах Light и Pro в пределах лимита, каждый новый товар и каждое
    изменение проверяет HealKap; пока изменения на проверке, покупатели видят прежнюю версию товара. */
 (() => {
@@ -7,7 +8,7 @@
   const H = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const say = t => (window.toast ? window.toast(t) : alert(t));
   const hap = k => { try { window.hkHaptic && window.hkHaptic(k); } catch (_) {} };
-  const isPro = () => window.HK_ROLE === 'doctor' || window.HK_ROLE === 'clinic';
+  const isPro = () => window.HK_ROLE === 'doctor' || window.HK_ROLE === 'clinic', sells = () => window.HK_ROLE === 'clinic';
   const api = async (method, url, data, raw) => {
     const r = await fetch('/api' + url, { method, credentials: 'same-origin',
       headers: { 'x-hk-csrf': '1', ...(raw ? { 'content-type': 'application/octet-stream' } : data ? { 'content-type': 'application/json' } : {}) },
@@ -17,7 +18,7 @@
     return j;
   };
   const ERR = {
-    not_pro: 'Публиковать товары могут только врачи и медцентры', account_inactive: 'Аккаунт заблокирован, публикация недоступна',
+    not_pro: 'Публиковать товары могут только медцентры', account_inactive: 'Аккаунт заблокирован, публикация недоступна',
     not_in_plan: 'Публикация товаров не входит в ваш тариф', items_limit: 'Достигнут лимит товаров вашего тарифа',
     contacts_not_allowed: 'Уберите телефоны, ссылки и мессенджеры: покупатели пишут вам в чат HealKap', bad_old_price: '«Старая цена» должна быть больше цены',
     bad_photos: 'Фото не загрузились, добавьте их заново', bad_media: 'Это не фото (подойдут JPG, PNG, WebP до 2 МБ)', no_ship_option: 'Выберите доставку или самовывоз',
@@ -54,7 +55,7 @@
     const head = m.can
       ? `<div class="mp-head glass"><div><b>${m.used} из ${m.limit}</b><small>товаров по вашему тарифу</small></div>
           <button class="appt-btn glass blue" data-mp="add"${left > 0 ? '' : ' disabled'}>${left > 0 ? 'Добавить товар' : 'Лимит исчерпан'}</button></div>`
-      : `<div class="mp-head glass off"><div><b>Публикация недоступна</b><small>${m.reason === 'account_inactive' ? 'Аккаунт заблокирован.' : 'Товары и чекапы публикуют врачи и медцентры, если это входит в их тариф. Тариф подключает HealKap.'}</small></div></div>`;
+      : `<div class="mp-head glass off"><div><b>Публикация недоступна</b><small>${m.reason === 'account_inactive' ? 'Аккаунт заблокирован.' : m.reason === 'not_pro' ? ERR.not_pro : 'Товары и чекапы публикуют медцентры, если это входит в их тариф. Тариф подключает HealKap.'}</small></div></div>`;
     const rules = `<details class="mp-rules glass"><summary>${ico('shield')} Правила публикации</summary><ol>${m.rules.map(r => `<li>${H(r)}</li>`).join('')}</ol></details>`;
     const list = m.products.map(p => {
       const [st, cls, sub] = ST(p), ph = (p.draft && p.draft.photos && p.draft.photos[0]) || p.photos[0];
@@ -70,7 +71,7 @@
           <button class="appt-btn glass danger" data-mp="del">${delArm === p.id ? (p.openOrders ? 'Удалить? Заказы сохранятся' : 'Точно удалить?') : 'Удалить'}</button>
         </div></article>`;
     }).join('');
-    $('mpBody').innerHTML = head + rules + (list || `<div class="empty glass"><b>Товаров пока нет</b><small>${m.can ? 'Добавьте первый товар или чекап. После проверки он появится в MARKET' : 'Здесь будут ваши товары'}</small></div>`);
+    $('mpBody').innerHTML = m.reason === 'not_pro' ? head : head + rules + (list || `<div class="empty glass"><b>Товаров пока нет</b><small>${m.can ? 'Добавьте первый товар или чекап. После проверки он появится в MARKET' : 'Здесь будут ваши товары'}</small></div>`);
     $('mpAdd').hidden = !m.can || left <= 0;
   }
   document.addEventListener('click', async e => {
@@ -206,7 +207,7 @@
   let SALES = [], slSeg = 'active', slCancel = null;
   const SL_ST = { new: ['Новый', 'wait'], accepted: ['Принят', 'ok'], sent: ['Отправлен', 'ok'], ready: ['Готов к получению', 'ok'], done: ['Выполнен', 'done'], cancelled: ['Отменён', 'off'] };
   async function loadSales() {
-    if (!isPro()) return;
+    if (!isPro()) { SALES = []; return; }
     try { SALES = (await api('GET', '/app/sales')).orders; } catch (e) { $('slBody').innerHTML = `<div class="empty glass"><b>Не удалось загрузить заказы</b><small>${errText(e)}</small></div>`; return; }
     renderSales(); count();
   }
@@ -256,6 +257,7 @@
 
   /* ---------- счётчики в «Настройках» и загрузка экранов ---------- */
   function count() {
+    $('rowGoods').hidden = $('slGoods').hidden = !sells(); $('rowSales').hidden = !sells() && !SALES.length;
     if (MY) $('cntMyProd').textContent = MY.products.length ? `${MY.products.length} из ${MY.limit}` : (MY.can ? 'Добавить' : '');
     const n = SALES.filter(o => o.status === 'new').length;
     $('cntSales').textContent = n ? `${n}` : (SALES.length ? 'Нет новых' : '');
@@ -263,8 +265,8 @@
   addEventListener('screen', e => {
     if (e.detail === 'myproducts') loadMy();
     if (e.detail === 'sales') loadSales();
-    if (e.detail === 'settings' && isPro()) { loadMy(); loadSales(); }
+    if (e.detail === 'settings' && isPro()) { if (sells()) loadMy(); loadSales(); }
   });
-  addEventListener('hk-role', () => { if (isPro()) { loadMy(); loadSales(); } });
-  addEventListener('hk-plan', loadMy);
+  addEventListener('hk-role', () => { MY = null; SALES = []; count(); if (sells()) loadMy(); if (isPro()) loadSales(); });
+  addEventListener('hk-plan', () => { if (sells()) loadMy(); });
 })();

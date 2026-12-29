@@ -149,7 +149,7 @@ private val WHY = mapOf("trial_used" to "Пробный период уже ис
 @Composable fun SubscriptionScreen() {
     val box = load("sub") { Hk.api.get("/app/subscription") }; var months by remember { mutableIntStateOf(1) }; var arm by remember { mutableStateOf("") }; var busy by remember { mutableStateOf(false) }
     // Смена подписки открывает и закрывает посты, товары и значок у имени: всё это перечитывается.
-    fun run(id: String, ok: String, f: suspend () -> Unit) { if (busy) return; if (arm != id) { arm = id; return }; busy = true; Hk.act({ busy = false; arm = ""; listOf("myposts", "mygoods", "dir").forEach(Cache::drop); box.reload() }, WHY) { f(); Hk.say(tr(ok)) } }
+    fun run(id: String, ok: String, f: suspend () -> Unit) { if (busy) return; if (arm != id) { arm = id; return }; busy = true; Hk.act({ busy = false; arm = ""; listOf("myposts", "dir").forEach(Cache::drop); box.reload() }, WHY) { f(); Hk.say(tr(ok)) } }
     Page(tr("Подписка")) { box.Show { s -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         fun d(x: String?) = instant(x)?.let { dayName(it.day()) }.orEmpty()
         val t = s.at("trial"); val now = s.text("plan"); val on = t.bool("active"); val terms = s.list("plans").flatMap { it.list("prices") }.mapNotNull { it.int("months") }.distinct().sorted(); if (terms.isNotEmpty() && months !in terms) months = terms.first()
