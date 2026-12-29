@@ -238,6 +238,8 @@ test('ключ HKS потерян: владелец начинает списо�
   await as(S.anna, (K) => K.relist(S.anna.member, e.data.signer)); assert.equal((await as(S.anna, (K) => K.load(S.anna.member))).own.n, c.own.n);
   S.p.e = await hks(S.p.c, S.p.d); await assert.rejects(read(S.p, S.r), code('res_key_changed')); await S.p.e.trustPeer(lab, (await S.p.e.peerKey(lab)).key);
   assert.equal((await read(S.p, S.r)).text, 'Глюкоза 5,1', 'старый файл подписан ключом из прежнего списка');
+  // Телефон, который прежнего списка не видел, подпись старого файла проверить не может и говорит об этом отдельно.
+  const l = await mine(S.p), r = l.items.find((x) => x.id === S.r); await assert.rejects(S.p.e.checkResult(r, new Map([[c.own.n, c.st.keys[0].sig]])), code('res_key_gone'));
 });
 
 test('сроки и удаление: через 12 месяцев копия лаборатории закрыта, у пациента файл остаётся; удалил и он, файла нет', async () => {

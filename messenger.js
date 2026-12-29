@@ -1209,21 +1209,22 @@
     menuFor = { c, mi, m, o };
     window.openSheet('Сообщение', `<div class="st-list msg-acts">${acts.map(([k, t]) => `<button class="st-row" data-msg-act="${k}"><div><b>${t}</b></div></button>`).join('')}</div>`, 'msgmenu');
   }
-  /* Отправить готовый файл в чат врачу или медцентру: человек выбирает, кому. С кем ещё не переписывались, тех здесь нет. */
+  /* Отправить готовый файл в чат врачу или медцентру: человек выбирает, кому. В списке те, с кем он переписывается, его записи и избранное. */
   let sendAsk = null;
   window.hkSendFile = (file, title) => {
-    const list = chats.filter(x => { const d = x.srv && x.sid && !isHK(x) && !x.blocked && !x.pending && !x.request && peerOf(x) && DOCS.find(k => k.uid === peerOf(x)); return d && !d.demo; });
+    const shut = new Set(chats.filter(x => x.blocked).map(peerOf)), ids = [...chats.filter(x => x.srv && !x.pending && !x.request).map(peerOf), ...(window.hkMyDoctors ? window.hkMyDoctors() : [])];
+    const list = [...new Set(ids)].map(u => u && !shut.has(u) && DOCS.find(k => k.uid === u)).filter(d => d && !d.demo);
     if (!list.length) return toast('Сначала начните переписку с врачом, потом отправьте файл');
     sendAsk = { file, to: null };
-    window.openSheet(title, `<div class="st-list fwd-list">${list.map(x => { const d = who(x.doc); return `<button class="st-row fwd-row" data-send-to="${x.sid}"><span class="fwd-ava">${avaOf(d)}</span><span class="fwd-name"><b>${d.short}</b><small>${d.spec || ''}</small></span><i class="fwd-ck"></i></button>`; }).join('')}</div>
+    window.openSheet(title, `<div class="st-list fwd-list">${list.map(d => `<button class="st-row fwd-row" data-send-to="${d.uid}"><span class="fwd-ava">${avaOf(d)}</span><span class="fwd-name"><b>${d.org ? d.full : d.short}</b><small>${d.spec || ''}</small></span><i class="fwd-ck"></i></button>`).join('')}</div>
       <button class="st-btn st-blue fwd-go" id="sendGo" type="button" disabled>Отправить</button>`, 'forward');
   };
   document.addEventListener('click', e => {
     const r = e.target.closest('[data-send-to]');
     if (r && sendAsk) { sendAsk.to = r.dataset.sendTo; document.querySelectorAll('[data-send-to]').forEach(x => x.classList.toggle('on', x === r)); $('sendGo').disabled = false; return; }
     if (e.target.closest('#sendGo') && sendAsk && sendAsk.to) {
-      const c = chats.find(x => x.sid === sendAsk.to), f = sendAsk.file; sendAsk = null; closeSheet2(); if (!c) return;
-      openSidChat(c.sid).then(() => srvSendFile(c, f, /^image\//.test(f.type) ? 'photo' : 'doc'));
+      const uid = sendAsk.to, f = sendAsk.file; sendAsk = null; closeSheet2();
+      openServerChat({ uid }).then(() => { const c = chatOf('u:' + uid); if (c && c.sid) srvSendFile(c, f, /^image\//.test(f.type) ? 'photo' : 'doc'); });
     }
   });
   const closeSheet2 = () => { const x = $('shClose'); if (x) x.click(); };

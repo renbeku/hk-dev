@@ -47,6 +47,7 @@
   window.hkApptRemap = apptRemap;
   /* Для страницы «Результаты» (results.js): лаборатория, время, место и анализы записи. */
   window.hkApptById = id => { const a = APPTS.find(x => x.id === id && x.tests); return a ? { name: DOCS[a.doc].full, time: apptWhen(a), place: apptPlace(a), when: a.when, tests: a.tests } : null; };
+  window.hkMyDoctors = () => [...APPTS.filter(a => a.srv && !a.tests).map(a => DOCS[a.doc]), ...[...FAV].map(i => DOCS[i])].filter(Boolean).map(d => d.uid);
   const resBtn = a => a.tests && a.srv && a.status !== 'cancelled' && !a.wait && window.hkResults ? window.hkResults.button(a.id, DOCS[a.doc].uid) : '';
   window.addEventListener('screen', e => { if (e.detail === 'appointments' || e.detail === 'settings') loadAppts(); });
   window.addEventListener('hk-role', () => loadAppts());

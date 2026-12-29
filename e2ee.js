@@ -454,6 +454,8 @@
   const myResultKeys = async st => { const by = !K ? '' : st.signer === K.rec.sigPub ? 'now' : K.olds.some(o => o.rec.sigPub === st.signer) ? 'old' : ''; return by && await verifyStr(st.signer, RES.keys(me, st), st.proof) ? by : ''; };
   // Проверить строку результата и, если дан шифр, отпечаток файла. Отозванный: { stop: true } только с верной подписью отзыва.
   async function checkResult(r, keys, buf) {
+    // Номера ключа в списке нет: лаборатория начала список заново, а этот телефон прежнего списка не видел.
+    if (!keys.has(r.stop ? r.stop.n : r.n)) throw err('res_key_gone');
     if (r.stop) { const sig = keys.get(r.stop.n); if (!sig || !(await verifyStr(sig, RES.stop(r.lab, r.id, r.stop), r.stop.sig))) throw err('res_forged'); return { stop: true }; }
     const sig = keys.get(r.n);
     if (!sig || !(await verifyStr(sig, await RES.file(r.lab, me, r), r.sig))) throw err('res_forged');

@@ -67,7 +67,7 @@ async function openOwn(ctx, d, r) {
 
 function sendForm(ctx, a, d, prev, reopen) {
   let file = null; const pre = new Set(prev ? prev.tests.map(([id]) => id) : d.tests.length === 1 ? [d.tests[0][0]] : []);
-  const w = dialog(prev ? tr('Исправить результат') : tr('Отправить результат'), html`<div><b>${a.patient.name}</b><small class="muted">${tr`Запись № ${a.number}`}, ${when(a.at)}</small></div>
+  const w = dialog(prev ? tr('Исправить результат') : tr('Отправить результат'), html`<div class="split"><div><b>${a.patient.name}</b><small class="muted">${tr`Запись № ${a.number}`}, ${when(a.at)}</small></div></div>
     <label class="btn file-pick">${tr('Выбрать файл')}<input type="file" name="file" accept="application/pdf,image/jpeg,image/png" hidden></label><div id="rf"><p class="muted small">${tr`PDF или фото до ${MAX} МБ`}</p></div>
     <fieldset class="tests"><legend>Какие анализы в файле</legend>${d.tests.map(([id, n]) => html`<label class="check"><input type="checkbox" name="t" value="${id}" ${pre.has(id) ? 'checked' : ''}><span>${n}</span></label>`)}</fieldset>
     <label class="check"><input type="checkbox" name="same" required><span>Я сверил имя и дату рождения в файле с пациентом</span></label>

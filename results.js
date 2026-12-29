@@ -11,6 +11,7 @@
     res_key_changed: 'Ключ шифрования лаборатории сменился. Напишите ей и сверьте код в переписке, потом файл откроется',
     res_key_wait: 'Лаборатория сменила ключ и ещё не подтвердила свои файлы. Загляните позже',
     res_no_key: 'Файл зашифрован для вашего прежнего ключа. Попросите лабораторию отправить его ещё раз',
+    res_key_gone: 'Лаборатория сменила ключ, и подпись этого файла уже не проверить. Попросите отправить его ещё раз',
     e2ee_restore: 'Сначала восстановите ключ шифрования в настройках переписки',
     res_forged: 'Подпись файла не подтверждена, открывать его нельзя. Сообщите об этом лаборатории',
   };
@@ -65,7 +66,7 @@
     box.innerHTML = (cur && name ? `<article class="review appt frost"><div class="review-head"><span class="who"><b data-no-i18n>${name}</b><small>Лаборатория</small></span></div>${a ? `<div class="appt-info"><span>${icon('calendar')}<b>${a.time}</b></span><span>${icon('pinf')}${a.place}</span></div>` : ''}</article>` : '')
       + (items.length ? items.map(fileCard).join('') : '<div class="empty glass"><b>Результатов пока нет</b><small>Когда лаборатория пришлёт файл, он появится здесь</small></div>')
       + waits(a, items)
-      + (items.length ? `<p class="res-foot">Файл зашифрован HKS: его открываете только вы и лаборатория. Результат не диагноз, обсудите его с врачом.</p>${code ? `<p class="res-foot"><span>Если лаборатория спросит код, назовите его:</span> <b data-no-i18n>${code}</b></p>` : ''}` : '');
+      + (items.length ? `<p class="res-foot">Файл зашифрован HKS: его открываете только вы и лаборатория, она хранит свою копию 12 месяцев.<br>Результат не диагноз, обсудите его с врачом.</p>${code ? `<p class="res-foot"><span>Если лаборатория спросит код, назовите его:</span> <b data-no-i18n>${code}</b></p>` : ''}` : '');
   }
 
   const blobOf = async r => { const buf = await (await get(`/app/me/results/${r.id}/file`)).arrayBuffer(), g = D.labs[r.lab]; return window.HKE2EE.openResult({ ...r, gone: g.gone, chain: g.chain }, g.st, buf); };
@@ -93,12 +94,11 @@
   });
 
   /* ---------- «Мои записи», «Мои документы», разрешение ---------- */
-  const files = n => `${n} ${n % 10 === 1 && n % 100 !== 11 ? 'файл' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? 'файла' : 'файлов'}`;
   window.hkResults = {
     /** Кнопка в карточке записи в лабораторию. */
     button(appt, lab) {
       const n = list(appt).filter(r => !r.stop && !r.next).length;
-      if (n || list(appt).length) return `<button class="appt-btn glass blue res-btn" data-res-open="${appt}">Результаты, ${files(n)}</button>`;
+      if (list(appt).length) return `<button class="appt-btn glass blue res-btn" data-res-open="${appt}">Результаты${n ? `: ${n}` : ""}</button>`;
       askFor(lab); return ask.get(lab) ? `<button class="appt-btn glass res-btn" data-res-allow="${lab}">Разрешить присылать результаты</button>` : '';
     },
     ready: appt => list(appt).some(r => !r.stop && !r.next),
@@ -111,7 +111,7 @@
     const o = e.target.closest('[data-res-open]');
     if (o) { cur = o.dataset.resOpen ? { appt: o.dataset.resOpen } : null; sure = null; render(); show('results'); return load(); }
     const al = e.target.closest('[data-res-allow]');
-    if (al) return window.openSheet('Результаты анализов', `<p class="sh-note">Лаборатория будет присылать файлы с вашими результатами в HealKap. Они зашифрованы HKS: открыть их можете только вы и лаборатория, она хранит свою копию 12 месяцев. Разрешение можно отозвать в разделе «Конфиденциальность».</p><p class="sh-note"><button type="button" class="bk-pol" data-legal="privacy">Политика конфиденциальности</button></p>
+    if (al) return window.openSheet('Результаты анализов', `<p class="sh-note">Лаборатория будет присылать файлы с вашими результатами в HealKap. Отозвать разрешение можно в разделе «Конфиденциальность».</p><p class="sh-note">Файл зашифрован HKS: его открываете только вы и лаборатория, она хранит свою копию 12 месяцев.</p><p class="sh-note"><button type="button" class="bk-pol" data-legal="privacy">Политика конфиденциальности</button></p>
       <div class="sh-acts"><button type="button" class="st-btn st-blue" data-res-allow-ok="${al.dataset.resAllow}">Разрешить</button></div>`, 'privacy');
     const ok = e.target.closest('[data-res-allow-ok]');
     if (ok) {

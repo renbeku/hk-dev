@@ -2827,3 +2827,18 @@ html:not(#_x1) .ft-under>.bg{inset:0 auto auto 0;margin:0}
 html:not(#_x1) .nav-badge{background:var(--hk-danger)}
 /* «99+» не закрывает сам колокольчик */
 #screen-chats .notif-badge{top:-7PX;right:-7PX}
+/* Результаты анализов у пациента: страница и кнопка в записи */
+html:not(#_x1) #bkRes .au-agree{margin:18PX 2PX 0;overflow-wrap:anywhere}
+html:not(#_x1) #shBody .bk-pol{margin-left:0}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .appt-acts .res-btn{flex:1 1 100%}
+html:not(#_x1) .appt-acts:has(.res-btn){flex-wrap:wrap}
+html:not(#_x1) .res-file .res-row{display:flex;align-items:center;gap:13PX}
+html:not(#_x1) .res-file .di-thumb{width:46PX;height:46PX;border-radius:13PX;flex:none}
+html:not(#_x1) .res-file .row-text{flex:1;min-width:0}
+html:not(#_x1) .res-file .row-text b{display:block;overflow-wrap:anywhere}
+html:not(#_x1) .res-file .row-text small{display:block;overflow-wrap:anywhere}
+html:not(#_x1) .res-file .appt-acts{flex-wrap:wrap}
+html:not(#_x1) .res-file.old .res-row{opacity:.6}
+html:not(#_x1) .res-note{margin:12PX 0 0;font-size:14PX;line-height:19PX;color:rgba(255,255,255,.85);overflow-wrap:anywhere}
+html:not(#_x1) .res-foot{margin:16PX 16PX 0;font-size:13PX;line-height:18PX;color:rgba(255,255,255,.6)}
+html:not(#_x1) .res-foot b{color:#fff;font-weight:600;white-space:nowrap}
