@@ -2713,3 +2713,9 @@ html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7) .doc{
 html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) .stories{overflow:hidden}
 html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10) :is(.stories,.stories .story){touch-action:pan-y;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 .s-track{display:flex;flex:0 0 100%;min-width:0;gap:inherit}
+
+/* Метка «Демо» рядом с именем: сжимается имя, а не метка. */
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10):not(#_x11) .nm-demo{display:inline-flex;align-items:center;gap:6PX;max-width:100%;min-width:0;vertical-align:bottom}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10):not(#_x11) .nm-demo>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10):not(#_x11) .nm-demo>.me-tag{flex:none;margin:0;padding:0 7PX;font-size:11PX;line-height:14PX}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10):not(#_x11) #screen-profile.demo .verified{height:auto;min-height:44PX;padding-block:7PX;border-radius:28PX}
