@@ -46,6 +46,6 @@ export default async function (el, { me, alive, go }) {
     // Сервер молча отбрасывает раздел без названия или без услуг, поэтому говорим об этом заранее.
     if (services.some((s) => !s.title || !s.items.length)) return toast(tr('В каждом разделе нужны название и хотя бы одна услуга'));
     const page = { bio: v('bio'), address: v('address'), publicPhone: v('publicPhone'), hours: v('hours'), languages: v('languages').split(',').map((x) => x.trim().slice(0, 30)).filter(Boolean).slice(0, 10), ...(me.member ? {} : { services }) };
-    run($('.head .primary', el), async () => { await post('/app/me/profile-change', { page }); toast(tr('Отправлено на проверку')); go('page'); });
+    run($('.head .primary', el), async () => { const r = await post('/app/me/profile-change', { page }); toast(r.pending === false ? tr('Изменения отменены') : tr('Отправлено на проверку')); go('page'); });
   };
 }

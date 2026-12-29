@@ -21,9 +21,13 @@ const TICKS = { free: ['green', 'Free'], light: ['silver', 'Light'], pro: ['gold
 function tickOf(d) { return d.celebrity ? ['blue', 'Медийная личность'] : (d.verified && TICKS[d.plan]) || null; }
 function ava(name, url, org, plan) {
   const u = safeMedia(url), pl = plan ? ` data-plan="${esc(plan)}"` : '';
-  if (u) return org ? `<span class="logo-ava"${pl}><img src="${u}" alt="${esc(name)}"></span>` : `<img${pl} src="${u}" alt="${esc(name)}">`;
-  return `<span class="ini"${pl} data-h="${hueOf(name)}">${esc(initials(name))}</span>`;
+  const ini = `<span class="ini"${pl} data-h="${hueOf(name)}">${esc(initials(name))}</span>`;
+  if (u) return (org ? `<span class="logo-ava"${pl} data-ph="wait"><img src="${u}" alt="${esc(name)}"></span>` : `<img${pl} src="${u}" alt="${esc(name)}" data-ph="wait">`) + ini;
+  return ini;
 }
+// Под фото всегда буквы: видны, пока фото грузится, и остаются, если оно не пришло. Загрузилось: буквы убираются, сквозь прозрачное фото не видны.
+document.addEventListener('load', (e) => { const b = e.target.closest && e.target.closest('[data-ph]'); if (b) { if (b.nextElementSibling) b.nextElementSibling.remove(); b.removeAttribute('data-ph'); } }, true);
+document.addEventListener('error', (e) => { const b = e.target.closest && e.target.closest('[data-ph]'); if (b) b.remove(); }, true);
 const stars = (n, label) => { const k = Math.max(0, Math.min(5, Math.round(n))); return `<span class="stars"><span class="lbl">${esc(label)}</span>${icon('star').repeat(k)}${icon('star', 'off').repeat(5 - k)}</span>`; };
 const row = (ico, title, sub, href) => `<${href ? 'a href="' + esc(href) + '"' : 'div'} class="row frost"><span class="row-ico">${icon(ico)}</span><span class="row-text"><b>${esc(title)}</b><small>${esc(sub)}</small></span>${href ? icon('chev', 'row-chev') : ''}</${href ? 'a' : 'div'}>`;
 // Разделы профиля (как в приложении): заголовок + один блок; строки внутри блока — общей группой с разделителями.

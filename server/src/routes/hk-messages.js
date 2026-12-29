@@ -332,7 +332,7 @@ export default async function (app) {
   app.get('/app/hk/feed', { preHandler: auth(), schema: { querystring: { type: 'object', properties: { before: { type: 'string', format: 'date-time' }, limit: { type: 'integer', minimum: 1, maximum: 50 }, author: { type: 'string', format: 'uuid' } } } } }, async (req) => {
     const before = req.query.before || null, uid = req.auth.user.id;
     // Время приходит с точностью до миллисекунд. Настоящий пост того же времени важнее: лента продолжится с него.
-    const demo = !!before && (await db.query(`SELECT bool_and(coalesce(a.demo, false)) AS demo FROM hk_posts p LEFT JOIN users a ON a.id = p.author_id WHERE p.created_at >= $1::timestamptz AND p.created_at < $1::timestamptz + interval '1 millisecond'`, [before])).rows[0].demo === true;
+    const demo = !!before && (await db.query(`SELECT bool_and(coalesce(a.demo, false)) AS demo FROM hk_posts p LEFT JOIN users a ON a.id = p.author_id WHERE 'feed' = ANY(p.channels) AND p.created_at >= $1::timestamptz AND p.created_at < $1::timestamptz + interval '1 millisecond'`, [before])).rows[0].demo === true;
     const DEMO_POST = 'EXISTS (SELECT 1 FROM users da WHERE da.id = p.author_id AND da.demo)';
     return shape(await withRatio(db, (await db.query(
       `${POST} AND ($3::timestamptz IS NULL OR p.created_at < $3 OR (NOT $6 AND ${DEMO_POST})) AND (NOT $6 OR ${DEMO_POST}) AND ($5::uuid IS NULL OR p.author_id = $5)

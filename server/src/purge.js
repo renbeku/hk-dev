@@ -4,6 +4,7 @@
 // Связи берутся из самой базы (внешние ключи), поэтому новые таблицы не нужно добавлять сюда вручную.
 import { audit, tx, revokeUserSessions } from './lib.js';
 import { dropAppts, lockUserAppts } from './appt-care.js';
+import { withoutDoctors } from './catalog.js';
 
 const ident = (s) => { if (!/^[a-z_][a-z0-9_]*$/.test(s)) throw new Error('bad identifier ' + s); return `"${s}"`; };
 
@@ -38,9 +39,9 @@ export async function del(q, fks, table, col, ids, depth = 0) {
 }
 
 /** Приёмы и прошлые смены врача остаются у медцентров: вместо аккаунта у них имя и специальность в clinic_ex_doctors, у каждого медцентра своя строка. */
-async function keepForClinics(q, userId) {
+async function keepForClinics(q, app, userId) {
   // Сначала врач уходит из медцентров: база убирает его будущие смены и ставит последний рабочий день в «Персонале», пока связь ещё есть.
-  await q.query('DELETE FROM clinic_staff WHERE doctor_id = $1', [userId]);
+  for (const { clinic_id: c } of (await q.query('SELECT clinic_id FROM clinic_staff WHERE doctor_id = $1 ORDER BY clinic_id', [userId])).rows) await withoutDoctors(q, app, c, () => q.query('DELETE FROM clinic_staff WHERE doctor_id = $1 AND clinic_id = $2', [userId, c]));
   const kept = (await q.query(`INSERT INTO clinic_ex_doctors(clinic_id, name, specialty)
     SELECT x.clinic_id, u.display_name, coalesce(p.specialty, '') FROM users u LEFT JOIN profiles p ON p.user_id = u.id
       CROSS JOIN (SELECT clinic_id FROM appointments WHERE doctor_id = $1 AND clinic_id IS NOT NULL UNION SELECT clinic_id FROM clinic_shifts WHERE doctor_id = $1) x
@@ -59,7 +60,7 @@ export async function purgeUser(q, userId, app, req, { expired = false } = {}) {
   await dropAppts(q, app, userId, req);   // вторая сторона и медцентр узнают об отмене, время освобождается
   // Записи медцентра остаются в его учёте уже без связи с аккаунтом, личные записи пациента и врача стираются.
   await q.query('DELETE FROM appointments WHERE $1 IN (patient_id, doctor_id) AND clinic_id IS NULL', [userId]);
-  await keepForClinics(q, userId);
+  await keepForClinics(q, app, userId);
   await q.query('SELECT hk_delete_post(id) FROM hk_posts WHERE author_id = $1', [userId]);   // свои посты в ленте: таблица только для добавления, удаляет функция
   await del(q, await foreignKeys(q), 'users', 'id', [userId]);
   return true;

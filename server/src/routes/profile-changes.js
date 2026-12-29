@@ -34,11 +34,16 @@ export async function applyLogin(q, uid, raw) {
   return l;
 }
 
-/** Заявка на проверке для человека (создаётся при необходимости). patch — изменения данных, photo — {mime, data} или 'remove'. */
-export async function upsertChange(q, userId, patch = {}, photo = null) {
-  const cur = (await q.query(`SELECT id, data FROM profile_change_requests WHERE user_id = $1 AND status = 'pending' FOR UPDATE`, [userId])).rows[0];
+/** Заявка на проверке для человека (создаётся при необходимости). patch — изменения данных, photo — {mime, data} или 'remove', drop — поля, которым вернули прежнее значение. Заявка, в которой ничего не осталось, снимается: тогда ответ null. */
+export async function upsertChange(q, userId, patch = {}, photo = null, drop = []) {
+  const cur = (await q.query(`SELECT id, data, photo IS NOT NULL OR remove_photo AS photo FROM profile_change_requests WHERE user_id = $1 AND status = 'pending' FOR UPDATE`, [userId])).rows[0];
   const data = { ...(cur?.data || {}), ...patch };
+  for (const k of drop) delete data[k];
   const ph = photo === 'remove' ? { photo: null, mime: null, remove: true } : photo ? { photo: photo.data, mime: photo.mime, remove: false } : null;
+  if (!ph && !cur?.photo && !Object.keys(data).length) {
+    if (cur) await q.query('DELETE FROM profile_change_requests WHERE id = $1', [cur.id]);
+    return null;
+  }
   if (cur) {
     if (ph) await q.query('UPDATE profile_change_requests SET data = $2, photo = $3, photo_mime = $4, remove_photo = $5, created_at = now() WHERE id = $1', [cur.id, JSON.stringify(data), ph.photo, ph.mime, ph.remove]);
     else await q.query('UPDATE profile_change_requests SET data = $2, created_at = now() WHERE id = $1', [cur.id, JSON.stringify(data)]);
@@ -108,50 +113,50 @@ export default async function (app) {
   }, async (req) => {
     if ('birth' in req.body) throw new HttpError(400, 'birth_locked');
     if ('sex' in req.body && req.auth.user.role !== 'patient') throw new HttpError(400, 'sex_patient_only');
-    const { specialties, page, phone: _oldPhone, ...rest } = req.body;
-    const patch = Object.fromEntries(Object.entries(rest).map(([k, v]) => [k, String(v).trim()]).filter(([, v]) => v));
+    const { specialties, page, phone: _oldPhone, ...rest } = req.body, me = req.auth.user.id;
+    const patch = Object.fromEntries(Object.entries(rest).map(([k, v]) => [k, String(v).trim()]).filter(([k, v]) => v || k === 'email'));
     if (patch.city) patch.city = cityName(patch.city);
-    if (page) {
-      if (!isPro(req.auth.user)) throw new HttpError(400, 'pro_only');
-      const cur = (await db.query('SELECT * FROM profiles WHERE user_id = $1', [req.auth.user.id])).rows[0];
-      if (!cur) throw new HttpError(404, 'not_found');
-      const now = pageOf(cur), want = normPage(page);
-      // Каталог услуг ведётся в кабинете: отсюда он не меняется, а не изменённый список просто не считается правкой.
-      if (want.services && (await db.query('SELECT 1 FROM clinic_services WHERE clinic_id = $1 LIMIT 1', [cur.user_id])).rowCount) {
-        if (canon(want.services) !== canon(normPage({ services: now.services }).services)) throw new HttpError(409, 'services_in_catalog');
-        delete want.services;
+    if (patch.login) patch.login = patch.login.toLowerCase();
+    if (page && !isPro(req.auth.user)) throw new HttpError(400, 'pro_only');
+    if (specialties && req.auth.user.role !== 'doctor') throw new HttpError(400, 'doctor_only');
+    // Почту сменили на другую: на неё будет приходить код для входа.
+    if (patch.email && patch.email.toLowerCase() !== (await emailOf(db, cfg, me))) await freshIfNoPw(app, req);
+    const pending = await tx(db, async (q) => {
+      const wait = (await q.query(`SELECT data FROM profile_change_requests WHERE user_id = $1 AND status = 'pending' FOR UPDATE`, [me])).rows[0]?.data || {};
+      // Вернули прежнее значение: правку этого поля убираем из заявки, иначе после проверки опубликуется то, от чего человек отказался.
+      const drop = [], back = (k) => { delete patch[k]; if (k in wait) drop.push(k); };
+      const now = (await q.query('SELECT login, display_name AS name, city, sex FROM users WHERE id = $1', [me])).rows[0];
+      for (const k of ['login', 'name', 'sex']) if (patch[k] && patch[k] === now[k]) back(k);
+      if (patch.city && patch.city === cityName(now.city || '')) back('city');
+      if (patch.email === '' || (patch.email && patch.email.toLowerCase() === (await emailOf(q, cfg, me)))) back('email');
+      if (page) {
+        const cur = (await q.query('SELECT * FROM profiles WHERE user_id = $1', [me])).rows[0];
+        if (!cur) throw new HttpError(404, 'not_found');
+        const was = pageOf(cur), want = normPage(page);
+        // Каталог услуг ведётся в кабинете: отсюда он не меняется, а не изменённый список просто не считается правкой.
+        if (want.services && (await q.query('SELECT 1 FROM clinic_services WHERE clinic_id = $1 LIMIT 1', [me])).rowCount) {
+          if (canon(want.services) !== canon(normPage({ services: was.services }).services) && !(wait.page?.services && canon(want.services) === canon(normPage({ services: wait.page.services }).services))) throw new HttpError(409, 'services_in_catalog');
+          delete want.services;
+        }
+        if (req.auth.user.role === 'clinic') delete want.experienceYears;
+        else delete want.publicPhone;   // номер для связи есть только у медцентра
+        const next = { ...(wait.page || {}) };
+        for (const [k, v] of Object.entries(want)) if (canon(v) !== canon(was[k])) next[k] = v; else delete next[k];
+        if (canon(next) !== canon(wait.page || {}) || Object.keys(want).some((k) => k in next)) { if (Object.keys(next).length) patch.page = next; else drop.push('page'); }
       }
-      if (req.auth.user.role === 'clinic') delete want.experienceYears;
-      else delete want.publicPhone;   // номер для связи есть только у медцентра
-      const diff = Object.fromEntries(Object.entries(want).filter(([k, v]) => canon(v) !== canon(now[k])));
-      if (Object.keys(diff).length) {
-        const prev = (await db.query(`SELECT data->'page' AS page FROM profile_change_requests WHERE user_id = $1 AND status = 'pending'`, [req.auth.user.id])).rows[0]?.page || {};
-        patch.page = { ...prev, ...diff };
+      if (specialties) {
+        const list = specialties.map((x) => x.trim()), cat = await specCatalog(q);
+        if (cat.length && list.some((x) => !cat.includes(x))) throw new HttpError(400, 'bad_specialty');
+        if (list.join('\n') !== (await mySpecs(q, me)).join('\n')) patch.specialties = list; else back('specialties');
       }
-    }
-    if (specialties) {
-      if (req.auth.user.role !== 'doctor') throw new HttpError(400, 'doctor_only');
-      const list = specialties.map((x) => x.trim());
-      const cat = await specCatalog(db);
-      if (cat.length && list.some((x) => !cat.includes(x))) throw new HttpError(400, 'bad_specialty');
-      const cur = await mySpecs(db, req.auth.user.id);
-      if (list.join('\n') !== cur.join('\n')) patch.specialties = list;
-    }
-    if (!Object.keys(patch).length) throw new HttpError(400, 'nothing_to_change');
-    if (patch.email) await freshIfNoPw(app, req);   // на почту приходит код для входа
-    if (patch.login) {
-      patch.login = patch.login.toLowerCase();
-      const own = (await db.query('SELECT login FROM users WHERE id = $1', [req.auth.user.id])).rows[0]?.login;
-      if (patch.login === own) delete patch.login;
-      else if (RESERVED.has(patch.login)) throw new HttpError(400, 'login_reserved');
-      else if (await loginBusyFor(db, patch.login, req.auth.user.id)) throw new HttpError(409, 'login_taken');
-      if (!Object.keys(patch).length) throw new HttpError(400, 'nothing_to_change');
-    }
-    await tx(db, async (q) => {
-      await upsertChange(q, req.auth.user.id, sealRequest(cfg, req.auth.user.id, patch));
-      await audit(q, { req, action: 'profile.change_request', targetType: 'user', targetId: req.auth.user.id, after: { fields: Object.keys(patch) } });
+      if (patch.login && RESERVED.has(patch.login)) throw new HttpError(400, 'login_reserved');
+      if (patch.login && (await loginBusyFor(q, patch.login, me))) throw new HttpError(409, 'login_taken');
+      if (!Object.keys(patch).length && !drop.length) throw new HttpError(400, 'nothing_to_change');
+      const id = await upsertChange(q, me, sealRequest(cfg, me, patch), null, drop);
+      await audit(q, { req, action: 'profile.change_request', targetType: 'user', targetId: me, after: { fields: [...Object.keys(patch), ...drop] } });
+      return !!id;
     });
-    return { pending: true, request: await status(req.auth.user.id) };
+    return { pending, request: await status(me) };
   });
   // Дипломы и сертификаты врача или медцентра — как на его странице (добавляет и меняет модератор HealKap).
   app.get('/app/me/education', { preHandler: auth() }, async (req) => {

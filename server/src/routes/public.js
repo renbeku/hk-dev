@@ -1,4 +1,5 @@
 // Публичные эндпоинты и эндпоинты приложения (сеанс приложения, не панели).
+import { notDemo } from '../demo.js';
 import { cityName } from '../../../clinic/words-dict.mjs';   // город всегда латиницей
 import { CONSENT, validConsent } from '../clinic-consent.js';
 import { passwordChanged, sessionsCut } from './e2ee.js';
@@ -7,6 +8,7 @@ import { promisify } from 'node:util';
 import { hmac, encrypt, safeEqual, sha256, newToken, sealServer } from '../crypto.js';
 import QRCode from 'qrcode';
 import { newSecret, checkTotp, otpauthUri, sealSecret, openSecret, newBackupCodes, backupHash, normBackup } from '../totp.js';
+import { inboxAgain } from './notifications.js';
 import { audit, tx, HttpError, createSession , maskPhone, maskEmail, PHONE_PATTERN, claimEmail } from '../lib.js';
 import { APP_COOKIE } from '../guards.js';
 import { entitlements } from './billing.js';
@@ -168,6 +170,7 @@ export default async function (app) {
   const ME_COLS = `id, login, display_name, city, birth, sex, role, status, phone_mask, email_mask, phone_hash IS NOT NULL AS has_phone, email_hash IS NOT NULL AS has_email, ${AVATAR_URL('users')} AS photo`;
   // Вход только для активных. Заявка врача или медцентра на проверке / отклонена — понятная причина вместо «заблокирован».
   async function statusGate(u) {
+    await notDemo(db, u.id);   // в демо аккаунт не входят, даже если у него откуда то есть почта, пароль или ключ
     if (u.status === 'active') return;
     if (u.status === 'pending') throw new HttpError(403, 'pending_review');
     if (u.status === 'rejected') {
@@ -574,8 +577,11 @@ export default async function (app) {
     return { id: r.rows[0].id };
   });
   app.post('/app/verification-request', auth(), async (req) => {
-    const r = await db.query(`UPDATE profiles SET verify_status = 'requested' WHERE user_id = $1 AND verified = false AND verify_status <> 'requested' RETURNING user_id`, [req.auth.user.id]);
-    return { ok: !!r.rows[0] };
+    return tx(db, async (q) => {
+      const r = await q.query(`UPDATE profiles SET verify_status = 'requested' WHERE user_id = $1 AND verified = false AND verify_status <> 'requested' RETURNING user_id`, [req.auth.user.id]);
+      if (r.rows[0]) await inboxAgain(q, req.auth.user.id);
+      return { ok: !!r.rows[0] };
+    });
   });
   app.post('/app/me/deletion-request', auth(), async (req) => {
     await freshIfNoPw(app, req);

@@ -1564,3 +1564,7 @@ html:not(#_x1):not(#_x2) .m-head .inbox-clear:disabled { opacity:.45; }
   html:not(#_m1):not(#_m2):not(#_m3):not(#_m4):not(#_m5):not(#_m6):not(#_m7):not(#_m8):not(#_m9):not(#_x1) .m-head:has(.inbox-clear) h2 { font-size:13px; }
   html:not(#_x1):not(#_x2) .m-head .inbox-clear { padding:0 8px; }
 }
+/* Фото ещё грузится: в круге видна буква, фото появится целиком. */
+.avimg.av-wait, .avatar .avimg.av-wait, .avatar.pv-ava .avimg.av-wait, .fp-ava .avimg.av-wait { position:absolute; width:1px; height:1px; opacity:0; pointer-events:none; }
+/* Узкий экран: пометка карточки стоит под названием, иначе длинная выталкивает карточку за край. */
+@media (max-width:400px) { html:not(#_x1):not(#_x2) .reg-card > .row:has(> .status) { display:grid; justify-items:start; } }

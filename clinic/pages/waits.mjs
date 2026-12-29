@@ -11,7 +11,7 @@ export default async function (el, { me, can, go, arg, alive }) {
   const edit = can('appts.manage');
   const [branches, cat] = await Promise.all([getBranches(), get('/app/clinic/services')]);
   if (!alive()) return;
-  const services = cat.items.filter((s) => !s.archived), today = () => local(new Date(), branches[0].tz).day;
+  const services = cat.items.filter((s) => !s.archived && !s.noDoctors), today = () => local(new Date(), branches[0].tz).day;
   let list = [];
   const load = async () => { const r = await get(inPlace(U)); if (!alive()) return; list = r; render(); };
   const wish = (w) => [w.doctor || tr('Любой врач'), branches.length > 1 && (branches.find((b) => b.id === w.branchId)?.name || tr('Любой филиал')), serviceText(w.service), tr`${w.minutes} мин`].filter(Boolean).join(', ');
@@ -58,7 +58,7 @@ export default async function (el, { me, can, go, arg, alive }) {
     const b = e.target.closest('button'); if (!b) return;
     const w = list.find((x) => x.id === (b.dataset.book || b.dataset.off));
     if ('new' in b.dataset) run(b, () => add());
-    if (b.dataset.book) { const s = spot(w.offer); go('board', { branch: w.offer.branchId, day: s.day, patient: w.patient, slot: { doctorId: w.offer.doctorId, time: hm(s.min), minutes: w.minutes, service: w.service } }); }
+    if (b.dataset.book) { const s = spot(w.offer); go('board', { branch: w.offer.branchId, day: s.day, patient: w.patient, slot: { doctorId: w.offer.doctorId, roomId: w.offer.roomId, time: hm(s.min), minutes: w.minutes, service: w.service } }); }
     if (b.dataset.off) confirmDialog(tr('Убрать из листа ожидания?'), w.patient.name, tr('Убрать'), async () => { await post(`${U}/${w.id}/remove`); await load(); });
   };
   await load();

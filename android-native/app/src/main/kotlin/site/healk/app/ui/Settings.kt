@@ -27,7 +27,7 @@ import site.healk.core.*
 import java.time.LocalDate
 
 @Composable fun SettingsScreen() {
-    val me = Hk.me; val pro = Hk.pro; val appts = load("appts") { Hk.api.get("/app/appointments").items() }; val fresh = load("me") { Hk.api.get("/app/me") }; val orders = load("orders") { Hk.api.get("/app/orders").list("orders") }; val dir = load("dir") { directory() }
+    val me = Hk.me; val pro = Hk.pro; val appts = load("appts") { Hk.api.get("/app/appointments").items() }; val fresh = load("me") { Hk.api.get("/app/me") }; val orders = load("orders") { Hk.api.get("/app/orders").list("orders") }; val dir = load("dir") { directory() }; val coins = load("coins") { Hk.api.get("/app/coins") }
     var out by remember { mutableStateOf(false) }; var del by remember { mutableStateOf(false) }; var photo by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().scroll()) {
         val m = fresh.value ?: me; val card = dir.value?.find { it.str("id") == me.str("id") }
@@ -47,7 +47,8 @@ import java.time.LocalDate
                     SetRow(R.drawable.ic_calendar, tr("Мои записи"), value = if (appts.value == null) "" else if (next > 0) plural(next, "{1} предстоящая", "{1} предстоящие", "{1} предстоящих") else tr("Нет предстоящих")) { Nav.go(Route.Appts) }
                     SetRow(R.drawable.ic_folder, tr("Мои документы"), value = docs.value?.size?.toString().orEmpty()) { Nav.go(Route.Docs) }
                     SetRow(R.drawable.ic_heart, tr("Избранные врачи"), value = "${Favs.ids.size}") { Nav.go(Route.Favs) } }
-                SetRow(R.drawable.ic_bag, tr("Мои заказы"), value = sum, last = true) { Nav.go(Route.Orders) }
+                SetRow(R.drawable.ic_bag, tr("Мои заказы"), value = sum) { Nav.go(Route.Orders) }
+                SetRow(R.drawable.ic_coin, "HealPay", value = coins.value.str("balance").orEmpty(), last = true) { Nav.go(Route.HealPay) }
             }
             Title(tr("Аккаунт")); Block {
                 SetRow(R.drawable.ic_idcard, tr("Изменить данные")) { Nav.go(Route.Edit) }

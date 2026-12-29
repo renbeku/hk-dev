@@ -52,7 +52,7 @@
     } catch (_) {}
   }
   // Круг слева: фото того, от кого событие, без фото буква имени; события от HealKap со значком вида.
-  const face = (img, name) => `<span class="nf-ava"><i>${H((name.replace(/^(@|Dr\s+)/, '').trim()[0] || '?').toUpperCase())}</i>${img ? `<img src="${H(img)}" alt="" data-nf-img>` : ''}</span>`;
+  const face = (img, name) => `<span class="nf-ava">${(i => (img ? phAva(H(img), ' alt=""', i) : i))(`<i>${H((name.replace(/^(@|Dr\s+)/, '').trim()[0] || '?').toUpperCase())}</i>`)}</span>`;
   // Строка: «Имя: что случилось. Подробности 5 мин». Сервер (lang.js, lineOf) уже отделил имя и перевёл текст.
   // Длинный текст укорачиваем сами, иначе вместе с ним обрежется и время.
   const cut = t => (t.length > 110 ? t.slice(0, 105).replace(/\s+\S*$/, '') + '…' : t).replace(/HK-(?=\d)/g, 'HK\u2011');
@@ -76,7 +76,7 @@
           </button>${n.clinic && n.clinic.id ? offBtn(n) : ''}
         </div>`).join('')}</div>`
     : `<div class="nf-empty"><span class="nf-ico big"><svg><use href="#i-bell"/></svg></span><b>Уведомлений пока нет</b><small>Здесь появятся решения по проверкам, записи на приём и другие новости от HealKap</small></div>`);
-  // Фото удалено или больше не видно: остаётся буква, картинка справа исчезает.
+  // Картинка справа удалена или больше не видна: исчезает. Фото в круге само уступает место букве (phAva в app.js).
   document.addEventListener('error', e => { if (e.target.matches && e.target.matches('[data-nf-img]')) e.target.remove(); }, true);
   const loadReqs = async () => { try { reqs = (await api('GET', '/app/chats')).filter(c => c.request && !c.blocked); } catch (_) { reqs = []; } };
   async function open() {
