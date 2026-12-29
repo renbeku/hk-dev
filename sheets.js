@@ -473,18 +473,19 @@
         ${p.photos.length > 1 ? `<div class="pd-dots">${p.photos.map((_, k) => `<i${k ? '' : ' class="on"'}></i>`).join('')}</div>` : ''}</div>
         <div class="pd-price"><b>${rub(p.price, p.currency)}</b>${p.oldPrice ? `<s>${rub(p.oldPrice, p.currency)}</s><span class="pd-off">−${Math.round((1 - p.price / p.oldPrice) * 100)}%</span>` : ''}</div>
         <h3 class="pd-title" data-no-i18n>${safe(p.title)}</h3>
-        <div class="pd-meta"><span class="pd-stock${p.inStock ? '' : ' off'}">${p.inStock ? icon('check1') : ''}<span>${p.demo ? 'Демо товар, купить нельзя' : !p.inStock ? 'Нет в наличии' : checkup ? 'Можно записаться' : 'В наличии'}</span></span>${p.demo ? '' : `<span>${icon('shield')}<span>Проверено HealKap</span></span>`}</div>
+        <div class="pd-meta"><span class="pd-stock${p.inStock ? '' : ' off'}">${p.inStock ? icon('check1') : ''}<span>${p.demo ? 'Демо товар, купить нельзя' : !p.inStock ? 'Нет в наличии' : checkup ? 'Можно записаться' : 'В наличии'}</span></span>${p.demo ? '' : `<span>${icon('shield')}<span>Проверено HealKap</span></span>`}${goodStats(p)}</div>
         <div class="set-group glass pd-group">
           <div class="pd-row" role="button" ${sellerAttrs(sel)}><span class="ava">${avaHTML(sel)}</span><span class="pd-t"><small>${checkup ? 'Проводит' : 'Продавец'}</small><b>${sel.full}</b>${sel.reviews ? `<small>${rateLine(sel)}</small>` : ''}</span>${icon('chev')}</div>
           ${p.demo ? '' : `<button class="pd-row" type="button" data-pd-chat="${p.seller.uid}"><span class="set-ico">${icon('chat')}</span><span class="pd-t"><b>Написать продавцу</b></span>${icon('chev')}</button>`}
         </div>
         ${p.demo ? '' : `<div class="set-group glass pd-group">${ships}</div>`}
         ${p.descr ? `<h4>Описание</h4><p class="pd-desc" data-no-i18n>${safe(p.descr)}</p>` : ''}
-        ${p.specs && p.specs.length ? `<h4>Характеристики</h4><dl class="pd-specs">${p.specs.map(([k, v]) => `<div><dt>${safe(k)}</dt><dd>${safe(v)}</dd></div>`).join('')}</dl>` : ''}
-        <button class="pd-report" data-pd-report="${p.id}">Пожаловаться на товар</button>
+        ${p.specs && p.specs.length ? `<h4>Характеристики</h4><dl class="pd-specs"${p.tr ? ' data-no-i18n' : ''}>${p.specs.map(([k, v]) => `<div><dt>${safe(k)}</dt><dd>${safe(v)}</dd></div>`).join('')}</dl>` : ''}
+        ${p.demo ? '' : `<button class="pd-report" data-pd-report="${p.id}">Пожаловаться на товар</button>`}
       </div>
       <div class="pd-bar" id="pdBar">${pdBar(i)}</div>`, 'product');
     sheet.classList.add('tall');
+    if (p.views !== undefined && signed() && !p.seen) { p.seen = true; mApi('POST', `/app/demo776/goods/${p.id}/view`).catch(() => {}); }   // просмотр от человека один раз
   }
   // Листание фото товара: точки под галереей.
   document.addEventListener('scroll', e => {
@@ -504,7 +505,7 @@
     const q = e.target.closest('[data-pd-q]');
     if (q) { const n = (CART.get(pdI) || 0) + +q.dataset.d; if (n <= 0) CART.delete(pdI); else CART.set(pdI, Math.min(n, 9)); cartSync(); bar(); return; }
     const f = e.target.closest('[data-pd-fav]');
-    if (f) { FAVP.has(pdI) ? FAVP.delete(pdI) : FAVP.add(pdI); favSync(); bar(); document.querySelectorAll(`[data-pfav="${pdI}"]`).forEach(b => b.classList.toggle('on', FAVP.has(pdI))); return; }
+    if (f) { FAVP.has(pdI) ? FAVP.delete(pdI) : FAVP.add(pdI); goodLike(pdI); favSync(); bar(); document.querySelectorAll(`[data-pfav="${pdI}"]`).forEach(b => b.classList.toggle('on', FAVP.has(pdI))); return; }
     if (e.target.closest('[data-pd-cart]')) { close(); setTimeout(openCart, 250); return; }
     const ch = e.target.closest('[data-pd-chat]');
     if (ch) {
@@ -539,7 +540,7 @@
     if (mode !== 'favs' || !e.target.closest('#sheet')) return;
     const rm = e.target.closest('[data-fav-rm]');
     if (rm) {
-      const i = rm.dataset.favRm; FAVP.delete(i); favSync();
+      const i = rm.dataset.favRm; FAVP.delete(i); goodLike(i); favSync();
       document.querySelectorAll(`[data-pfav="${i}"]`).forEach(b => b.classList.remove('on'));
       body.innerHTML = favHTML(); return;
     }

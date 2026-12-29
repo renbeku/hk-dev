@@ -1,5 +1,6 @@
 // Корзина и избранные товары аккаунта (таблица market_saved): маркетплейс и выход из аккаунта (routes/public.js).
 import { CURRENCIES } from './currency.js';
+import { demoFav, demoFavs } from './demo-content.js';
 
 const SAVED_MAX = 500;
 
@@ -13,7 +14,7 @@ export const SAVED_BODY = {
 
 export async function savedOf(q, uid) {
   const rows = (await q.query('SELECT product_id AS id, qty, price::float8, currency, fav, cart_at, fav_at FROM market_saved WHERE user_id = $1', [uid])).rows, by = (k) => (a, b) => a[k] - b[k];
-  return { cart: rows.filter((r) => r.qty > 0).sort(by('cart_at')).map(({ id, qty, price, currency }) => ({ id, qty, price, currency })), fav: rows.filter((r) => r.fav).sort(by('fav_at')).map((r) => r.id) };
+  return { cart: rows.filter((r) => r.qty > 0).sort(by('cart_at')).map(({ id, qty, price, currency }) => ({ id, qty, price, currency })), fav: rows.filter((r) => r.fav).sort(by('fav_at')).map((r) => r.id).concat(await demoFavs(q, uid)) };
 }
 export const savedClean = (q, uid) => q.query('DELETE FROM market_saved WHERE user_id = $1 AND qty = 0 AND NOT fav', [uid]);
 
@@ -23,6 +24,7 @@ export async function savedApply(q, uid, body) {
   const pick = (k) => JSON.stringify(items.filter((x) => x[k] !== undefined && !(merge && !x[k])).map((x) => ({ id: x.id, v: x[k], p: x.price, c: x.price && (x.currency || 'RUB') })));
   const LIST = `(SELECT (e->>'id')::uuid AS id, e->>'v' AS v, (e->>'p')::numeric AS seen, e->>'c' AS seen_cur, now() + n * interval '1 microsecond' AS at FROM jsonb_array_elements($2::jsonb) WITH ORDINALITY t(e, n)) x JOIN products p ON p.id = x.id`;
   await q.query('SELECT pg_advisory_xact_lock(hashtext($1))', ['saved:' + uid]);
+  await demoFav(q, items.map((x) => ({ ...x, id: x.id.toLowerCase() })), uid);
   await q.query(`INSERT INTO market_saved AS s (user_id, product_id, qty, price, currency, cart_at) SELECT $1, p.id, x.v::int, coalesce(x.seen, p.price), coalesce(x.seen_cur, p.currency), x.at FROM ${LIST}
     ON CONFLICT (user_id, product_id) DO UPDATE SET
       qty = CASE WHEN $3 THEN greatest(s.qty, EXCLUDED.qty) ELSE EXCLUDED.qty END,

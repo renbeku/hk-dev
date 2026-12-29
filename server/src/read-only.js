@@ -13,7 +13,7 @@ export const ALLOWED = list(`
   DELETE me/passkeys/:id me/diplomas/:id me/documents/:id me/clinic-access/:id
   POST me/profile-change me/profile-change/cancel me/diplomas me/documents me/deletion-request complaints
   PUT me/documents/:id me/greetings/:id me/calls-policy me/dm-policy chats/:id/calls push/prefs
-  POST push/subscribe push/unsubscribe notifications/read notifications/delete hk/inbox/:id/read hk/posts/views chats/delivered chats/:id/read
+  POST push/subscribe push/unsubscribe notifications/read notifications/delete hk/inbox/:id/read hk/posts/views demo776/goods/:id/view chats/delivered chats/:id/read
   POST blocks chats/:id/decline chats/:id/messages/:mid/listened chats/:id/messages/:mid/seal calls/:id/end hk/call/:id/answer hk/call/:id/end
   DELETE blocks/:id
   POST appointments/:id/cancel appointments/:id/ask-move/cancel orders/:id/cancel sales/:id/status market/saved subscription/trial/end
