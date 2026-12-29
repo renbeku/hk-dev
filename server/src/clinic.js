@@ -8,7 +8,7 @@ import { fitKind, has } from '../../clinic/kinds.mjs';
 export const CLINIC_COOKIE = 'hk_clinic', DEVICE_COOKIE = 'hk_clinic_dev';
 // Статусы медцентра, при которых сотрудники могут работать.
 export const OPEN_STATUS = ['created', 'pending', 'review', 'active'];
-export const CLINIC_PERMISSIONS = ['appts.view', 'appts.manage', 'patients', 'greet', 'schedule.edit', 'chats', 'notices', 'doctors.manage', 'profile.edit', 'posts', 'orders', 'audit.view', 'staff.view', 'staff.manage', 'departments.manage', 'pay'];
+export const CLINIC_PERMISSIONS = ['appts.view', 'appts.manage', 'patients', 'greet', 'schedule.edit', 'chats', 'notices', 'doctors.manage', 'profile.edit', 'posts', 'goods', 'orders', 'audit.view', 'staff.view', 'staff.manage', 'departments.manage', 'pay'];
 // «Звонки и сообщения от пациентов» (chats) владелец включает отдельно, любому сотруднику: ни должность, ни набор прав, ни замещение их не дают.
 export const BY_OWNER = 'chats';
 export const withoutChats = (perms) => perms.filter((p) => p !== BY_OWNER);
@@ -23,6 +23,11 @@ const known = (perms) => perms.filter((p) => CLINIC_PERMISSIONS.includes(p));
 export const permsOf = (m) => (m.role === 'owner' ? fitKind(CLINIC_PERMISSIONS, m.kind) : fitPost(known(m.permissions), m.post, m.reach, m.kind));
 /** Список кабинетов ведут владелец, управляющий и главврач, в том числе замещающие: каждый в своих филиалах. */
 export const keepsRooms = (m) => m.role === 'owner' || ['manager', 'chief'].includes(postNow(m));
+/** Статистику видят владелец и управляющий, в том числе замещающий: каждый по своим филиалам. */
+const seesStats = (m) => m.role === 'owner' || postNow(m) === 'manager';
+/** Список товаров открыт и тому, кто их ведёт, и тому, кто ведёт заказы: ему нужно отмечать, чего нет в наличии. */
+const seesGoods = (m) => m.permissions.includes('goods') || m.permissions.includes('orders');
+const BY_JOB = { rooms: keepsRooms, stats: seesStats, market: seesGoods };   // галочки у такого права нет: rooms и stats даёт должность, market складывается из двух прав
 /** Права сотрудника сегодня. На время замещения их два набора, у каждого своя граница: свои права действуют в своих филиалах и отделениях, временные в границах того, кого он замещает. m: строка CURRENT. */
 const ownPerms = (m) => permsOf({ ...m, reach: m.own_reach ?? m.reach });
 const actPerms = (m) => (m.act_post ? fitPost(known(m.act_permissions), m.act_post, m.act_reach, m.kind) : []);
@@ -67,17 +72,17 @@ const within = (a, b) => (b.wide || (!a.wide && a.branch_ids.every((x) => b.bran
  * Если право есть в обоих наборах, границы складываются, но остальные права остаются только те, что действуют в обеих. */
 export function forRight(m, perm) {
   if (!m.act || !perm || perm === 'owner') return m;
-  const has = (x) => (perm === 'rooms' ? keepsRooms(x) : x.permissions.includes(perm)), as = (x) => ({ ...m, ...x, every: m.wide || m.branch_ids });
+  const has = (x) => (BY_JOB[perm] ? BY_JOB[perm](x) : x.permissions.includes(perm)), as = (x) => ({ ...m, ...x, every: m.wide || m.branch_ids });
   const own = has(m.own) && as(m.own), act = has(m.act) && as(m.act);
   if (!own || !act) return own || act || m;
   // Людьми и кабинетами по старшей должности управляют только в её границах и только с её правами.
-  if (m.post !== m.act_post && ['staff.manage', 'rooms'].includes(perm)) return act;
+  if (m.post !== m.act_post && ['staff.manage', 'rooms', 'stats'].includes(perm)) return act;
   if (within(own, act)) return within(act, own) ? { ...act, permissions: m.permissions } : act;   // границы одинаковые: права просто складываются
   if (within(act, own)) return own;
   return { ...m, permissions: own.permissions.filter((p) => act.permissions.includes(p)) };
 }
 
-// Адрес → [право, действие для журнала]. Право null: любой сотрудник; 'owner': только владелец; 'rooms': кто ведёт кабинеты филиала.
+// Адрес → [право, действие для журнала]. Право null: любой сотрудник; 'owner': только владелец; 'rooms': кто ведёт кабинеты филиала; 'stats': владелец и управляющий; 'market': у кого есть товары или заказы.
 const ROUTES = new Map(Object.entries({
   'GET /app/me': [null], 'POST /app/me/lang': ['owner'],
   'GET /app/me/page': [null], 'GET /app/me/profile-change': [null], 'GET /app/me/entitlements': [null],
@@ -99,9 +104,9 @@ const ROUTES = new Map(Object.entries({
 
   'POST /app/me/profile-change': ['profile.edit', 'profile.change'], 'POST /app/me/avatar': ['profile.edit', 'profile.change'], 'POST /app/me/profile-change/cancel': ['profile.edit', 'profile.cancel'],
 
-  'GET /app/market/my': ['orders'], 'GET /app/sales': ['orders'],
-  'POST /app/market/photos': ['orders'], 'POST /app/market/products': ['orders', 'product.create'], 'PUT /app/market/products/:id': ['orders', 'product.edit'], 'POST /app/market/products/:id/draft/cancel': ['orders', 'product.undo'], 'POST /app/market/products/:id/delete': ['orders', 'product.delete'],
-  'POST /app/market/products/:id/hide': ['orders', 'product.hide'], 'POST /app/sales/:id/status': ['orders', 'order.status'],
+  'GET /app/market/my': ['market'], 'POST /app/market/products/:id/stock': ['market', 'product.stock'], 'GET /app/sales': ['orders'],
+  'POST /app/market/photos': ['goods'], 'POST /app/market/products': ['goods', 'product.create'], 'PUT /app/market/products/:id': ['goods', 'product.edit'], 'POST /app/market/products/:id/draft/cancel': ['goods', 'product.undo'], 'POST /app/market/products/:id/delete': ['goods', 'product.delete'],
+  'POST /app/market/products/:id/hide': ['goods', 'product.hide'], 'POST /app/sales/:id/status': ['orders', 'order.status'],
 
   'GET /app/subscription': ['owner'], 'POST /app/subscription/trial': ['owner', 'plan.trial'], 'POST /app/subscription/trial/end': ['owner', 'plan.trial_end'],
 
@@ -131,6 +136,7 @@ const ROUTES = new Map(Object.entries({
   'POST /app/clinic/members/:id/key': ['owner'], 'POST /app/clinic/members/:id/key/revoke': ['owner'], 'POST /app/clinic/members/:id/reset': ['owner'],
   'GET /app/clinic/roles': ['owner'], 'POST /app/clinic/roles': ['owner'], 'PUT /app/clinic/roles/:id': ['owner'], 'DELETE /app/clinic/roles/:id': ['owner'],
   'GET /app/clinic/departments': ['staff.view'], 'POST /app/clinic/departments': ['departments.manage'], 'PATCH /app/clinic/departments/:id': ['departments.manage'], 'POST /app/clinic/departments/:id/archive': ['departments.manage'],
+  'GET /app/clinic/stats': ['stats'], 'GET /app/clinic/stats/goods': ['stats'],
   'GET /app/clinic/branches': [null], 'POST /app/clinic/branches': ['owner'], 'PATCH /app/clinic/branches/:id': ['owner'], 'POST /app/clinic/branches/:id/archive': ['owner'],
   'POST /app/clinic/branches/:id/rooms': ['rooms'], 'PATCH /app/clinic/rooms/:id': ['rooms'], 'POST /app/clinic/rooms/:id/archive': ['rooms'],
   'GET /app/clinic/branch-hours': ['appts.view'], 'PUT /app/clinic/branch-hours/:id': ['schedule.edit'], 'PUT /app/clinic/branch-days/:day': ['schedule.edit'],
@@ -234,7 +240,7 @@ export async function clinicGuard(app, req) {
   if (action) req.clinicAction = action;
   auth.member = forRight(auth.member, perm);
   const outside = NO_BOUNDS.has(key) && (branchScope(req) || doctorScope(req));
-  const allowed = !outside && (perm === null || (perm === 'owner' ? auth.member.role === 'owner' : perm === 'rooms' ? keepsRooms(auth.member) : auth.member.permissions.includes(perm)));
+  const allowed = !outside && (perm === null || (perm === 'owner' ? auth.member.role === 'owner' : BY_JOB[perm] ? BY_JOB[perm](auth.member) : auth.member.permissions.includes(perm)));
   if (!allowed) { req.clinicAction = action || 'access.denied'; throw new HttpError(403, 'missing_permission'); }
   // Новый ключ переписки отключает все рабочие места, поэтому заменить действующий может только владелец.
   if (key === 'PUT /app/e2ee/key' && req.body?.replace && auth.member.role !== 'owner') { req.clinicAction = 'e2ee.reset'; throw new HttpError(403, 'missing_permission'); }

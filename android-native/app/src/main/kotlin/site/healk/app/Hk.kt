@@ -181,6 +181,7 @@ fun errText(e: Throwable, words: Map<String, String> = emptyMap()): String {
         "demo_account" -> tr("Демо аккаунт. Запись, переписка и звонки отключены")
         "out_of_stock" -> tr("Товара нет в наличии")
         "no_delivery" -> tr("Этот товар нельзя доставить, выберите самовывоз")
+        "place_closed" -> tr("Этот филиал закрыт, выберите другой")
         "no_pickup" -> tr("Этот товар только с доставкой, выберите доставку")
         "addr_required" -> tr("Укажите адрес доставки")
         "cannot_cancel" -> tr("Продавец уже принял заказ. Напишите ему в чат")

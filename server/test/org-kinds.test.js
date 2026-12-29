@@ -82,6 +82,12 @@ test('должности: управляющий и один администр�
     // Лишнее право не даётся, даже если его прислали.
     good(await c.patch(`${A}/members/${a}`, { permissions: ['chats', 'orders', 'doctors.manage', 'staff.manage', 'appts.manage'] })); assert.deepEqual([...good(await ac.get(A + '/me')).member.permissions].sort(), ['chats', 'orders']);
     if (kind === 'lab') { good(await mc.post(A + '/patients', { name: 'Анна', phone: '+37477000001' })); assert.equal(good(await mc.get(A + '/patients')).length, 1); }
+    // Замещение: администратор на время получает права управляющего своего вида (звонки и сообщения, включённые ему владельцем, остаются при нём), потом они кончаются. Врача поставить нельзя.
+    const until = new Date(Date.now() + 2 * 864e5).toISOString().slice(0, 10), stand = (body) => c.post(`${A}/members/${m}/acting`, { until, ...body });
+    const no = await stand({ doctorId: doctor.id }); assert.ok(no.status >= 400 && no.status < 500, JSON.stringify(no.json)); assert.equal((await db.query('SELECT count(*)::int AS n FROM clinic_acting WHERE clinic_id = $1', [X[kind].id])).rows[0].n, 0);
+    good(await stand({ memberId: a })); const now = good(await ac.get(A + '/me')).member;
+    assert.equal(now.post, 'manager'); assert.ok(now.permissions.every((p) => p === 'chats' || KIND_RIGHTS[kind].manager.includes(p)), now.permissions.join()); good(await ac.get(A + '/members')); bad(await ac.get(A + '/appts'), 403, 'section_closed');
+    good(await c.post(`${A}/members/${m}/acting/end`)); assert.equal(good(await ac.get(A + '/me')).member.post, 'admin'); bad(await ac.get(A + '/members'), 403);
   }
 });
 
