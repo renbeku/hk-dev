@@ -77,7 +77,7 @@ test('должности: управляющий и один администр�
     bad(await mc.post(A + '/members', { name: 'Врач', post: 'chief' }), 400, 'post_closed');
     const a = good(await mc.post(A + '/members', { name: 'Администратор', post: 'admin' })).id, ac = await enter(await key(c, a), 'Касса');
     assert.deepEqual([...good(await ac.get(A + '/me')).member.permissions].sort(), [...KIND_RIGHTS[kind].admin].sort());
-    bad(await add({ name: 'Второй', post: 'admin' }), 409, 'admin_exists'); bad(await ac.get(A + '/members'), 403); bad(await ac.get(A + '/branch-hours'), 403);
+    bad(await add({ name: 'Второй', post: 'admin' }), 409, 'admin_exists'); bad(await ac.get(A + '/members'), 403); assert.equal((await ac.get(A + '/branch-hours')).status, kind === 'lab' ? 200 : 403, 'часы филиала нужны там, где ведут запись');
     good(await mc.get(A + '/branch-hours')); good(await mc.put(`${A}/branch-hours/${main}`, { week: Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map((d) => [d, [['00:00', '24:00']]])), breaks: [] }));
     // Лишнее право не даётся, даже если его прислали.
     good(await c.patch(`${A}/members/${a}`, { permissions: ['chats', 'orders', 'doctors.manage', 'staff.manage', 'departments.manage'] })); assert.deepEqual([...good(await ac.get(A + '/me')).member.permissions].sort(), ['chats', 'orders']);

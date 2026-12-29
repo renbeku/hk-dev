@@ -84,6 +84,10 @@ test('запись: несколько анализов, места кончаю
   const wait = good(await c.get(A + '/appts/waiting')); assert.equal(wait.length, 4);
   const card = good(await c.get(A + '/appts/' + id)); assert.deepEqual(card.tests.map((t) => t.name), ['Глюкоза', 'Ферритин']); assert.equal(card.price, 400000); assert.equal(card.discount, 50000); assert.equal(card.service, 'Глюкоза, Ферритин'); assert.equal(card.unconfirmed, true);
   const other = good(await c.get(A + '/appts/' + good(await d.get('/api/app/appointments'))[0].id)); assert.equal(other.price, 190000);
+  // Мест стало меньше, чем ждёт людей: подтвердить можно одного на выбор, второго уже нет.
+  good(await c.patch(`${A}/branches/${north}`, { capacity: 1 })); const [x, y] = [d, P[3]].map(async (p) => good(await c.get(A + '/appts/' + good(await p.get('/api/app/appointments'))[0].id))), X = await x, Y = await y;
+  assert.equal(good(await c.get(`${A}/appts/${X.id}/rooms`)).stop, undefined); good(await c.post(`${A}/appts/${X.id}/status`, { v: X.v, status: 'confirmed' }));
+  assert.equal(good(await c.get(`${A}/appts/${Y.id}/rooms`)).stop, 'lab_full'); bad(await c.post(`${A}/appts/${Y.id}/status`, { v: Y.v, status: 'confirmed' }), 409, 'lab_full'); good(await c.patch(`${A}/branches/${north}`, { capacity: 2 }));
   const room = good(await c.post(`${A}/branches/${main}/rooms`, { name: 'Процедурный' })).id;
   bad(await c.post(`${A}/appts/${id}/status`, { v: card.v, status: 'confirmed' }), 400, 'room_required');
   const free = good(await c.get(`${A}/appts/${id}/rooms`)); assert.equal(free.stop, undefined); assert.equal(free.rooms[0].busy, undefined);
@@ -112,6 +116,14 @@ test('сотрудник записывает сам: анализы из кат
   const st = good(await c.get(A + '/stats?from=' + new Date().toISOString().slice(0, 10))); assert.equal(typeof st.total.appts, 'number');
   bad(await c.patch(`${A}/branches/${main}`, { capacity: 0 }), 400); good(await c.patch(`${A}/branches/${main}`, { capacity: 3 })); good(await c.post(A + '/appts', { ...base, at: at('11:30'), patient: { name: 'Борис Тест' }, tests: [S.glu] }));
   assert.equal(good(await c.patch(`${A}/branches/${main}`, { name: 'Главный' })).ok, true); assert.equal(good(await c.get(A + '/branches'))[0].capacity, 3, 'другая правка число мест не сбрасывает');
+});
+
+test('администратор филиала: видит часы и ведёт запись, график и чужой филиал ему закрыты', async () => {
+  const id = good(await c.post(A + '/members', { name: 'Администратор', post: 'admin', branchIds: [main] })).id, ac = await enter(good(await c.post(`${A}/members/${id}/key`, { identity: 'known' })).code, 'Стойка');
+  for (const url of [`/branch-hours?from=${DAY}&days=1`, '/branches', '/services', `/appts?from=${DAY}&days=1`]) good(await ac.get(A + url));
+  bad(await ac.put(`${A}/branch-hours/${main}`, { week: week([['09:00', '12:00']]), breaks: [] }), 403);
+  const base = { minutes: 15, at: at('09:30', new Date(Date.now() + 5 * 864e5).toISOString().slice(0, 10)), patient: { name: 'Вера Тест' }, tests: [S.glu] };
+  good(await ac.post(A + '/appts', { ...base, branchId: main })); assert.ok((await ac.post(A + '/appts', { ...base, branchId: north })).status >= 403);
 });
 
 test('закрытая функция, снятая со страницы лаборатория и удаление аккаунта', async () => {

@@ -57,9 +57,9 @@ async function working(q, { clinic, doctor, branch, tz, day }) {
 const closedAt = async (q, room, at, minutes) => (await q.query('SELECT starts_at, ends_at FROM clinic_room_blocks WHERE room_id = $1 AND starts_at < $3 AND ends_at > $2 ORDER BY starts_at LIMIT 1', [room, new Date(at), new Date(+at + minutes * 60000)])).rows[0];
 
 /** Почему это время занять нельзя: врач не работает, занят, занят или закрыт кабинет. null, если можно. */
-export async function blocked(q, { clinic, doctor, branch, tz, day, room, at, minutes, except = null }) {
+export async function blocked(q, { clinic, doctor, branch, tz, day, room, at, minutes, except = null, firm = false }) {
   const a = +at, b = a + minutes * 60000;
-  if (doctor === clinic) return (await labFull(q, { branch, at, minutes, except })) ? 'lab_full' : room && (await closedAt(q, room, at, minutes)) ? 'room_busy' : null;   // лаборатория: врача нет, считаем места
+  if (doctor === clinic) return (await labFull(q, { branch, at, minutes, except, firm })) ? 'lab_full' : room && (await closedAt(q, room, at, minutes)) ? 'room_busy' : null;   // лаборатория: врача нет, считаем места
   if (!(await working(q, { clinic, doctor, branch, tz, day })).some(([x, y]) => x <= a && b <= y)) return 'out_of_shift';
   // Учитываются все записи врача, в том числе из приложения и из других медцентров: чья это запись, не раскрываем.
   const hit = (await q.query(`SELECT bool_or(doctor_id = $1) AS doctor FROM appointments

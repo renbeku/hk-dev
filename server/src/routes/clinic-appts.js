@@ -68,8 +68,8 @@ export default async function (app) {
     needRoom(await branchOf(q, b.id), roomId);
     return { clinic: cid(req), doctor: doctorId, branch: b.id, tz: b.tz, day, room: roomId || null, at };
   }
-  const free = async (q, req, p, minutes, except) => {
-    const c = await blocked(q, { ...p, minutes, except }), by = (!c || c === 'room_busy') && (await roomHeld(q, { ...p, minutes, except }));
+  const free = async (q, req, p, minutes, except, firm = false) => {
+    const c = await blocked(q, { ...p, minutes, except, firm }), by = (!c || c === 'room_busy') && (await roomHeld(q, { ...p, minutes, except }));
     if (by) await refuse(q, req, { code: 'room_busy', by }, { day: p.day });
     if (c) throw new HttpError(409, c, { day: p.day, ...(c === 'doctor_busy' ? { busy: await doctorHeld(q, { ...p, minutes, except }) } : {}) });
   };
@@ -310,7 +310,7 @@ export default async function (app) {
       rooms.push({ ...r, ...(by ? { busy: (await heldBy(db, req, by)).busy || {} } : {}) });
     }
     const stop = +a.starts_at <= Date.now() ? 'appt_past' : !a.doctor_id ? 'doctor_not_found' : (!toLab(a) && (await db.query(`SELECT CASE WHEN ${AWAY('u')} THEN 'doctor_away' WHEN s.doctor_id IS NULL THEN 'doctor_not_found' END AS stop
-      FROM users u LEFT JOIN clinic_staff s ON s.doctor_id = u.id AND s.clinic_id = $2 WHERE u.id = $1`, [a.doctor_id, a.clinic_id])).rows[0].stop) || (await blocked(db, { ...p, room: null }));
+      FROM users u LEFT JOIN clinic_staff s ON s.doctor_id = u.id AND s.clinic_id = $2 WHERE u.id = $1`, [a.doctor_id, a.clinic_id])).rows[0].stop) || (await blocked(db, { ...p, room: null, firm: ['new', 'pending'].includes(a.status) && minutes <= a.minutes }));
     return { rooms, ...(stop ? { stop, day: p.day, ...(stop === 'doctor_busy' ? { busy: await doctorHeld(db, p) } : {}) } : {}) };
   });
   // Записи собеседника из переписки: чтобы открыть нужную, не уходя искать её в расписании.
@@ -425,7 +425,7 @@ export default async function (app) {
       if (first && +a.starts_at <= Date.now()) throw new HttpError(409, 'appt_past');
       if (first || (b.roomId && b.roomId !== room) || (b.minutes && b.minutes !== minutes)) {
         const p = await place(q, req, { doctorId: a.doctor_id, branchId: a.branch_id, roomId: b.roomId || room, at: a.starts_at });
-        minutes = b.minutes || minutes; await free(q, req, p, minutes, a.id); room = p.room;
+        minutes = b.minutes || minutes; await free(q, req, p, minutes, a.id, first && minutes <= a.minutes); room = p.room;
       } else if (room) {   // кабинет закрыли, пока запись ждала
         const by = await roomHeld(q, { clinic: a.clinic_id, doctor: a.doctor_id, branch: a.branch_id, tz: a.tz, room, at: a.starts_at, minutes, except: a.id });
         if (by?.closed) await refuse(q, req, { code: 'room_busy', by }, { day: localDay(a.starts_at, a.tz) });

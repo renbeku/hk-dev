@@ -227,7 +227,7 @@ export async function clinicGuard(app, req) {
   if (WHEN_LOCKED.has(key)) return;
   const { kind } = auth.member;
   if (closedFor(kind, key)) { req.clinicAction = 'access.denied'; throw new HttpError(403, 'section_closed'); }
-  const [asked, action] = ROUTES.get(key) || ['closed'], perm = key === 'GET /app/clinic/branch-hours' && !isClinic(kind) ? 'schedule.edit' : asked;   // записей нет, часы филиала открыты тому, кто их меняет
+  const [asked, action] = ROUTES.get(key) || ['closed'], perm = key === 'GET /app/clinic/branch-hours' && !has(kind, 'booking') ? 'schedule.edit' : asked;   // в аптеке записей нет, часы филиала открыты тому, кто их меняет
   if (action) req.clinicAction = action;
   auth.member = forRight(auth.member, perm);
   const outside = NO_BOUNDS.has(key) && (branchScope(req) || doctorScope(req));

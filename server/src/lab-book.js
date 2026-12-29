@@ -19,12 +19,12 @@ export function peak(list, a, b) {
   const hit = list.filter(([x, y]) => x < b && y > a);
   return Math.max(0, ...hit.map(([x]) => Math.max(x, a)).map((t) => hit.filter(([x, y]) => x <= t && t < y).length));
 }
-const busyIn = async (q, branch, from, to, except = null) => (await q.query(`SELECT starts_at, minutes FROM appointments WHERE branch_id = $1 AND doctor_id = clinic_id AND status IN ${ACTIVE_SQL} AND starts_at < $3 AND starts_at > $2::timestamptz - interval '1 day' AND starts_at + make_interval(mins => minutes) > $2 AND ($4::uuid IS NULL OR id <> $4)`,
-  [branch, new Date(from), new Date(to), except])).rows.map((r) => [+r.starts_at, +r.starts_at + r.minutes * 60000]);
-/** Мест на это время больше нет. */
-export async function labFull(q, { branch, at, minutes, except = null }) {
+const busyIn = async (q, branch, from, to, except = null, firm = false) => (await q.query(`SELECT starts_at, minutes FROM appointments WHERE branch_id = $1 AND doctor_id = clinic_id AND status IN ${ACTIVE_SQL} AND starts_at < $3 AND starts_at > $2::timestamptz - interval '1 day' AND starts_at + make_interval(mins => minutes) > $2 AND ($4::uuid IS NULL OR id <> $4) AND NOT ($5 AND status IN ('new', 'pending'))`,
+  [branch, new Date(from), new Date(to), except, firm])).rows.map((r) => [+r.starts_at, +r.starts_at + r.minutes * 60000]);
+/** Мест на это время больше нет. firm: ждущих подтверждения не считаем. Так подтверждают: если мест стало меньше, чем ждёт людей, сотрудник сам решает, кого принять. */
+export async function labFull(q, { branch, at, minutes, except = null, firm = false }) {
   const a = +at, b = a + minutes * 60000, cap = (await q.query('SELECT capacity FROM clinic_branches WHERE id = $1', [branch])).rows[0].capacity;
-  return peak(await busyIn(q, branch, a, b, except), a, b) >= cap;
+  return peak(await busyIn(q, branch, a, b, except, firm), a, b) >= cap;
 }
 
 /** Действующая лаборатория или 404/409. */
