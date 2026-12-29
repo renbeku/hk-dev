@@ -1,5 +1,6 @@
 // Сообщения от имени аккаунта HealKap: в чат и/или в ленту, всем / по ролям / выбранным людям, с вложениями.
 // Отправляет только владелец, после предпросмотра и повторной проверки ключом. Каждая отправка пишется в журнал.
+import { ORG } from '../org.js';
 import { audit, tx, HttpError, nameHas, nameWords } from '../lib.js';
 import { sendStored } from '../media.js';
 import { withRatio } from '../image-ratio.js';
@@ -325,7 +326,7 @@ export default async function (app) {
   // Порциями по 20, от новых к старым; ?before=<время последнего показанного> — следующая порция, и так до самого первого поста.
   // Сначала все посты HealKap и настоящих людей, потом демо. Если последний показанный пост демо, настоящие уже показаны и продолжаются только демо.
   const POST = `SELECT p.id, p.channels, p.body, p.location, p.created_at, ${COUNTS('p')},
-       (SELECT json_build_object('id', a.id, 'name', a.display_name, 'role', a.role, 'avatar', ${AVATAR_URL('a')}) FROM users a WHERE a.id = p.author_id) AS author,
+       (SELECT json_build_object('id', a.id, 'name', a.display_name, 'role', a.role, 'org', ${ORG('a')}, 'avatar', ${AVATAR_URL('a')}) FROM users a WHERE a.id = p.author_id) AS author,
        coalesce((SELECT json_agg(json_build_object('id', m.id, 'kind', m.kind, 'mime', m.mime, 'name', m.name, 'size', m.size) ORDER BY pm.pos)
                    FROM hk_post_media pm JOIN hk_media m ON m.id = pm.media_id WHERE pm.post_id = p.id), '[]') AS media
        FROM hk_posts p WHERE ${VISIBLE('p', '$1')} AND $2::uuid = $1`;

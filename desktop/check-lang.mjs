@@ -13,7 +13,7 @@ const known = new Map(dict.map((r) => [r[0], r])), used = new Set();
 assert.equal(known.size, dict.length, 'dict.mjs: строка повторяется');
 const holes = (t) => (t.match(/\{\d+\}/g) || []).sort().join();
 for (const [ru, en, hy] of dict) for (const t of [en, hy]) assert.ok(t?.trim() && holes(t) === holes(ru) && !CYR.test(t) && !/[—–]/.test(t), `dict.mjs: проверьте перевод «${ru}»`);
-for (const f of readdirSync(ui, { recursive: true }).filter((f) => f.endsWith('.mjs') && !/(dict|i18n)\.mjs$/.test(f))) {
+for (const f of readdirSync(ui, { recursive: true }).filter((f) => f.endsWith('.mjs') && !/(dict|i18n|kinds)\.mjs$/.test(f))) {
   const where = 'clinic/' + f, key = (k) => { assert.ok(known.has(k), `${where}: нет перевода «${k}»`); used.add(k); return ''; };
   const text = (q) => q.quasis.reduce((s, p, i) => s + (i ? `{${i}}` : '') + p.value.cooked, '');
   const walk = (n, up) => {

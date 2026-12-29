@@ -1,5 +1,8 @@
 // Должности медцентра: права по должности и кто кем управляет (docs/CLINIC_PLAN.md, «Должности»). Владелец стоит над всеми, у него должности нет.
 // Врачи работают в приложении на телефоне, у медсестёр входа нет: здесь только те, кто входит в кабинет.
+import { KIND_RIGHTS, POSTS_OF, isClinic } from '../../clinic/kinds.mjs';
+export { isClinic };
+
 export const POSTS = ['manager', 'chief', 'head', 'admin', 'reception', 'other'];
 export const POST_RIGHTS = {
   manager: ['appts.view', 'appts.manage', 'patients', 'schedule.edit', 'chats', 'notices', 'profile.edit', 'audit.view', 'staff.view', 'staff.manage', 'departments.manage', 'pay'],
@@ -9,6 +12,8 @@ export const POST_RIGHTS = {
   reception: ['appts.view', 'appts.manage', 'patients', 'notices'],
   other: [],
 };
+export const postRights = (post, kind) => (isClinic(kind) ? POST_RIGHTS : KIND_RIGHTS[kind])[post] || [];
+export const postOk = (post, kind) => POSTS_OF[kind || 'clinic'].includes(post);
 /** Чьи записи видит должность. Остальным границу выбирает тот, кто ими управляет. */
 export const POST_REACH = { manager: 'clinic', chief: 'clinic', head: 'departments' };
 /** Права, которые имеют смысл только у руководителей: остальным сервер их не даёт, даже если они записаны в базе. */
@@ -23,6 +28,8 @@ export const HIRES = { manager: ['chief', 'head', 'admin', 'reception'] };
 export const UNDER = { manager: ['chief', 'head', 'admin', 'reception'], chief: ['head'], admin: ['reception'] };
 /** В филиале такой сотрудник один. Приостановленный место не занимает: на время его отсутствия можно назначить другого. */
 export const SINGLE = ['manager', 'chief'];
+/** В аптеке и лаборатории администратор в филиале тоже один. */
+export const single = (m) => SINGLE.includes(m.post) || (m.post === 'admin' && !isClinic(m.kind));
 
 /** Отделения сотрудника m: у заведующего те, что он ведёт, у остальных выбранные в карточке. */
 export const DEPTS = `ARRAY(SELECT d.id FROM clinic_departments d WHERE d.clinic_id = m.clinic_id AND d.archived_at IS NULL AND (d.id = ANY(m.department_ids) OR d.head_id = m.id) ORDER BY lower(d.name), d.id)`;
@@ -49,7 +56,7 @@ const NOW_ACT = `LEFT JOIN LATERAL (SELECT CASE WHEN a.branch_ids = '{}' THEN f.
     FROM (SELECT m.branch_ids, m.reach, m.permissions, ${DEPTS} AS depts FROM clinic_members m WHERE m.id = a.for_id) f) n ON true`;
 /** Сотрудник m с учётом замещения: филиалы, отделения и граница своей должности и временной вместе. Лишнего не открывается: за этим следит stands.
  * У временного входа своего нет ничего, вся его граница взята из замещения. */
-export const CURRENT = `(SELECT m.id, m.clinic_id, m.role, m.status, m.access_until, m.pin_hash, m.permissions, m.full_name, m.position, m.post, m.doctor_id, m.reach AS own_reach, m.branch_ids AS own_branch_ids, m.department_ids AS own_department_ids,
+export const CURRENT = `(SELECT m.id, m.clinic_id, m.role, m.status, m.access_until, m.pin_hash, m.permissions, m.full_name, m.position, m.post, (SELECT k.kind FROM clinics k WHERE k.user_id = m.clinic_id) AS kind, m.doctor_id, m.reach AS own_reach, m.branch_ids AS own_branch_ids, m.department_ids AS own_department_ids,
     a.post AS act_post, n.reach AS act_reach, n.branch_ids AS act_branch_ids, n.department_ids AS act_department_ids, n.permissions AS act_permissions,
     CASE WHEN a.id IS NULL THEN m.branch_ids WHEN a.temp THEN n.branch_ids WHEN m.branch_ids = '{}' OR n.branch_ids = '{}' THEN '{}' ELSE ARRAY(SELECT DISTINCT unnest(m.branch_ids || n.branch_ids)) END AS branch_ids,
     CASE WHEN a.temp OR n.reach = 'clinic' THEN n.reach ELSE m.reach END AS reach, CASE WHEN a.temp THEN n.department_ids ELSE m.department_ids || coalesce(n.department_ids, '{}') END AS department_ids

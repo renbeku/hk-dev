@@ -4,7 +4,7 @@ import { CURRENT, DEPTS, WIDE, acting, stands } from './clinic-posts.js';
 import { revokeKeys } from './clinic-keys.js';
 
 /** Сотрудник id с филиалами, отделениями и должностью, которую он сейчас замещает. */
-export const staffOf = async (q, id) => (await q.query(`SELECT m.*, a.id AS act_id, a.post AS act_post, ${WIDE} AS wide, ${DEPTS} AS dept_ids FROM clinic_members m ${acting('member_id', 'a')} WHERE m.id = $1`, [id])).rows[0];
+export const staffOf = async (q, id) => (await q.query(`SELECT m.*, (SELECT k.kind FROM clinics k WHERE k.user_id = m.clinic_id) AS kind, a.id AS act_id, a.post AS act_post, ${WIDE} AS wide, ${DEPTS} AS dept_ids FROM clinic_members m ${acting('member_id', 'a')} WHERE m.id = $1`, [id])).rows[0];
 
 /** Закончить замещения, где сотрудник id участвует с любой стороны. Временный вход врача закрывается вместе с замещением. */
 export async function endActing(q, id) {

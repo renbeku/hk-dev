@@ -1,5 +1,5 @@
 import { $, clock, dayLong, draw, empty, get, html, loading, localDay, place, plural, setTz, when } from '../core.mjs';
-import { LANG, serviceText, tr } from '../i18n.mjs';
+import { LANG, center, has, serviceText, tr } from '../i18n.mjs';
 import { nameIn } from '../appts.mjs';
 import { askCount, loadAsks, loadWaiting } from '../asks.mjs';
 import { day } from '../member.mjs';
@@ -9,11 +9,13 @@ export default async function (el, { me, can, go, alive, openNotice }) {
   draw(el, loading);
   const s = await get('/app/schedule'); setTz(s.tz);
   const branches = me.branches || [], one = place();
-  const [cal, chats, sales, links, notes] = await Promise.all([can('general') ? get(`/app/schedule/calendar?from=${s.today}&days=7`) : null, can('chats') ? get('/app/chats') : [], can('orders') ? get('/app/sales') : { orders: [] }, get('/app/workplaces'), can('notices') ? get('/app/notifications?lang=' + LANG) : null]);
+  const [cal, chats, sales, links, notes] = await Promise.all([can('general') ? get(`/app/schedule/calendar?from=${s.today}&days=7`) : null, can('chats') ? get('/app/chats') : [], can('orders') ? get('/app/sales') : { orders: [] }, has('doctors') ? get('/app/workplaces') : { links: [] }, can('notices') ? get('/app/notifications?lang=' + LANG) : null]);
   // Записи к врачам есть только у сотрудников: у общего входа этого раздела нет.
-  const ahead = me.member && can('appts.view') ? (await get(`/app/clinic/appts?from=${s.today}&days=7`)).appts.map(nameIn).filter((a) => a.status !== 'cancelled' && (!one || a.branchId === one)) : null, seen = ahead && ahead.filter((a) => localDay(a.at) === s.today), asked = seen ? (await loadAsks()).length : 0, waiting = seen && can('appts.manage') ? (await loadWaiting()).length : 0;
+  const ahead = me.member && has('booking') && can('appts.view') ? (await get(`/app/clinic/appts?from=${s.today}&days=7`)).appts.map(nameIn).filter((a) => a.status !== 'cancelled' && (!one || a.branchId === one)) : null, seen = ahead && ahead.filter((a) => localDay(a.at) === s.today), asked = seen ? (await loadAsks()).length : 0, waiting = seen && can('appts.manage') ? (await loadWaiting()).length : 0;
   // Владельцу, пока команда не собрана: с чего начать. Отложить можно, те же шаги остаются в «Сотрудниках».
-  const team = me.member?.role === 'owner' && !teamSkipped() ? teamSteps(...await Promise.all([get('/app/clinic/members'), get('/app/clinic/departments').then((d) => d.departments), branches])) : [];
+  const team = me.member?.role === 'owner' && !teamSkipped() ? teamSteps(...await Promise.all([get('/app/clinic/members'), center ? get('/app/clinic/departments').then((d) => d.departments) : [], branches])) : [];
+  // О сроке лицензии напоминаем за месяц: сервер присылает дату владельцу и управляющему.
+  const till = me.clinic?.licenseUntil, days = till ? Math.round((Date.parse(till) - Date.parse(s.today)) / 864e5) : null;
   if (team.length && team.every((x) => x[2])) { skipTeam(); team.length = 0; }
   if (!alive()) return;
   const today = cal?.days[0] || { slots: [] }, appts = (d) => d.slots.filter((x) => x.status === 'booked');
@@ -27,6 +29,7 @@ export default async function (el, { me, can, go, alive, openNotice }) {
   const tile = (n, t, sub, to) => html`<button class="card tile" data-go="${to}"><b>${n}</b><span>${t}</span><small>${sub}</small></button>`;
   draw(el, html`<header class="head"><div><h1>${me.name}</h1><p class="muted cap">${dayLong(s.today)}</p>${me.member?.acting && html`<p class="muted small">${tr`Вы замещаете: ${me.member.acting.name}, до ${day(me.member.acting.until)} включительно`}</p>`}</div></header>${team.length > 0 && teamCard(team, true)}
     <div class="tiles-box"><div class="tiles">${(seen || cal) && html`${tile((seen?.length || 0) + list.length, tr('Записей сегодня'), seen ? tr('ко всем врачам') : plural(free, tr('свободное окно'), tr('свободных окна'), tr('свободных окон')), 'board')}${tile((ahead?.length || 0) + week, tr('Записей за 7 дней'), tr('считая сегодня'), 'board')}`}${can('chats') && tile(unread, tr('Новых сообщений'), plural(chats.length, tr('переписка'), tr('переписки'), tr('переписок')), 'chats')}${can('orders') && tile(fresh, tr('Новых заказов'), tr('ждут подтверждения'), 'orders')}</div></div>
+    ${days !== null && days <= 30 && html`<div class="card banner"><span>${days < 0 ? tr`Срок лицензии закончился ${day(till)}. Отправьте в HealKap новую` : tr`Лицензия действует до ${day(till)}. Заранее отправьте в HealKap новую`}</span></div>`}
     ${waiting > 0 && html`<button class="card banner" data-go="board">${plural(waiting, tr('запись ждёт вашего подтверждения'), tr('записи ждут вашего подтверждения'), tr('записей ждут вашего подтверждения'))}</button>`}
     ${asked > 0 && html`<button class="card banner" data-go="board">${askCount(asked)}</button>`}
     ${asks > 0 && can('doctors.manage') && html`<button class="card banner" data-go="doctors">${plural(asks, tr('врач указал'), tr('врача указали'), tr('врачей указали'))} ваш медцентр местом работы. Подтвердите или отклоните</button>`}

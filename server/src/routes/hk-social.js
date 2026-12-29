@@ -2,6 +2,7 @@
 // Пишут и лайкают участники приложения; владелец в панели видит комментарии, скрывает их и отвечает от имени HealKap.
 import { audit, tx, HttpError, validateReason } from '../lib.js';
 import { AVATAR_URL, PANEL_PHOTO } from './app-avatar.js';
+import { ORG } from '../org.js';
 import { notify } from '../notify.js';
 import { withRatio } from '../image-ratio.js';
 import { DEMO, pubName } from '../names.js';
@@ -225,7 +226,7 @@ export default async function (app) {
     `SELECT ${COUNTS('p').replace('AND l.user_id = $2', 'AND false')}, EXISTS (SELECT 1 FROM hk_post_admin_likes a WHERE a.post_id = p.id AND a.admin_id = $2) AS liked_hk
        FROM hk_posts p WHERE p.id = $1`, [postId, adminId])).rows[0];
   app.get('/panel/hk/feed', { preHandler: owner() }, async (req) => (await withRatio(db, (await db.query(
-    `SELECT p.id, p.body, p.location, p.created_at, p.audience->>'type' AS audience, (SELECT json_build_object('id', a.id, 'name', a.display_name, 'role', a.role, 'avatar', ${PANEL_PHOTO('a')}) FROM users a WHERE a.id = p.author_id) AS author, ${COUNTS('p').replace('AND l.user_id = $2', 'AND false')},
+    `SELECT p.id, p.body, p.location, p.created_at, p.audience->>'type' AS audience, (SELECT json_build_object('id', a.id, 'name', a.display_name, 'role', a.role, 'org', ${ORG('a')}, 'avatar', ${PANEL_PHOTO('a')}) FROM users a WHERE a.id = p.author_id) AS author, ${COUNTS('p').replace('AND l.user_id = $2', 'AND false')},
             EXISTS (SELECT 1 FROM hk_post_admin_likes a WHERE a.post_id = p.id AND a.admin_id = $1) AS liked_hk,
             coalesce((SELECT json_agg(json_build_object('id', m.id, 'kind', m.kind, 'mime', m.mime, 'name', m.name, 'size', m.size) ORDER BY pm.pos)
                         FROM hk_post_media pm JOIN hk_media m ON m.id = pm.media_id WHERE pm.post_id = p.id), '[]') AS media

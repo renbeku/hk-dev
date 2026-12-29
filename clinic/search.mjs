@@ -1,7 +1,7 @@
 // Поиск в верхней панели: разделы, пациенты, записи, переписки, врачи, сотрудники, заказы.
 // Данные берутся теми же запросами, что в разделах, поэтому чужого по правам здесь не найти.
 import { $, $$, clock, dayShort, draw, get, html, icon, localDay } from './core.mjs';
-import { serviceText, tr, word } from './i18n.mjs';
+import { has, serviceText, tr, word } from './i18n.mjs';
 import { jobOf, workOf } from './perms.mjs';
 
 const FRESH = 30000, LIMIT = 6;
@@ -15,7 +15,7 @@ export function search(box, { can, go, nav }) {
 
   async function load() {
     const ask = (ok, url) => (ok ? get(url).catch(() => null) : null);
-    const [cal, chats, work, staff, sales, crew] = await Promise.all([ask(can('general'), `/app/schedule/calendar?from=${localDay()}&days=31`), ask(can('chats'), '/app/chats'), ask(true, '/app/workplaces'), ask(can('staff.view'), '/app/clinic/members'), ask(can('orders'), '/app/sales'), ask(can('staff.view'), '/app/clinic/people')]);
+    const [cal, chats, work, staff, sales, crew] = await Promise.all([ask(can('general'), `/app/schedule/calendar?from=${localDay()}&days=31`), ask(can('chats'), '/app/chats'), ask(has('doctors'), '/app/workplaces'), ask(can('staff.view'), '/app/clinic/members'), ask(can('orders'), '/app/sales'), ask(can('staff.view'), '/app/clinic/people')]);
     const appts = (cal?.days || []).flatMap((d) => d.slots.filter((x) => x.status === 'booked').map((x) => ({ d, x })));
     data = [
       [tr('Записи'), 'cal', appts.map(({ d, x }) => ({ title: x.appt.patient, sub: `${dayShort(d.day)}, ${clock(x.at)}${x.appt.service ? ', ' + serviceText(x.appt.service) : ''}`, to: ['board', { day: d.day }] }))],

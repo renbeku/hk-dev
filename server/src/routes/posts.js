@@ -2,6 +2,7 @@
 // Пост сначала проверяет модератор. После одобрения он становится публикацией ленты (hk_posts с author_id): лайки, комментарии и просмотры общие.
 import { SEEN, checkSeen, versionField } from '../seen.js';
 import { audit, tx, HttpError, validateReason } from '../lib.js';
+import { ORG } from '../org.js';
 import { notify } from '../notify.js';
 import { sniff } from './hk-messages.js';
 
@@ -93,7 +94,7 @@ export default async function (app) {
   // ---- Панель: проверка постов (право «moderate») ----
   app.get('/panel/posts', { preHandler: mod(), schema: { querystring: { type: 'object', properties: { status: { enum: ['pending', 'published', 'rejected', 'blocked'] } } } } }, async (req) => {
     const st = req.query.status || 'pending';
-    return (await db.query(`SELECT p.id, p.body, p.status, p.note, p.submitted_at AS "submittedAt", p.published_at AS "publishedAt", ${PICS}, ${SEEN.user_posts('p')} AS version, u.role, u.login, u.display_name AS name,
+    return (await db.query(`SELECT p.id, p.body, p.status, p.note, p.submitted_at AS "submittedAt", p.published_at AS "publishedAt", ${PICS}, ${SEEN.user_posts('p')} AS version, u.role, ${ORG('u')} AS org, u.login, u.display_name AS name,
         u.status = 'active' AND (c.user_id IS NULL OR c.status = 'active') AS active, hk_feature(u.id, 'feed.publish') = 'true'::jsonb AS plan
       FROM user_posts p JOIN users u ON u.id = p.author_id LEFT JOIN clinics c ON c.user_id = u.id WHERE p.status = $1 ORDER BY ${st === 'pending' ? 'p.submitted_at' : 'p.decided_at DESC'} LIMIT 200`, [st])).rows;
   });

@@ -17,6 +17,7 @@ import { notify } from '../notify.js';
 import { requireConfirm } from '../guards.js';
 import { sniff } from './hk-messages.js';
 import { AVATAR_URL } from './app-avatar.js';
+import { ORG } from '../org.js';
 import { DEMO } from '../names.js';
 import { CURRENCIES, platformCurrency, roundTo } from '../currency.js';
 import { SAVED_BODY, savedApply, savedClean, savedOf } from '../market-saved.js';
@@ -341,7 +342,7 @@ export default async function (app) {
   app.get('/panel/market', { preHandler: mod(), schema: { querystring: { type: 'object', properties: { status: { enum: ['queue', 'published', 'rejected', 'blocked'] } } } } }, async (req) => {
     const st = req.query.status || 'queue';
     const where = st === 'queue' ? `(p.status = 'pending' OR p.draft IS NOT NULL)` : `p.status = $1`;
-    const rows = (await db.query(`SELECT p.*, ${SELLER}, u.role AS seller_role, u.status AS seller_status, ${photosOf('p')} AS photos, ${photosOf('p', false)} AS draft_photos,
+    const rows = (await db.query(`SELECT p.*, ${SELLER}, u.role AS seller_role, ${ORG('u')} AS seller_org, u.status AS seller_status, ${photosOf('p')} AS photos, ${photosOf('p', false)} AS draft_photos,
         ${SELLS('u')} AND hk_feature(p.seller_id, 'marketplace.publish') = 'true'::jsonb AS seller_can, ${SEEN.products('p')} AS version,
         (SELECT count(*)::int FROM complaints c WHERE c.target_type = 'product' AND c.target_id = p.id::text AND c.status <> 'resolved') AS complaints
       FROM products p JOIN users u ON u.id = p.seller_id LEFT JOIN profiles pr ON pr.user_id = u.id
@@ -349,7 +350,7 @@ export default async function (app) {
     return {
       rules: MARKET_RULES,
       items: rows.map((r) => ({ ...card(r), status: r.status, hidden: r.hidden, note: r.note, version: r.version, submittedAt: r.submitted_at, complaints: r.complaints,
-        sellerRole: r.seller_role, sellerStatus: r.seller_status, sellerCan: r.seller_can,
+        sellerRole: r.seller_role, sellerOrg: r.seller_org, sellerStatus: r.seller_status, sellerCan: r.seller_can,
         draft: r.draft ? { ...r.draft, photos: r.draft.photos } : null })),
     };
   });
