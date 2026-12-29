@@ -44,7 +44,7 @@ async function keepForClinics(q, app, userId) {
   for (const { clinic_id: c } of (await q.query('SELECT clinic_id FROM clinic_staff WHERE doctor_id = $1 ORDER BY clinic_id', [userId])).rows) await withoutDoctors(q, app, c, () => q.query('DELETE FROM clinic_staff WHERE doctor_id = $1 AND clinic_id = $2', [userId, c]));
   const kept = (await q.query(`INSERT INTO clinic_ex_doctors(clinic_id, name, specialty)
     SELECT x.clinic_id, u.display_name, coalesce(p.specialty, '') FROM users u LEFT JOIN profiles p ON p.user_id = u.id
-      CROSS JOIN (SELECT clinic_id FROM appointments WHERE doctor_id = $1 AND clinic_id IS NOT NULL UNION SELECT clinic_id FROM clinic_shifts WHERE doctor_id = $1) x
+      CROSS JOIN (SELECT clinic_id FROM appointments WHERE doctor_id = $1 AND clinic_id IS NOT NULL AND clinic_id <> $1 UNION SELECT clinic_id FROM clinic_shifts WHERE doctor_id = $1) x
      WHERE u.id = $1 RETURNING id, clinic_id`, [userId])).rows;
   for (const e of kept) for (const table of ['appointments', 'clinic_shifts']) await q.query(`UPDATE ${table} SET ex_doctor_id = $2, doctor_id = NULL WHERE doctor_id = $1 AND clinic_id = $3`, [userId, e.id, e.clinic_id]);
 }
@@ -59,7 +59,7 @@ export async function purgeUser(q, userId, app, req, { expired = false } = {}) {
   if (!u) return false;
   await dropAppts(q, app, userId, req);   // вторая сторона и медцентр узнают об отмене, время освобождается
   // Записи медцентра остаются в его учёте уже без связи с аккаунтом, личные записи пациента и врача стираются.
-  await q.query('DELETE FROM appointments WHERE $1 IN (patient_id, doctor_id) AND clinic_id IS NULL', [userId]);
+  await q.query('DELETE FROM appointments WHERE ($1 IN (patient_id, doctor_id) AND clinic_id IS NULL) OR (doctor_id = $1 AND clinic_id = $1)', [userId]);
   await keepForClinics(q, app, userId);
   await q.query('SELECT hk_delete_post(id) FROM hk_posts WHERE author_id = $1', [userId]);   // свои посты в ленте: таблица только для добавления, удаляет функция
   await del(q, await foreignKeys(q), 'users', 'id', [userId]);

@@ -54,39 +54,39 @@ test('закрытые разделы сервер не отдаёт даже в
   assert.deepEqual(closedRoutes('clinic'), []);
   const no = '00000000-0000-4000-8000-000000000000';
   for (const kind of ['pharmacy', 'lab']) {
-    const closed = closedRoutes(kind); assert.ok(closed.length > 40);
+    const closed = closedRoutes(kind); assert.ok(closed.length > 35);
     for (const x of closed) {
       const [method, url] = x.split(' '), path = '/clinic/api' + url.replace(/:day/g, '2030-01-01').replace(/:act/g, 'remove').replace(/:\w+/g, no), c = X[kind].c;
       const r = method === 'GET' ? await c.get(path) : method === 'DELETE' ? await c.req('DELETE', path) : await c[method.toLowerCase()](path, {});
       assert.ok(r.status === 403 ? r.json.error === 'section_closed' : r.status === 400, `${kind} ${x}: ${r.status} ${JSON.stringify(r.json)}`);   // 400: тело не прошло схему, до данных дело не дошло
     }
-    for (const x of ['GET /app/clinic/appts', 'GET /app/clinic/doctors', 'GET /app/clinic/shifts', 'GET /app/clinic/waits', 'GET /app/clinic/rooms', 'GET /app/clinic/departments', 'GET /app/workplaces', 'GET /app/workplaces/search', 'GET /app/schedule/calendar', 'GET /app/doctors/:id/slots']) assert.ok(closed.includes(x), x);
+    for (const x of ['GET /app/clinic/doctors', 'GET /app/clinic/shifts', 'GET /app/clinic/waits', 'GET /app/clinic/asks', 'GET /app/clinic/departments', 'GET /app/workplaces', 'GET /app/workplaces/search', 'GET /app/schedule/calendar', 'GET /app/doctors/:id/slots']) assert.ok(closed.includes(x), x);
     for (const x of ['GET /app/schedule', 'GET /app/chats', 'GET /app/sales', 'GET /app/posts/my', 'GET /app/clinic/branches', 'GET /app/clinic/branch-hours', 'GET /app/clinic/people', 'GET /app/clinic/pay']) { assert.ok(!closed.includes(x), x); good(await X[kind].c.get('/clinic/api' + x.split(' ')[1])); }
   }
-  for (const x of ['patients', 'greetings', 'services']) { bad(await X.pharmacy.c.get(`${A}/${x}`), 403, 'section_closed'); good(await X.lab.c.get(`${A}/${x}`)); }
+  for (const x of ['patients', 'greetings', 'services', 'appts/waiting', 'rooms?day=2030-01-01']) { bad(await X.pharmacy.c.get(`${A}/${x}`), 403, 'section_closed'); good(await X.lab.c.get(`${A}/${x}`)); }
 });
 
-test('должности: управляющий и один администратор на филиал, прав на врачей и записи нет ни у кого', async () => {
+test('должности: управляющий и один администратор на филиал, прав на врачей нет ни у кого, записи ведёт только лаборатория', async () => {
   for (const kind of ['pharmacy', 'lab']) {
     const { c, main } = X[kind], add = (body) => c.post(A + '/members', { name: 'Человек', ...body });
     const own = good(await c.get(A + '/me')).member.permissions;
-    assert.ok(!own.some((p) => ['doctors.manage', 'departments.manage', 'appts.manage'].includes(p))); assert.equal(own.includes('patients'), kind === 'lab');
+    assert.ok(!own.some((p) => ['doctors.manage', 'departments.manage'].includes(p))); for (const p of ['patients', 'appts.manage']) assert.equal(own.includes(p), kind === 'lab');
     for (const post of ['chief', 'head', 'reception', 'other']) bad(await add({ post, permissions: [], departmentIds: [] }), 400, 'post_closed');
     const m = good(await add({ name: 'Управляющий', post: 'manager' })).id, mc = await enter(await key(c, m), 'Мой стол');
     assert.deepEqual([...good(await mc.get(A + '/me')).member.permissions].sort(), [...KIND_RIGHTS[kind].manager].sort());
     bad(await mc.post(A + '/members', { name: 'Врач', post: 'chief' }), 400, 'post_closed');
     const a = good(await mc.post(A + '/members', { name: 'Администратор', post: 'admin' })).id, ac = await enter(await key(c, a), 'Касса');
     assert.deepEqual([...good(await ac.get(A + '/me')).member.permissions].sort(), [...KIND_RIGHTS[kind].admin].sort());
-    bad(await add({ name: 'Второй', post: 'admin' }), 409, 'admin_exists'); bad(await ac.get(A + '/members'), 403); bad(await ac.get(A + '/branch-hours'), 403);
+    bad(await add({ name: 'Второй', post: 'admin' }), 409, 'admin_exists'); bad(await ac.get(A + '/members'), 403); assert.equal((await ac.get(A + '/branch-hours')).status, kind === 'lab' ? 200 : 403, 'часы филиала нужны там, где ведут запись');
     good(await mc.get(A + '/branch-hours')); good(await mc.put(`${A}/branch-hours/${main}`, { week: Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map((d) => [d, [['00:00', '24:00']]])), breaks: [] }));
     // Лишнее право не даётся, даже если его прислали.
-    good(await c.patch(`${A}/members/${a}`, { permissions: ['chats', 'orders', 'doctors.manage', 'staff.manage', 'appts.manage'] })); assert.deepEqual([...good(await ac.get(A + '/me')).member.permissions].sort(), ['chats', 'orders']);
+    good(await c.patch(`${A}/members/${a}`, { permissions: ['chats', 'orders', 'doctors.manage', 'staff.manage', 'departments.manage'] })); assert.deepEqual([...good(await ac.get(A + '/me')).member.permissions].sort(), ['chats', 'orders']);
     if (kind === 'lab') { good(await mc.post(A + '/patients', { name: 'Анна', phone: '+37477000001' })); assert.equal(good(await mc.get(A + '/patients')).length, 1); }
     // Замещение: администратор на время получает права управляющего своего вида (звонки и сообщения, включённые ему владельцем, остаются при нём), потом они кончаются. Врача поставить нельзя.
     const until = new Date(Date.now() + 2 * 864e5).toISOString().slice(0, 10), stand = (body) => c.post(`${A}/members/${m}/acting`, { until, ...body });
     const no = await stand({ doctorId: doctor.id }); assert.ok(no.status >= 400 && no.status < 500, JSON.stringify(no.json)); assert.equal((await db.query('SELECT count(*)::int AS n FROM clinic_acting WHERE clinic_id = $1', [X[kind].id])).rows[0].n, 0);
     good(await stand({ memberId: a })); const now = good(await ac.get(A + '/me')).member;
-    assert.equal(now.post, 'manager'); assert.ok(now.permissions.every((p) => p === 'chats' || KIND_RIGHTS[kind].manager.includes(p)), now.permissions.join()); good(await ac.get(A + '/members')); bad(await ac.get(A + '/appts'), 403, 'section_closed');
+    assert.equal(now.post, 'manager'); assert.ok(now.permissions.every((p) => p === 'chats' || KIND_RIGHTS[kind].manager.includes(p)), now.permissions.join()); good(await ac.get(A + '/members')); if (kind === 'pharmacy') bad(await ac.get(A + '/appts?from=2030-01-01'), 403, 'section_closed'); else good(await ac.get(A + '/appts?from=2030-01-01'));
     good(await c.post(`${A}/members/${m}/acting/end`)); assert.equal(good(await ac.get(A + '/me')).member.post, 'admin'); bad(await ac.get(A + '/members'), 403);
   }
 });
@@ -98,7 +98,7 @@ test('слова кабинета: вместо медцентра аптека 
   assert.equal(kindText('Вход для сотрудников медцентра', 'clinic'), 'Вход для сотрудников медцентра');
 });
 
-test('пациенты: без врачей и без записи, со своим названием и филиалами', async () => {
+test('пациенты: без врачей и без записи к врачу, со своим названием и филиалами', async () => {
   const dir = good(await patient.get('/api/app/directory'));
   for (const kind of KINDS) {
     const d = dir.find((x) => x.id === X[kind].id); assert.equal(d.kind, 'clinic'); assert.equal(d.org, kind); assert.deepEqual(d.staff, []);

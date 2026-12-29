@@ -2,8 +2,8 @@
 // Кого можно показать сотруднику, решает сервер (routes/clinic-rooms.js).
 import { $, $$, addDays, confirmDialog, dayLong, dayShort, dialog, draw, empty, errText, get, getBranches, html, icon, inPlace, loading, localDay, place as here, plural, post, run, timeField, timeOf, toast } from '../core.mjs';
 import { ST, nameIn, watch } from '../appts.mjs';
-import { hm, local, min, place } from '../day.mjs';
-import { tr, word } from '../i18n.mjs';
+import { hm, lanes, local, min, place } from '../day.mjs';
+import { LAB, tr, word } from '../i18n.mjs';
 
 const HOUR = 96;
 
@@ -25,17 +25,17 @@ export default async function (el, { can, go, arg, alive }) {
     const lo = Math.floor(Math.min(540, ...all.map((x) => x.from)) / 60), hi = Math.min(24, Math.ceil(Math.max(1080, ...all.map((x) => x.to)) / 60));
     const top = (m) => ((Math.min(Math.max(m, lo * 60), hi * 60) - lo * 60) / 60) * HOUR, size = (x) => `top:${top(x.from)}px;height:${Math.max(top(x.to) - top(x.from), 20)}px`;
     const n = rooms.reduce((k, r) => k + r.appts.length, 0), now = rooms.length && local(new Date(), rooms[0].tz), same = rooms.every((r) => r.tz === rooms[0].tz);
-    const doctors = (r) => [...new Set(r.shifts.map((s) => s.doctor || tr('другой врач')))].join(', ') || tr('Врачей нет');
+    const doctors = (r) => [...new Set(r.shifts.map((s) => s.doctor || tr('другой врач')))].join(', ') || (LAB ? '' : tr('Врачей нет'));
     draw(el, html`<header class="head"><div><h1>Кабинеты</h1><b class="cap">${dayLong(day)}</b><p class="muted small">${plural(rooms.length, tr('кабинет'), tr('кабинета'), tr('кабинетов'))}, ${plural(n, tr('запись'), tr('записи'), tr('записей'))}</p></div>
       <div class="tools"><button class="round" data-nav="-1" aria-label="Прошлый день">${icon('left')}</button><button class="btn" data-nav="0">Сегодня</button><button class="round" data-nav="1" aria-label="Следующий день">${icon('right')}</button></div></header>
       <div class="bar"><input type="date" name="date" value="${day}" aria-label="Выбрать день">${edit && rooms.length > 0 && html`<div class="tools"><button class="btn primary" data-new>Закрыть кабинет</button></div>`}</div>
       ${rooms.length ? html`<div class="card day-wrap"><div class="day board rooms-day" data-css="--h:${(hi - lo) * HOUR}px;--hour:${HOUR}px"><div class="hours-col"><div class="who"></div><div class="col">${Array.from({ length: hi - lo }, (_, i) => html`<span data-css="top:${i * HOUR}px">${hm((lo + i) * 60)}</span>`)}</div></div>
-        ${rooms.map((r) => html`<div class="doc"><div class="who"><div><b title="${title(r)}">${title(r)}</b><small title="${doctors(r)}">${doctors(r)}</small></div></div><div class="col" data-room="${r.id}" data-lo="${lo}">
+        ${rooms.map((r) => { const side = lanes(r.appts.map((a) => ({ id: a.id, a: a.from, b: a.to }))); return html`<div class="doc"><div class="who"><div><b title="${title(r)}">${title(r)}</b><small title="${doctors(r)}">${doctors(r)}</small></div></div><div class="col" data-room="${r.id}" data-lo="${lo}">
           ${r.shifts.map((s) => html`<i class="rota" data-css="${size(s)}" title="${[s.doctor, tr`${hm(s.from)} до ${hm(s.to)}`].filter(Boolean).join(', ')}"></i>`)}
-          ${r.appts.map((a) => (a.id ? html`<button class="appt st-${a.status} ${a.to - a.from < 20 ? 'tiny' : ''}" data-css="${size(a)}" data-appt="${a.id}" data-branch="${r.branchId}" title="${[hm(a.from), a.patient, a.doctor, ST[a.status]].join(', ')}"><b>${hm(a.from)} ${a.doctor}</b><small>${a.patient}, ${ST[a.status]}</small></button>` : html`<div class="appt busy" data-css="${size(a)}">${tr('Занят')}</div>`))}
-          ${r.blocks.map((b) => html`<button class="appt shut" data-css="${size(b)}" data-block="${b.id}" title="${tr('Закрыт')}: ${b.reason}"><b>${tr('Закрыт')}</b><small>${b.reason}</small></button>`)}</div></div>`)}
+          ${r.appts.map((a) => (a.id ? html`<button class="appt st-${a.status} ${a.to - a.from < 20 ? 'tiny' : ''}" data-css="${size(a)}${side.get(a.id) || ''}" data-appt="${a.id}" data-branch="${r.branchId}" title="${[hm(a.from), a.patient, !LAB && a.doctor, ST[a.status]].filter(Boolean).join(', ')}"><b>${hm(a.from)} ${LAB ? a.patient : a.doctor}</b><small>${LAB ? '' : a.patient + ', '}${ST[a.status]}</small></button>` : html`<div class="appt busy" data-css="${size(a)}">${tr('Занят')}</div>`))}
+          ${r.blocks.map((b) => html`<button class="appt shut" data-css="${size(b)}" data-block="${b.id}" title="${tr('Закрыт')}: ${b.reason}"><b>${tr('Закрыт')}</b><small>${b.reason}</small></button>`)}</div></div>`; })}
         ${same && now.day === day && now.min >= lo * 60 && now.min <= hi * 60 && html`<i class="now-line" data-css="top:calc(var(--who) + ${top(now.min)}px)"></i>`}</div></div>
-      <p class="muted small">${tr('Синяя полоса: часы врача в этом кабинете.')} ${edit && tr('Нажмите на свободное время, чтобы закрыть кабинет. В закрытый кабинет не записать.')}</p>`
+      <p class="muted small">${!LAB && tr('Синяя полоса: часы врача в этом кабинете.')} ${edit && tr('Нажмите на свободное время, чтобы закрыть кабинет. В закрытый кабинет не записать.')}</p>`
       : html`<section class="card">${empty(tr('Кабинетов пока нет. Их добавляют в разделе «Филиалы»'))}</section>`}`);
     place(el);
     // Обновление того же дня место не меняет. Сегодня открываем у текущего времени, другой день с первой записи или часов врача.
@@ -67,7 +67,7 @@ export default async function (el, { can, go, arg, alive }) {
       }, onClose: () => { $('#dlg').onchange = null; } });
     /** На это время уже записаны: показываем, кого придётся перенести. */
     function left(x) {
-      draw($('#left', d), html`<p class="note">${tr`В этом кабинете уже есть записи: ${x.count}. Кабинет можно закрыть, но записи останутся, выберите им другой кабинет.`}</p><ul class="rows">${x.appts.map((a) => html`<li><div><b>${dayShort(a.day)}, ${a.t}</b><small>${[a.patient, a.doctor].filter(Boolean).join(', ') || tr('Запись к другому врачу')}</small></div></li>`)}</ul>`);
+      draw($('#left', d), html`<p class="note">${tr`В этом кабинете уже есть записи: ${x.count}. Кабинет можно закрыть, но записи останутся, выберите им другой кабинет.`}</p><ul class="rows">${x.appts.map((a) => html`<li><div><b>${dayShort(a.day)}, ${a.t}</b><small>${[a.patient, !LAB && a.doctor].filter(Boolean).join(', ') || tr('Запись к другому врачу')}</small></div></li>`)}</ul>`);
       const b = $('.actions .primary', d); b.dataset.k = 'keep'; b.textContent = tr('Закрыть, записи останутся');
     }
     function forget() { draw($('#left', d), ''); const b = $('.actions .primary', d); b.dataset.k = 'save'; b.textContent = tr('Закрыть кабинет'); }

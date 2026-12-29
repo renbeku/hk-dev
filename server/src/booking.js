@@ -108,7 +108,7 @@ export async function target(q, id, clinicId) {
   await notDemo(q, id, clinicId);
   if (u.role === 'clinic') {
     const org = (await q.query('SELECT kind FROM clinics WHERE user_id = $1', [id])).rows[0];
-    if (org) throw new HttpError(409, org.kind === 'clinic' ? 'choose_doctor' : 'no_booking');   // в аптеку не записываются, запись в лабораторию будет отдельной
+    if (org) throw new HttpError(409, org.kind === 'clinic' ? 'choose_doctor' : 'no_booking');   // в аптеку не записываются, в лабораторию свой порядок (lab-book.js)
     if (!(await q.query(`SELECT 1 FROM clinic_staff s JOIN users d ON d.id = s.doctor_id AND d.status = 'active' AND d.is_open WHERE s.clinic_id = $1`, [id])).rowCount) throw new HttpError(409, 'not_connected');
     return { id, place: null };
   }
@@ -135,8 +135,8 @@ export const freeAt = async (q, t, at, except = null) => {
 
 /** Предстоящая запись пациента к этому врачу, где бы её ни сделали. Сам пациент записывается к одному врачу один раз (решение владельца от 26.12.2026). */
 export const bookedTo = async (q, patient, doctor) => (await q.query(`SELECT id, starts_at, branch_id, clinic_id FROM appointments WHERE patient_id = $1 AND doctor_id = $2 AND status IN ${ACTIVE_SQL} AND starts_at > now() ORDER BY starts_at LIMIT 1`, [patient, doctor])).rows[0];
-/** Пациент не может быть у двух врачей сразу. */
-async function patientFree(q, patient, at, minutes, except = null) {
+/** Пациент не может быть в двух местах сразу. */
+export async function patientFree(q, patient, at, minutes, except = null) {
   const hit = (await q.query(`SELECT 1 FROM appointments WHERE patient_id = $1 AND status IN ${ACTIVE_SQL} AND ($4::uuid IS NULL OR id <> $4) AND starts_at < $3 AND starts_at > $2::timestamptz - interval '1 day' AND starts_at + make_interval(mins => minutes) > $2 LIMIT 1`,
     [patient, at, new Date(+at + minutes * 60000), except])).rowCount;
   if (hit) throw new HttpError(409, 'patient_busy');
@@ -189,11 +189,11 @@ export async function createAppt(q, app, { patient, doctorId, clinicId, at, serv
 
 /** Медцентр подтвердил запись пациента: врач узнаёт (время в поясе его графика) о ней, пациенту уходит письмо. a: строка записи с patient_name, patient_user, doctor_name и tz. */
 export async function onConfirmed(q, app, a) {
-  await notify(q, app, a.doctor_id, { kind: 'appt_new', title: 'Новая запись', body: `${a.patient_name} · ${when(a.starts_at, TZ)}${a.service ? ' · ' + a.service.slice(0, 80) : ''}`, open: 'schedule', actor: a.patient_user, who: a.patient_name });
+  if (a.doctor_id !== a.clinic_id) await notify(q, app, a.doctor_id, { kind: 'appt_new', title: 'Новая запись', body: `${a.patient_name} · ${when(a.starts_at, TZ)}${a.service ? ' · ' + a.service.slice(0, 80) : ''}`, open: 'schedule', actor: a.patient_user, who: a.patient_name });
   if (!a.patient_user) return;
   await notify(q, app, a.patient_user, { kind: 'appt_confirmed', title: 'Запись подтверждена', body: `${a.doctor_name} · ${when(a.starts_at, a.tz)}`, open: 'appointments', actor: a.doctor_id, who: a.doctor_name });
   const p = (await q.query(`SELECT (SELECT display_name FROM users WHERE id = b.clinic_id) AS clinic, ${PLACE} AS address FROM clinic_branches b WHERE b.id = $1`, [a.branch_id])).rows[0] || {};
-  mailLater(q, app, a.patient_user, (lang) => MAIL[lang].booked({ doctor: a.doctor_name, at: a.starts_at, tz: a.tz, clinic: p.clinic || '', service: a.service, address: p.address }));
+  mailLater(q, app, a.patient_user, (lang) => MAIL[lang].booked({ doctor: a.doctor_name, at: a.starts_at, tz: a.tz, clinic: a.doctor_id === a.clinic_id ? '' : p.clinic || '', lab: a.doctor_id === a.clinic_id, service: a.service, address: p.address }));
 }
 /** Новое время для записи к тому же врачу по его личному графику. Записи через кабинет переносит сам медцентр. a: строка appointments, замок врача уже взят (lockAppt). */
 export async function moveTime(q, a, at) {

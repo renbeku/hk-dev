@@ -1,15 +1,15 @@
 // Виды учреждений: медцентр, аптека и лаборатория. Один список для сервера, кабинета и панели (docs/CLINIC_PLAN.md, «Аптеки и лаборатории»).
 // Кабинет у всех один, роль аккаунта у всех clinic. Вид выбирают при создании в панели, потом он не меняется.
-// Этап 1: записи в лабораторию ещё нет, поэтому записи и кабинеты закрыты у обоих новых видов.
+// В лаборатории запись на анализы, без врача: на его месте стоит сама лаборатория (server/src/lab-book.js). Листа ожидания в ней нет.
 export const KINDS = ['clinic', 'pharmacy', 'lab'];
 export const KIND_NAME = { clinic: 'Медцентр', pharmacy: 'Аптека', lab: 'Лаборатория' };
 
 /** Возможности: врачи (приглашения, смены, отделения, график врача), запись на приём (календарь, лист ожидания, кабинеты), пациенты (база и поздравления), услуги с ценами. */
-const HAS = { clinic: ['doctors', 'booking', 'patients', 'services'], pharmacy: [], lab: ['patients', 'services'] };
+const HAS = { clinic: ['doctors', 'booking', 'patients', 'services'], pharmacy: [], lab: ['booking', 'patients', 'services'] };
 export const has = (kind, what) => HAS[kind || 'clinic'].includes(what);
 
 /** Какой возможности нужен раздел кабинета. Остальные разделы есть у всех. */
-export const PAGE_NEEDS = { board: 'booking', rooms: 'booking', waits: 'booking', shifts: 'doctors', doctors: 'doctors', patients: 'patients', greetings: 'patients', services: 'services' };
+export const PAGE_NEEDS = { board: 'booking', rooms: 'booking', waits: 'doctors', shifts: 'doctors', doctors: 'doctors', patients: 'patients', greetings: 'patients', services: 'services' };
 /** Права, у которых без этой возможности нет смысла. */
 const RIGHT_NEEDS = { 'appts.view': 'patients', 'appts.manage': 'booking', patients: 'patients', greet: 'patients', 'doctors.manage': 'doctors', 'departments.manage': 'doctors' };
 export const fitKind = (perms, kind) => perms.filter((p) => !RIGHT_NEEDS[p] || has(kind, RIGHT_NEEDS[p]));
@@ -19,7 +19,7 @@ export const POSTS_OF = { clinic: ['manager', 'chief', 'head', 'admin', 'recepti
 /** Права должностей в аптеке и лаборатории. Страницу, услуги и посты открывает владелец, товары и цены без его разрешения меняет только управляющий, заказы ведёт и администратор. */
 export const KIND_RIGHTS = {
   pharmacy: { manager: ['schedule.edit', 'notices', 'goods', 'orders', 'audit.view', 'staff.view', 'staff.manage', 'pay'], admin: ['notices', 'orders'] },
-  lab: { manager: ['appts.view', 'patients', 'schedule.edit', 'notices', 'goods', 'orders', 'audit.view', 'staff.view', 'staff.manage', 'pay'], admin: ['appts.view', 'patients', 'greet', 'notices', 'orders'] },
+  lab: { manager: ['appts.view', 'appts.manage', 'patients', 'schedule.edit', 'notices', 'goods', 'orders', 'audit.view', 'staff.view', 'staff.manage', 'pay'], admin: ['appts.view', 'appts.manage', 'patients', 'greet', 'notices', 'orders'] },
 };
 export const isClinic = (kind) => (kind || 'clinic') === 'clinic';
 

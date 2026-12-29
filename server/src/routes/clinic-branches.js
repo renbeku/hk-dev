@@ -29,7 +29,7 @@ export default async function (app) {
   const day = (s) => { if (!validDay(s)) throw new HttpError(400, 'bad_day'); return s; };
 
   // ---- Филиалы и кабинеты ----
-  const BRANCHES = `SELECT b.id, b.clinic_id, b.number::int AS number, b.main, b.duty, c.kind, b.name, coalesce(b.timezone, c.timezone) AS tz,
+  const BRANCHES = `SELECT b.id, b.clinic_id, b.number::int AS number, b.main, b.duty, b.capacity, c.kind, b.name, coalesce(b.timezone, c.timezone) AS tz,
       CASE WHEN b.main THEN coalesce(p.address, '') ELSE b.address END AS address, CASE WHEN b.main THEN coalesce(p.public_phone, '') ELSE b.phone END AS phone, b.email,
       coalesce((SELECT json_agg(json_build_object('id', r.id, 'name', r.name) ORDER BY r.name) FROM clinic_rooms r WHERE r.branch_id = b.id AND r.archived_at IS NULL), '[]') AS rooms,
       (SELECT count(DISTINCT s.doctor_id)::int FROM clinic_shifts s WHERE s.branch_id = b.id AND s.day >= (now() AT TIME ZONE coalesce(b.timezone, c.timezone))::date) AS doctors
@@ -42,14 +42,15 @@ export default async function (app) {
     return b;
   };
   const sameName = (e) => { throw e.code === '23505' ? new HttpError(409, 'conflict') : e; };
-  const body = { name: line(80, 2), address: line(200), phone: { anyOf: [{ type: 'string', pattern: PHONE_PATTERN }, { type: 'string', maxLength: 0 }] }, email: { anyOf: [{ type: 'string', format: 'email', maxLength: 120 }, { type: 'string', maxLength: 0 }] }, tz: line(60, 2), duty: { type: 'boolean' } };
+  const body = { name: line(80, 2), address: line(200), phone: { anyOf: [{ type: 'string', pattern: PHONE_PATTERN }, { type: 'string', maxLength: 0 }] }, email: { anyOf: [{ type: 'string', format: 'email', maxLength: 120 }, { type: 'string', maxLength: 0 }] }, tz: line(60, 2), duty: { type: 'boolean' }, capacity: { type: 'integer', minimum: 1, maximum: 50 } };
   const dutyOf = (kind, on) => { if (on && kind !== 'pharmacy') throw new HttpError(400, 'pharmacy_only'); return !!on; };
+  const capOf = (kind, n) => { if (n > 1 && kind !== 'lab') throw new HttpError(400, 'lab_only'); return n || 1; };
   app.get('/branches', staff(), async (req) => (await db.query(`${BRANCHES} AND ($2::uuid[] IS NULL OR b.id = ANY($2)) ORDER BY b.main DESC, b.number`, [cid(req), scope(req)])).rows.map(({ clinic_id, kind, ...b }) => b));
   app.post('/branches', staff({ schema: { body: obj(body, ['name', 'tz']) } }), (req) => tx(db, async (q) => {
     const b = req.body; if (!validZone(b.tz)) throw new HttpError(400, 'bad_timezone');
     await lock(q, cid(req));
     if ((await q.query('SELECT count(*)::int AS n FROM clinic_branches WHERE clinic_id = $1 AND archived_at IS NULL', [cid(req)])).rows[0].n >= 50) throw new HttpError(409, 'too_many');
-    const r = await q.query('INSERT INTO clinic_branches(clinic_id, name, address, phone, email, timezone, duty) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id', [cid(req), b.name.trim(), (b.address || '').trim(), b.phone || '', b.email || '', b.tz, dutyOf(req.auth.member.kind, b.duty)]).catch(sameName);
+    const r = await q.query('INSERT INTO clinic_branches(clinic_id, name, address, phone, email, timezone, duty, capacity) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id', [cid(req), b.name.trim(), (b.address || '').trim(), b.phone || '', b.email || '', b.tz, dutyOf(req.auth.member.kind, b.duty), capOf(req.auth.member.kind, b.capacity)]).catch(sameName);
     const main = (await q.query('SELECT id, clinic_id, main FROM clinic_branches WHERE clinic_id = $1 AND main', [cid(req)])).rows[0];
     await copyHours(q, main, { id: r.rows[0].id, clinic_id: cid(req), main: false }, localDay(new Date(), b.tz));
     await clinicAudit(q, { req, action: 'branch.create', target: b.name.trim() });
@@ -61,8 +62,8 @@ export default async function (app) {
     if (was.main && ['address', 'phone', 'tz'].some((k) => b[k] !== undefined)) throw new HttpError(409, 'main_branch');
     if (b.tz !== undefined && !validZone(b.tz)) throw new HttpError(400, 'bad_timezone');
     const v = { ...was, ...b };
-    await q.query(`UPDATE clinic_branches SET name = $2, email = $3, address = CASE WHEN main THEN address ELSE $4 END, phone = CASE WHEN main THEN phone ELSE $5 END, timezone = CASE WHEN main THEN timezone ELSE $6 END, duty = $7, updated_at = now() WHERE id = $1`,
-      [was.id, v.name.trim(), v.email, v.address.trim(), v.phone, v.tz, dutyOf(was.kind, v.duty)]).catch(sameName);
+    await q.query(`UPDATE clinic_branches SET name = $2, email = $3, address = CASE WHEN main THEN address ELSE $4 END, phone = CASE WHEN main THEN phone ELSE $5 END, timezone = CASE WHEN main THEN timezone ELSE $6 END, duty = $7, capacity = $8, updated_at = now() WHERE id = $1`,
+      [was.id, v.name.trim(), v.email, v.address.trim(), v.phone, v.tz, dutyOf(was.kind, v.duty), capOf(was.kind, v.capacity)]).catch(sameName);
     await clinicAudit(q, { req, action: 'branch.edit', target: was.name, before: { name: was.name }, after: { name: v.name.trim() } });
     return { ok: true };
   }));

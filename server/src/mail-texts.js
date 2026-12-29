@@ -6,10 +6,10 @@ const lines = (...l) => l.filter(Boolean).join('\n');
 const ru = {
   letter: (text, site) => `Здравствуйте!\n\n${text}\n\nHealKap · ${site}\nЭто автоматическое письмо, отвечать на него не нужно.\n`,
   notice: (n) => ({ subject: n.title.toLowerCase(), text: `${n.title}.\n${n.body}\n\nПодробности в приложении HealKap.` }),
-  remind: (a) => ({ subject: 'напоминание о записи', text: lines(`Напоминаем: вы записаны к ${a.doctor} на ${whenLong(a.at, a.tz, 'ru')}.`, a.service && `Услуга: ${a.service}.`, a.address && `Адрес: ${a.address}.`) +
-    '\n\nЕсли планы изменились, отмените или перенесите запись в приложении: так время освободится для других.' }),
-  booked: (a) => ({ subject: 'вы записаны на приём', text: lines(`Вы записаны к ${a.doctor || 'врачу'} на ${whenLong(a.at, a.tz, 'ru')}.`, a.clinic && `Медцентр: ${a.clinic}.`, a.service && `Услуга: ${a.service}.`, a.address && `Адрес: ${a.address}.`) +
-    `\n\nЗа сутки до приёма пришлём напоминание. Отменить${a.clinic ? '' : ' или перенести'} запись можно в приложении (Записи).` }),
+  remind: (a) => ({ subject: 'напоминание о записи', text: a.lab ? lines(`Напоминаем: вы записаны на анализы, ${a.doctor}, ${whenLong(a.at, a.tz, 'ru')}.`, a.address && `Адрес: ${a.address}.`, 'Список анализов и подготовка к ним есть в приложении (Записи).') : lines(`Напоминаем: вы записаны к ${a.doctor} на ${whenLong(a.at, a.tz, 'ru')}.`, a.service && `Услуга: ${a.service}.`, a.address && `Адрес: ${a.address}.`) +
+    (a.lab ? '' : '\n\nЕсли планы изменились, отмените или перенесите запись в приложении: так время освободится для других.') }),
+  booked: (a) => ({ subject: a.lab ? 'вы записаны на анализы' : 'вы записаны на приём', text: a.lab ? lines(`Вы записаны на анализы, ${a.doctor}, ${whenLong(a.at, a.tz, 'ru')}.`, a.address && `Адрес: ${a.address}.`, 'Список анализов и подготовка к ним есть в приложении (Записи). Там же запись можно отменить. За сутки пришлём напоминание.') : lines(`Вы записаны к ${a.doctor || 'врачу'} на ${whenLong(a.at, a.tz, 'ru')}.`, a.clinic && `Медцентр: ${a.clinic}.`, a.service && `Услуга: ${a.service}.`, a.address && `Адрес: ${a.address}.`) +
+    (a.lab ? '' : `\n\nЗа сутки до приёма пришлём напоминание. Отменить${a.clinic ? '' : ' или перенести'} запись можно в приложении (Записи).`) }),
   where: (d) => `Устройство: ${d.device || 'устройство'}\nIP: ${d.ip}\nВремя: ${whenLong(new Date(), undefined, 'ru')}`,
   newDevice: (d) => ({ subject: 'вход с нового устройства', text: `В ваш аккаунт вошли с нового устройства.\n\n${ru.where(d)}\n\n` +
     'Если это были вы, ничего делать не нужно.\nЕсли нет, сразу смените пароль в приложении (Настройки → Пароль и безопасность) и завершите другие сеансы.' }),
@@ -27,10 +27,10 @@ const ru = {
 const en = {
   letter: (text, site) => `Hello!\n\n${text}\n\nHealKap · ${site}\nThis is an automatic email, please do not reply.\n`,
   notice: (n) => ({ subject: n.title, text: `${n.title}.\n${n.body}\n\nSee the HealKap app for details.` }),
-  remind: (a) => ({ subject: 'appointment reminder', text: lines(`This is a reminder of your appointment with ${a.doctor} on ${whenLong(a.at, a.tz, 'en')}.`, a.service && `Service: ${serviceText(a.service, 'en')}.`, a.address && `Address: ${a.address}.`) +
-    '\n\nIf your plans have changed, cancel or reschedule the appointment in the app so that others can use the time.' }),
-  booked: (a) => ({ subject: 'your appointment is booked', text: lines(`You have an appointment with ${a.doctor || 'the doctor'} on ${whenLong(a.at, a.tz, 'en')}.`, a.clinic && `Medical center: ${a.clinic}.`, a.service && `Service: ${serviceText(a.service, 'en')}.`, a.address && `Address: ${a.address}.`) +
-    `\n\nWe will send a reminder the day before. You can cancel${a.clinic ? '' : ' or reschedule'} the appointment in the app (Appointments).` }),
+  remind: (a) => ({ subject: 'appointment reminder', text: a.lab ? lines(`This is a reminder of your visit for tests at ${a.doctor} on ${whenLong(a.at, a.tz, 'en')}.`, a.address && `Address: ${a.address}.`, 'The list of tests and how to prepare are in the app (Appointments).') : lines(`This is a reminder of your appointment with ${a.doctor} on ${whenLong(a.at, a.tz, 'en')}.`, a.service && `Service: ${serviceText(a.service, 'en')}.`, a.address && `Address: ${a.address}.`) +
+    (a.lab ? '' : '\n\nIf your plans have changed, cancel or reschedule the appointment in the app so that others can use the time.') }),
+  booked: (a) => ({ subject: 'your appointment is booked', text: a.lab ? lines(`You are booked for tests at ${a.doctor} on ${whenLong(a.at, a.tz, 'en')}.`, a.address && `Address: ${a.address}.`, 'The list of tests and how to prepare are in the app (Appointments). You can cancel there too. We will send a reminder the day before.') : lines(`You have an appointment with ${a.doctor || 'the doctor'} on ${whenLong(a.at, a.tz, 'en')}.`, a.clinic && `Medical center: ${a.clinic}.`, a.service && `Service: ${serviceText(a.service, 'en')}.`, a.address && `Address: ${a.address}.`) +
+    (a.lab ? '' : `\n\nWe will send a reminder the day before. You can cancel${a.clinic ? '' : ' or reschedule'} the appointment in the app (Appointments).`) }),
   where: (d) => `Device: ${d.device || 'unknown'}\nIP: ${d.ip}\nTime: ${whenLong(new Date(), undefined, 'en')}`,
   newDevice: (d) => ({ subject: 'sign in from a new device', text: `Someone signed in to your account from a new device.\n\n${en.where(d)}\n\n` +
     'If this was you, there is nothing to do.\nIf not, change your password in the app right away (Settings → Password & security) and end the other sessions.' }),
@@ -48,10 +48,10 @@ const en = {
 const hy = {
   letter: (text, site) => `Բարև ձեզ։\n\n${text}\n\nHealKap · ${site}\nՍա ավտոմատ նամակ է, պատասխանել պետք չէ։\n`,
   notice: (n) => ({ subject: n.title, text: `${n.title}։\n${n.body}\n\nՄանրամասները՝ HealKap հավելվածում։` }),
-  remind: (a) => ({ subject: 'գրանցման հիշեցում', text: lines(`Հիշեցնում ենք ձեր ընդունելության մասին։\nԲժիշկ՝ ${a.doctor}\nԺամանակը՝ ${whenLong(a.at, a.tz, 'hy')}`, a.service && `Ծառայություն՝ ${serviceText(a.service, 'hy')}`, a.address && `Հասցե՝ ${a.address}`) +
-    '\n\nԵթե ձեր պլանները փոխվել են, չեղարկեք կամ տեղափոխեք գրանցումը հավելվածում, որպեսզի ժամն ազատվի ուրիշների համար։' }),
-  booked: (a) => ({ subject: 'դուք գրանցված եք ընդունելության', text: lines('Դուք գրանցված եք ընդունելության։', a.doctor && `Բժիշկ՝ ${a.doctor}`, `Ժամանակը՝ ${whenLong(a.at, a.tz, 'hy')}`, a.clinic && `Բժշկական կենտրոն՝ ${a.clinic}`, a.service && `Ծառայություն՝ ${serviceText(a.service, 'hy')}`, a.address && `Հասցե՝ ${a.address}`) +
-    `\n\nԸնդունելությունից մեկ օր առաջ հիշեցում կուղարկենք։ Գրանցումը կարող եք չեղարկել${a.clinic ? '' : ' կամ տեղափոխել'} հավելվածում (Գրանցումներ)։` }),
+  remind: (a) => ({ subject: 'գրանցման հիշեցում', text: a.lab ? lines(`Հիշեցնում ենք, որ գրանցված եք անալիզների համար։\nԼաբորատորիա՝ ${a.doctor}\nԺամանակը՝ ${whenLong(a.at, a.tz, 'hy')}`, a.address && `Հասցե՝ ${a.address}`, 'Անալիզների ցանկը և նախապատրաստումը հավելվածում են (Գրանցումներ)։') : lines(`Հիշեցնում ենք ձեր ընդունելության մասին։\nԲժիշկ՝ ${a.doctor}\nԺամանակը՝ ${whenLong(a.at, a.tz, 'hy')}`, a.service && `Ծառայություն՝ ${serviceText(a.service, 'hy')}`, a.address && `Հասցե՝ ${a.address}`) +
+    (a.lab ? '' : '\n\nԵթե ձեր պլանները փոխվել են, չեղարկեք կամ տեղափոխեք գրանցումը հավելվածում, որպեսզի ժամն ազատվի ուրիշների համար։') }),
+  booked: (a) => ({ subject: 'դուք գրանցված եք ընդունելության', text: a.lab ? lines(`Դուք գրանցված եք անալիզների համար։\nԼաբորատորիա՝ ${a.doctor}\nԺամանակը՝ ${whenLong(a.at, a.tz, 'hy')}`, a.address && `Հասցե՝ ${a.address}`, 'Անալիզների ցանկը և նախապատրաստումը հավելվածում են (Գրանցումներ)։ Այնտեղ կարող եք նաև չեղարկել գրանցումը։ Մեկ օր առաջ հիշեցում կուղարկենք։') : lines('Դուք գրանցված եք ընդունելության։', a.doctor && `Բժիշկ՝ ${a.doctor}`, `Ժամանակը՝ ${whenLong(a.at, a.tz, 'hy')}`, a.clinic && `Բժշկական կենտրոն՝ ${a.clinic}`, a.service && `Ծառայություն՝ ${serviceText(a.service, 'hy')}`, a.address && `Հասցե՝ ${a.address}`) +
+    (a.lab ? '' : `\n\nԸնդունելությունից մեկ օր առաջ հիշեցում կուղարկենք։ Գրանցումը կարող եք չեղարկել${a.clinic ? '' : ' կամ տեղափոխել'} հավելվածում (Գրանցումներ)։`) }),
   where: (d) => `Սարք՝ ${d.device || 'անհայտ'}\nIP՝ ${d.ip}\nԺամանակը՝ ${whenLong(new Date(), undefined, 'hy')}`,
   newDevice: (d) => ({ subject: 'մուտք նոր սարքից', text: `Ձեր հաշիվ մուտք են գործել նոր սարքից։\n\n${hy.where(d)}\n\n` +
     'Եթե դա դուք էիք, ոչինչ անել պետք չէ։\nԵթե ոչ, անմիջապես փոխեք գաղտնաբառը հավելվածում (Կարգավորումներ → Գաղտնաբառ և անվտանգություն) և ավարտեք մյուս սեանսները։' }),

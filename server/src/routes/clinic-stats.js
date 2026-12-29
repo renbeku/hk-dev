@@ -1,12 +1,13 @@
 // Кабинет медцентра, аптеки и лаборатории: статистика за период. Только числа: ни имён, ни телефонов здесь нет.
-// Владелец видит всё, управляющий свои филиалы. Заказы, отзывы и переписка общие для всех филиалов, поэтому по одному филиалу их не показываем.
+// Владелец видит всё, управляющий свои филиалы. Отзывы и переписка общие для всех филиалов, поэтому по одному филиалу их не показываем.
+// Заказ относится к филиалу самовывоза. Доставка и старые заказы без филиала видны, только когда открыты все филиалы.
 import { HttpError } from '../lib.js';
 import { viewScope } from '../clinic.js';
 import { has } from '../../../clinic/kinds.mjs';
 import { addDays, localDay, momentOf, validDay, zoneOf } from '../zone.js';
 
 const DAY = { type: 'string', pattern: '^20\\d{2}-\\d{2}-\\d{2}$' }, MAX = 366;
-const APPTS = ['appts', 'done', 'cancelled', 'missed', 'app'], CARDS = ['patients'], SHARED = ['orders', 'ordersDone', 'ordersCancelled', 'reviews', 'stars', 'chats'];
+const APPTS = ['appts', 'done', 'cancelled', 'missed', 'app'], CARDS = ['patients'], ORDERS = ['orders', 'ordersDone', 'ordersCancelled'], SHARED = ['reviews', 'stars', 'chats'];
 
 /** Период запроса: дни включительно, не дальше сегодня. Прошлый период той же длины идёт сразу перед ним. */
 export function periodOf({ from, to }, today) {
@@ -26,7 +27,7 @@ export default async function (app) {
     const scope = viewScope(req), branches = (await db.query('SELECT id, name, archived_at IS NOT NULL AS closed FROM clinic_branches WHERE clinic_id = $1 ORDER BY main DESC, number', [id])).rows;
     if (req.query.branch && !branches.some((b) => b.id === req.query.branch)) throw new HttpError(404, 'branch_not_found');
     const shared = !scope || branches.every((b) => b.closed || scope.includes(b.id));   // открыт единственный филиал: общее целиком его
-    const keys = [...(has(kind, 'booking') ? APPTS : []), ...(has(kind, 'patients') ? CARDS : []), ...(shared ? SHARED : [])];
+    const keys = [...(has(kind, 'booking') ? APPTS : []), ...(has(kind, 'patients') ? CARDS : []), ...ORDERS, ...(shared ? SHARED : [])];
     const args = [id, momentOf(p.before.from, 0, tz), momentOf(addDays(p.to, 1), 0, tz), tz], byBranch = [...args, shared ? null : scope];
     const day = (col) => `to_char(${col} AT TIME ZONE $4, 'YYYY-MM-DD') AS day`, within = (col) => `${col} >= $2 AND ${col} < $3`;
     const ask = async (need, sql, a) => (need ? (await db.query(sql, a)).rows : []);
@@ -35,7 +36,7 @@ export default async function (app) {
           count(*) FILTER (WHERE status = 'no_show')::int AS missed, count(*) FILTER (WHERE source = 'app')::int AS app
         FROM appointments WHERE (clinic_id = $1 OR doctor_id = $1) AND ${within('starts_at')} AND ($5::uuid[] IS NULL OR branch_id = ANY($5)) GROUP BY 1, 2`, byBranch),
       ask(has(kind, 'patients'), `SELECT ${day('created_at')}, branch_id AS branch, count(*)::int AS patients FROM clinic_patients WHERE clinic_id = $1 AND ${within('created_at')} AND ($5::uuid[] IS NULL OR branch_id = ANY($5)) GROUP BY 1, 2`, byBranch),
-      ask(shared, `SELECT ${day('created_at')}, count(*)::int AS orders, count(*) FILTER (WHERE status = 'done')::int AS "ordersDone", count(*) FILTER (WHERE status = 'cancelled')::int AS "ordersCancelled" FROM orders WHERE seller_id = $1 AND ${within('created_at')} GROUP BY 1`, args),
+      ask(true, `SELECT ${day('created_at')}, branch_id AS branch, count(*)::int AS orders, count(*) FILTER (WHERE status = 'done')::int AS "ordersDone", count(*) FILTER (WHERE status = 'cancelled')::int AS "ordersCancelled" FROM orders WHERE seller_id = $1 AND ${within('created_at')} AND ($5::uuid[] IS NULL OR branch_id = ANY($5)) GROUP BY 1, 2`, byBranch),
       ask(shared, `SELECT ${day('created_at')}, count(*)::int AS reviews, sum(rating)::int AS stars FROM reviews WHERE profile_id = $1 AND status = 'published' AND ${within('created_at')} GROUP BY 1`, args),
       ask(shared, `SELECT ${day('created_at')}, count(*)::int AS chats FROM chats WHERE pro_id = $1 AND kind = 'care' AND ${within('created_at')} GROUP BY 1`, args),
     ])).flat();

@@ -11,6 +11,7 @@ import { DEFAULT_RULES, bookedTo, bookingOn, calendar, createAppt, moveTime, nea
 import { ACTIVE, CONSULT, PLACE, apptLog, blocked, lockAppt, lockAppts, placesOf, shiftsOf, unconfirmed } from '../clinic-book.js';
 import { SHARE, askShare, grantShare } from '../clinic-consent.js';
 import { clinicChanged } from '../clinic-hours.js';
+import { MAX_TESTS, createLabAppt, labMenu, labSlots, toLab } from '../lab-book.js';
 import { careName } from '../names.js';
 import { addDays, localDay, localTime, toMin, TZ, validDay, zoneOf } from '../zone.js';
 
@@ -151,14 +152,35 @@ export default async function (app) {
       return { ...r, at: at.toISOString() };
     });
   });
+  // ---- Пациент: запись на анализы в лабораторию. Сначала анализы и филиал, затем время. ----
+  const LAB = { type: 'object', properties: { id: uuid } }, IDS = { type: 'array', minItems: 1, maxItems: MAX_TESTS, uniqueItems: true, items: uuid };
+  app.get('/app/labs/:id', { preHandler: auth(), schema: { params: LAB } }, async (req) => {
+    const m = await labMenu(db, req.params.id), me = req.auth.user;
+    const share = m.booking && me.role === 'patient' && await askShare(db, me.id, req.params.id);
+    return { ...m, ...(share ? { share: { id: req.params.id, name: m.name } } : {}) };
+  });
+  app.post('/app/labs/:id/slots', { preHandler: auth(), schema: { params: LAB, body: { type: 'object', required: ['branchId', 'tests'], additionalProperties: false, properties: { branchId: uuid, tests: IDS } } } }, (req) =>
+    labSlots(db, req.params.id, { branch: req.body.branchId, tests: req.body.tests, patient: req.auth.user.role === 'patient' ? req.auth.user.id : null }));
+  app.post('/app/labs/:id/appointments', {
+    preHandler: auth(), config: { rateLimit: { max: 20, timeWindow: '1 minute' } },
+    schema: { params: LAB, body: { type: 'object', required: ['branchId', 'tests', 'at'], additionalProperties: false, properties: { branchId: uuid, tests: IDS, at: book.properties.at, share: SHARE } } },
+  }, async (req) => {
+    patientOnly(req.auth.user);
+    const at = new Date(req.body.at), me = req.auth.user, { branchId, tests, share } = req.body;
+    return tx(db, async (q) => {
+      const r = await createLabAppt(q, app, { patient: { id: me.id, name: me.display_name }, lab: req.params.id, branch: branchId, tests, at });
+      if (share && share.clinicId === req.params.id) await grantShare(q, me.id, req.params.id, share);
+      return { ...r, at: at.toISOString() };
+    });
+  });
   // day и t — день и время приёма у врача: пациент в другом часовом поясе должен видеть именно их.
   app.get('/app/appointments', { preHandler: auth() }, async (req) => (await db.query(
-    `SELECT a.id, a.starts_at, a.minutes, a.service, a.status, a.doctor_id, hk_pub_name(coalesce(u.display_name, e.name), coalesce(u.role, 'doctor')) AS doctor_name, coalesce(u.role, 'doctor') AS doctor_role, coalesce((SELECT timezone FROM clinic_branches WHERE id = a.branch_id), (SELECT timezone FROM clinics WHERE user_id = coalesce(a.clinic_id, a.doctor_id))) AS tz,
+    `SELECT a.id, a.starts_at, a.minutes, a.service, a.status, a.doctor_id, a.clinic_id, a.tests, hk_pub_name(coalesce(u.display_name, e.name), coalesce(u.role, 'doctor')) AS doctor_name, coalesce(u.role, 'doctor') AS doctor_role, coalesce((SELECT timezone FROM clinic_branches WHERE id = a.branch_id), (SELECT timezone FROM clinics WHERE user_id = coalesce(a.clinic_id, a.doctor_id))) AS tz,
             (SELECT display_name FROM users WHERE id = a.clinic_id) AS clinic, (SELECT nullif(CASE WHEN b.main THEN (SELECT address FROM profiles WHERE user_id = b.clinic_id) ELSE b.address END, '') FROM clinic_branches b WHERE b.id = a.branch_id) AS address,
             a.clinic_id IS NULL AND (u.role = 'clinic' OR EXISTS (SELECT 1 FROM clinic_staff s JOIN users c ON c.id = s.clinic_id AND c.status = 'active' WHERE s.doctor_id = a.doctor_id AND NOT EXISTS (SELECT 1 FROM clinics k WHERE k.user_id = s.clinic_id))) AS movable,
             (SELECT json_build_object('rating', r.rating, 'status', r.status) FROM reviews r WHERE r.appointment_id = a.id AND r.status <> 'rejected' LIMIT 1) AS review
        FROM appointments a LEFT JOIN users u ON u.id = a.doctor_id LEFT JOIN clinic_ex_doctors e ON e.id = a.ex_doctor_id WHERE a.patient_id = $1 ORDER BY a.starts_at DESC LIMIT 200`, [req.auth.user.id])).rows
-    .map((a) => ({ id: a.id, at: a.starts_at, day: localDay(a.starts_at, a.tz || TZ), t: localTime(a.starts_at, a.tz || TZ), minutes: a.minutes, service: a.service, clinic: a.clinic || null, address: a.address || null, movable: a.movable, wait: ['new', 'pending'].includes(a.status), status: ['cancelled', 'no_show'].includes(a.status) ? 'cancelled' : a.status === 'done' ? 'done' : 'booked', past: +a.starts_at < Date.now(), finished: a.status === 'done' || (ACTIVE.includes(a.status) && !a.clinic && +a.starts_at + a.minutes * 60000 < Date.now()), review: a.review || null, doctor: { id: a.doctor_id, name: a.doctor_name, role: a.doctor_role } })));
+    .map((a) => ({ id: a.id, at: a.starts_at, day: localDay(a.starts_at, a.tz || TZ), t: localTime(a.starts_at, a.tz || TZ), minutes: a.minutes, service: a.service, ...(toLab(a) ? { lab: true, tests: (a.tests || []).map(({ name, prep, ready }) => ({ name, prep, ready })) } : {}), clinic: a.clinic || null, address: a.address || null, movable: a.movable, wait: ['new', 'pending'].includes(a.status), status: ['cancelled', 'no_show'].includes(a.status) ? 'cancelled' : a.status === 'done' ? 'done' : 'booked', past: +a.starts_at < Date.now(), finished: a.status === 'done' || (ACTIVE.includes(a.status) && !a.clinic && +a.starts_at + a.minutes * 60000 < Date.now()), review: a.review || null, doctor: { id: a.doctor_id, name: a.doctor_name, role: a.doctor_role } })));
   const mine = async (q, id, u) => {
     await lockAppt(q, id);
     const a = (await q.query('SELECT * FROM appointments WHERE id = $1 AND $2 IN (doctor_id, patient_id) FOR UPDATE', [id, u.id])).rows[0];
@@ -173,7 +195,7 @@ export default async function (app) {
     if (+a.starts_at <= Date.now() && !unconfirmed(a)) throw new HttpError(409, 'already_started');
     await q.query(`UPDATE appointments SET status = 'cancelled', cancelled_by = $2, ver = ver + 1 WHERE id = $1`, [a.id, req.auth.user.id]);
     const own = await zoneOf(q, a.doctor_id), tz = (a.branch_id && (await q.query('SELECT timezone FROM clinic_branches WHERE id = $1', [a.branch_id])).rows[0]?.timezone) || (await zoneOf(q, a.clinic_id || a.doctor_id)), byDoc = a.doctor_id === req.auth.user.id;
-    if (!unconfirmed(a)) await notify(q, app, byDoc ? a.patient_id : a.doctor_id, byDoc
+    if (!unconfirmed(a) && a.doctor_id !== a.clinic_id) await notify(q, app, byDoc ? a.patient_id : a.doctor_id, byDoc
       ? { kind: 'appt_cancelled', title: 'Запись отменена врачом', body: `${careName(req.auth.user.display_name, req.auth.user.role) || 'Врач'} · ${when(a.starts_at, tz)}`, open: 'appointments', actor: req.auth.user.id, who: careName(req.auth.user.display_name, req.auth.user.role) }
       : { kind: 'appt_cancelled', title: 'Пациент отменил запись', body: `${req.auth.user.display_name || 'Пациент'} · ${when(a.starts_at, own)}`, open: 'schedule', actor: req.auth.user.id, who: req.auth.user.display_name });
     if (a.clinic_id) {
