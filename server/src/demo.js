@@ -32,6 +32,8 @@ export async function createDemo(db, { actor, now = new Date() } = {}) {
   if (!existsSync(new URL('../demo/media/', import.meta.url))) throw new Error('Нет папки server/demo/media');
   return tx(db, async (q) => {
     await q.query(LOCK);
+    if ((await q.query('SELECT 1 FROM hk_demo_group LIMIT 1')).rowCount)
+      throw new Error('В панели уже есть демо-группа. Второй набор не создан.');
     if ((await q.query('SELECT 1 FROM users WHERE demo LIMIT 1')).rowCount) return null;
     const taken = new Set((await q.query('SELECT lower(login) AS n FROM users WHERE login IS NOT NULL UNION SELECT lower(nick) FROM profiles WHERE nick IS NOT NULL')).rows.map((r) => r.n));
     const d = build({ now, currency: await platformCurrency(q), taken });

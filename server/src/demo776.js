@@ -44,7 +44,10 @@ export default async function demo776(app) {
     const reason = requireConfirm(req.body);
     const { action, revision } = req.body;
     return tx(db, async q => {
-      await q.query('SELECT pg_advisory_xact_lock(776,20261228)');
+      // Same transaction lock as healkap-ctl demo-create and demo-delete.
+      await q.query("SELECT pg_advisory_xact_lock(hashtext('healkap-demo'))");
+      if ((action === 'create' || action === 'show') && (await q.query('SELECT 1 FROM users WHERE demo LIMIT 1')).rows.length)
+        throw new HttpError(409, 'demo_cli_exists');
       const before = (await q.query('SELECT visible,revision FROM hk_demo_group WHERE batch=$1 FOR UPDATE', [batch])).rows[0];
       if ((before?.revision ?? null) !== revision || (!!before === (action === 'create'))) throw new HttpError(409, 'demo_changed');
       if (action === 'create') {
