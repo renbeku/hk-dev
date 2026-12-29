@@ -2,6 +2,8 @@
 import { audit, tx, HttpError, validateReason } from '../lib.js';
 import { hmac, safeEqual } from '../crypto.js';
 import { requireConfirm } from '../guards.js';
+import { demoRow } from '../demo776.js';
+import { PANEL_PHOTO } from './app-avatar.js';
 
 const BG = /^(#[0-9a-fA-F]{3,8}|(linear|radial)-gradient\([#0-9a-zA-Z%.,() -]{1,200}\))$/;
 const bgSchema = {
@@ -144,6 +146,28 @@ export default async function (app) {
         await audit(q, { req, action: 'settings.panel_look', targetType: 'setting', targetId: 'panel_look', before, after });
       }
       return { ok: true };
+    }));
+
+  // Скорость бегущих строк приложения, в процентах от обычной: 0 строки стоят, 100 обычная, 500 в пять раз быстрее. Одна на все строки. Только владелец.
+  // Вместе со значением отдаём капсулы для образца: те же, что едут в приложении (платные тарифы, потом демо).
+  app.get('/row-speed', { preHandler: owner() }, async () => {
+    const N = 12;
+    const row = async (role) => {
+      const real = (await db.query(`SELECT CASE WHEN u.role = 'doctor' THEN hk_dr_name(u.display_name) ELSE u.display_name END AS name,
+          CASE WHEN u.role = 'clinic' THEN u.city ELSE p.specialty END AS sub, ${PANEL_PHOTO('u')} AS photo, u.demo
+        FROM profiles p JOIN users u ON u.id = p.user_id
+        WHERE u.status = 'active' AND u.role = $1 AND coalesce((SELECT plan_id FROM subscriptions s WHERE s.user_id = u.id AND s.effective_at <= now() ORDER BY s.effective_at DESC LIMIT 1), 'free') <> 'free'
+        ORDER BY u.demo, u.display_name LIMIT $2`, [role, N])).rows;
+      return real.length < N ? real.concat(await demoRow(db, role, N - real.length)) : real;
+    };
+    return { pct: (await getSetting(db, 'row_speed'))?.pct ?? 100, clinics: await row('clinic'), doctors: await row('doctor') };
+  });
+  app.put('/row-speed', { preHandler: owner({ noCooldown: true }), schema: { body: { type: 'object', required: ['pct'], additionalProperties: false, properties: { pct: { type: 'integer', minimum: 0, maximum: 500 } } } } }, async (req) =>
+    tx(db, async (q) => {
+      const before = await getSetting(q, 'row_speed');
+      await putSetting(q, 'row_speed', { pct: req.body.pct }, req.auth.user.id);
+      await audit(q, { req, action: 'settings.row_speed', targetType: 'setting', targetId: 'row_speed', before, after: { pct: req.body.pct } });
+      return { ok: true, pct: req.body.pct };
     }));
 
   // Фон панели (panel_bg) и фон панели для администраторов (admin_panel_bg). Только владелец.
