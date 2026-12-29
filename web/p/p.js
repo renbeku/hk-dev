@@ -4,7 +4,7 @@
 const $ = (id) => document.getElementById(id);
 const icon = (id, cls = '') => `<svg class="${cls}"><use href="#i-${id}"/></svg>`;
 const esc = (t) => String(t ?? '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-const MEDIA = /^\/api\/public\/profile-media\/[0-9a-f-]{36}$/i;
+const MEDIA = /^\/api\/public\/(profile-media\/[0-9a-f-]{36}|user-avatar\/[0-9a-f-]{36}\?v=\d+)$/i;   // фото страницы или фото из приложения
 const safeMedia = (u) => (typeof u === 'string' && MEDIA.test(u) ? u : null);
 const rub = (n, cur) => Number(n).toLocaleString('ru-RU').replace(/\u00a0|\u202f/g, ' ') + ' ' + (cur || '₽');
 const yrs = (n) => (n % 10 === 1 && n % 100 !== 11 ? 'год' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? 'года' : 'лет');
