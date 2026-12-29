@@ -93,8 +93,8 @@
     if (page.services.some(c => c.items.some(i => i.name.length > 160))) return toastMsg('Слишком длинное название услуги');
     b.disabled = true;
     try {
-      await api('POST', '/app/me/profile-change', { page });
-      tap('success'); toastMsg('Изменения отправлены на проверку в HealKap'); load();
+      const r = await api('POST', '/app/me/profile-change', { page });
+      tap('success'); toastMsg(r.pending ? 'Изменения отправлены на проверку в HealKap' : 'Изменения отменены'); load();
     } catch (e) {
       toastMsg(e.code === 'nothing_to_change' ? 'Вы ничего не изменили' : e.status === 429 ? 'Слишком часто. Попробуйте позже' : e.status === 400 ? 'Проверьте поля: некоторые заполнены неверно' : 'Не удалось отправить');
     } finally { b.disabled = false; }

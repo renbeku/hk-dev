@@ -149,6 +149,9 @@ export async function inboxItems(db, owner, perms, staff = owner) {
   return items;
 }
 
+/** У заявки на верификацию нет своего номера, только аккаунт. Подали снова: прежнее «Очистить» к ней уже не относится. */
+export const inboxAgain = (q, userId) => q.query('UPDATE panel_inbox_cleared SET ids = array_remove(ids, left(md5($1::text), 16)) WHERE left(md5($1::text), 16) = ANY(ids)', [userId]);
+
 /** Что владелец уже убрал кнопкой «Очистить». Отметки решённых заявок стираем: если заявка вернётся, её снова видно. */
 async function inboxCleared(db, uid, items) {
   const had = (await db.query('SELECT ids FROM panel_inbox_cleared WHERE user_id = $1', [uid])).rows[0]?.ids || [], now = new Set(items.flatMap((it) => it.ids));

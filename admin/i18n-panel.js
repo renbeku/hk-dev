@@ -31,6 +31,10 @@
   K.push("Автор изменил содержимое, пока его проверяли. Посмотрите новую версию и решите ещё раз.");
   T.push(L === 'en' ? "The author changed the content while it was being checked. Look at the new version and decide again."
     : "Հեղինակը փոխել է բովանդակությունը ստուգման ընթացքում։ Նայեք նոր տարբերակը և նորից որոշեք։");
+  // Место работы: аккаунт врача или медцентра не работает.
+  K.push("Аккаунт врача заблокирован или удалён. Одобрить место работы нельзя, заявку можно отклонить.", "Аккаунт медцентра заблокирован или удалён. Одобрить место работы нельзя, заявку можно отклонить.");
+  T.push(...(L === 'en' ? ["The doctor's account is blocked or deleted. The workplace cannot be approved, but the request can be declined.", "The medical center's account is blocked or deleted. The workplace cannot be approved, but the request can be declined."]
+    : ["Բժշկի հաշիվն արգելափակված է կամ ջնջված։ Աշխատավայրը հաստատել հնարավոր չէ, հայտը կարելի է մերժել։", "Բժշկական կենտրոնի հաշիվն արգելափակված է կամ ջնջված։ Աշխատավայրը հաստատել հնարավոր չէ, հայտը կարելի է մերժել։"]));
   // «Очистить» в «Уведомлениях» владельца.
   K.push("Новых уведомлений нет. Заявки остались в своих разделах.");
   T.push(L === 'en' ? "No new notifications. The requests are still in their sections." : "Նոր ծանուցումներ չկան։ Հայտերը մնացել են իրենց բաժիններում։");
