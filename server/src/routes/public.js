@@ -8,6 +8,7 @@ import { promisify } from 'node:util';
 import { hmac, encrypt, safeEqual, sha256, newToken, sealServer } from '../crypto.js';
 import QRCode from 'qrcode';
 import { newSecret, checkTotp, otpauthUri, sealSecret, openSecret, newBackupCodes, backupHash, normBackup } from '../totp.js';
+import { inboxAgain } from './notifications.js';
 import { audit, tx, HttpError, createSession , maskPhone, maskEmail, PHONE_PATTERN, claimEmail } from '../lib.js';
 import { APP_COOKIE } from '../guards.js';
 import { entitlements } from './billing.js';
@@ -576,8 +577,11 @@ export default async function (app) {
     return { id: r.rows[0].id };
   });
   app.post('/app/verification-request', auth(), async (req) => {
-    const r = await db.query(`UPDATE profiles SET verify_status = 'requested' WHERE user_id = $1 AND verified = false AND verify_status <> 'requested' RETURNING user_id`, [req.auth.user.id]);
-    return { ok: !!r.rows[0] };
+    return tx(db, async (q) => {
+      const r = await q.query(`UPDATE profiles SET verify_status = 'requested' WHERE user_id = $1 AND verified = false AND verify_status <> 'requested' RETURNING user_id`, [req.auth.user.id]);
+      if (r.rows[0]) await inboxAgain(q, req.auth.user.id);
+      return { ok: !!r.rows[0] };
+    });
   });
   app.post('/app/me/deletion-request', auth(), async (req) => {
     await freshIfNoPw(app, req);

@@ -12,7 +12,7 @@
   /* ---------- пациент ---------- */
   const PATIENT = { name: '', birth: '', sex: '', phone: '', email: '', city: '', photo: null }; // заполняется из аккаунта при входе
   const patIni = () => PATIENT.name.trim().split(/\s+/).slice(0, 2).map(w => w[0]).reverse().join('').toUpperCase();
-  const patAva = () => PATIENT.photo ? `<img src="${PATIENT.photo}" alt="${safe(PATIENT.name)}">` : `<span class="ini" style="--h:330">${safe(patIni())}</span>`;
+  const patAva = () => (i => (PATIENT.photo ? phAva(PATIENT.photo, ` alt="${safe(PATIENT.name)}"`, i) : i))(`<span class="ini" style="--h:330">${safe(patIni())}</span>`);
   window.PATIENT = PATIENT; window.patAva = patAva;
   const plural = (n, a, b, c) => n % 10 === 1 && n % 100 !== 11 ? a : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? b : c;
 
@@ -336,13 +336,14 @@
 
   /* ---------- личные данные ---------- */
   const form = $('piForm');
-  let draftPhoto = null;
+  let draftPhoto = null, PEND = {};   // PEND: что уже отправлено на проверку, форма показывает эти значения
+  const base = k => PEND[k] ?? PATIENT[k] ?? '';
   // Данные и фото любого аккаунта меняются только через модерацию. Дату рождения человек не меняет совсем:
   // поле не нажимается и без подсказок. Исправить её может только администрация HealKap в панели.
   const isPro = () => window.HK_ROLE === 'doctor' || window.HK_ROLE === 'clinic';
   const fmtBirth = d => /^\d{4}-\d{2}-\d{2}$/.test(d || '') ? d.slice(8, 10) + '.' + d.slice(5, 7) + '.' + d.slice(0, 4) : '';
   function fillPersonal(fresh) {
-    draftPhoto = PATIENT.photo;
+    draftPhoto = PATIENT.photo; PEND = {};
     ['login', 'name', 'sex', 'email', 'city'].forEach(k => { form.elements[k].value = PATIENT[k] ?? ''; });
     // Почта на сервере зашифрована: показываем маску. Ввести новую — заменить. Телефона у аккаунта нет.
     form.elements.email.placeholder = PATIENT.emailMask || 'name@example.com';
@@ -360,6 +361,9 @@
   }
   /* ---------- специальности врача: основная + до 4 дополнительных, меняются через модерацию ---------- */
   let SPEC = { cur: [], draft: [], catalog: [] };
+  const sameList = (a, b) => a.join('\n') === b.join('\n');
+  /** На проверке уже есть новый список: показываем его, пока человек не начал менять сам. */
+  function pendSpecs() { const p = PEND.specialties; if (p && SPEC.catalog.length && sameList(SPEC.draft, SPEC.cur)) { SPEC.cur = [...p]; SPEC.draft = [...p]; drawSpecs(); } }
   const specRows = () => document.querySelectorAll('#screen-personal .pi-spec');
   function drawSpecs() {
     const [main, ...extra] = SPEC.draft, opts = (list, sel) => list.map(n => `<option${n === sel ? ' selected' : ''}>${safe(n)}</option>`).join('');
@@ -378,7 +382,7 @@
       const r = await fetch('/api/app/me/specialties', { credentials: 'same-origin' }); if (!r.ok) throw 0;
       const j = await r.json(); SPEC = { cur: j.specialties || [], draft: [...(j.specialties || [])], catalog: j.catalog || [] };
     } catch { specRows().forEach(r => { r.hidden = true; }); return; }
-    drawSpecs();
+    drawSpecs(); pendSpecs();
   }
   $('piSpec0').addEventListener('change', e => {
     const v = e.target.value; if (!v) return;
@@ -395,6 +399,9 @@
   async function loadChange() {
     const note = $('piNote');
     let r = null; try { const res = await fetch('/api/app/me/profile-change', { credentials: 'same-origin' }); if (res.ok) r = (await res.json()).request; } catch { }
+    const was = PEND; PEND = r && r.status === 'pending' ? r.data || {} : {};
+    for (const k of ['login', 'name', 'sex', 'email', 'city']) if (k in PEND && form.elements[k].value === (was[k] ?? PATIENT[k] ?? '')) form.elements[k].value = PEND[k];
+    pendSpecs();
     note.hidden = false; note.className = 'pi-note' + (r && r.status === 'pending' ? ' wait' : r && r.status === 'rejected' ? ' bad' : '');
     // Плашка: значок и заголовок строкой, под ними — каждое изменение отдельной строкой «что → на что».
     const LBL = { login: 'Логин', name: 'Имя', city: 'Город', phone: 'Телефон', email: 'Почта', sex: 'Пол', specialties: 'Специальности' };
@@ -423,7 +430,7 @@
   pv('pvBack').addEventListener('click', hideOv);
   const bar = html => { pv('pvBar').innerHTML = html; };
   function showView() {
-    pv('pvStage').innerHTML = PATIENT.photo ? `<img src="${PATIENT.photo}" alt="">` : `<div class="pv-ini">${safe(patIni())}</div>`;
+    pv('pvStage').innerHTML = (i => (PATIENT.photo ? phAva(PATIENT.photo, ' alt=""', i) : i))(`<div class="pv-ini">${safe(patIni())}</div>`);
     bar('<button class="au-cta" type="button" id="pvChange">Изменить фото</button>');
     ov.hidden = false;
     pv('pvChange').onclick = () => $('piFile').click();
@@ -448,27 +455,28 @@
     e.preventDefault();
     const v = k => form.elements[k].value.trim();
     const body = {}, role = window.HK_ROLE || 'patient';
-    if (PATIENT.login && v('login') && v('login').toLowerCase() !== PATIENT.login) {
+    if (PATIENT.login && v('login') && v('login').toLowerCase() !== base('login')) {
       const l = v('login').toLowerCase();
       if (!/^[a-z0-9][a-z0-9_]{2,15}$/.test(l)) { toast('Логин: от 3 до 16 символов, латиница, цифры и _, начинается с буквы или цифры'); form.elements.login.focus(); return; }
-      try { const a = await (await fetch('/api/app/auth/login-available?login=' + encodeURIComponent(l), { credentials: 'same-origin' })).json(); if (a && a.available === false) { toast('Этот логин уже занят'); form.elements.login.focus(); return; } } catch { }
+      if (l !== PATIENT.login) try { const a = await (await fetch('/api/app/auth/login-available?login=' + encodeURIComponent(l), { credentials: 'same-origin' })).json(); if (a && a.available === false) { toast('Этот логин уже занят'); form.elements.login.focus(); return; } } catch { }
       body.login = l;
     }
-    if (v('name') && v('name') !== PATIENT.name) {
-      if (role === 'patient' && v('name').split(/\s+/).length < 2) { toast('Укажите фамилию и имя'); form.elements.name.focus(); return; }
-      if (role !== 'clinic' && !/^[A-Za-z]+(?:[ '\-][A-Za-z]+)*$/.test(v('name'))) { toast('ФИО: только латинские буквы, без цифр и символов'); form.elements.name.focus(); return; }
+    if (v('name') && v('name') !== base('name')) {
+      if (role === 'patient' && v('name') !== PATIENT.name && v('name').split(/\s+/).length < 2) { toast('Укажите фамилию и имя'); form.elements.name.focus(); return; }
+      if (role !== 'clinic' && v('name') !== PATIENT.name && !/^[A-Za-z]+(?:[ '\-][A-Za-z]+)*$/.test(v('name'))) { toast('ФИО: только латинские буквы, без цифр и символов'); form.elements.name.focus(); return; }
       body.name = v('name');
     }
-    if (v('city') && v('city') !== PATIENT.city) body.city = v('city');
-    if (role === 'patient' && v('sex') && v('sex') !== PATIENT.sex) body.sex = v('sex');
-    if (v('email') && v('email') !== PATIENT.email) { if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v('email'))) { toast('Проверьте адрес почты'); form.elements.email.focus(); return; } body.email = v('email'); }
+    if (v('city') && v('city') !== base('city')) body.city = v('city');
+    if (role === 'patient' && v('sex') && v('sex') !== base('sex')) body.sex = v('sex');
+    if (!v('email') && PEND.email) body.email = '';   // стёрли новую почту из заявки: остаётся прежняя
+    if (v('email') && v('email') !== base('email')) { if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v('email'))) { toast('Проверьте адрес почты'); form.elements.email.focus(); return; } body.email = v('email'); }
     if (window.HK_ROLE === 'doctor' && SPEC.draft.length && SPEC.draft.join('\n') !== SPEC.cur.join('\n')) body.specialties = [...SPEC.draft];
     if (!Object.keys(body).length) { toast('Вы ничего не изменили'); return; }
     try {
       const r = await window.hkJson('POST', '/app/me/profile-change', body);
       if (!r.ok) { const j = await r.json().catch(() => ({})); if (j.error === 'fresh_required') return;   // человек сам закрыл «Подтвердите, что это вы»
         toast(r.status === 429 ? 'Слишком часто. Попробуйте позже' : j.error === 'login_taken' ? 'Этот логин уже занят' : j.error === 'login_reserved' ? 'Этот логин нельзя занять' : j.error === 'bad_specialty' ? 'Выберите специальность из списка' : 'Проверьте данные'); return; }
-      toast('Изменения отправлены на проверку в HealKap'); fillPersonal(false);
+      toast((await r.json()).pending ? 'Изменения отправлены на проверку в HealKap' : 'Изменения отменены'); fillPersonal(false);
     } catch { toast('Нет связи с сервером'); }
   });
 
@@ -739,7 +747,7 @@
     if (!rvCur) { gate.hidden = true; document.documentElement.classList.remove('rvg-on'); return; }
     if (busyElsewhere()) { setTimeout(rvShow, 4000); return; }
     const d = typeof DOCS !== 'undefined' ? DOCS.find(x => x.uid === rvCur.profileId) : null;
-    $('rvgAva').innerHTML = d && typeof avaHTML === 'function' ? avaHTML(d) : rvCur.avatar ? `<img src="${safe(rvCur.avatar)}" alt="">` : `<i>${safe((rvCur.name || '?').trim()[0] || '?')}</i>`;
+    $('rvgAva').innerHTML = d && typeof avaHTML === 'function' ? avaHTML(d) : (i => (rvCur.avatar ? phAva(safe(rvCur.avatar), ' alt=""', i) : i))(`<i>${safe((rvCur.name || '?').trim()[0] || '?')}</i>`);
     const when = new Date(rvCur.at);
     if (rvCur.type === 'order') {
       $('rvgT').textContent = 'Оцените заказ';

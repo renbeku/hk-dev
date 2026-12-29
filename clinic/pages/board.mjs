@@ -42,7 +42,7 @@ export default async function (el, { me, can, go, arg, alive, refreshCounts }) {
       busy: [...a.busy.map(spot), ...appts.filter((x) => !all && x.branchId !== br.id && OPEN.includes(x.status))] };
     render();
   }
-  const ctx = { branches, can, ...(all && { where }), services: (cat?.items || []).filter((s) => !s.archived), get doctors() { return data.doctors.filter((d) => !d.off); }, done: async (d) => { if (d) day = d; await load(); }, counts: refreshCounts };
+  const ctx = { branches, can, ...(all && { where }), services: (cat?.items || []).filter((s) => !s.archived && !s.noDoctors), get doctors() { return data.doctors.filter((d) => !d.off); }, done: async (d) => { if (d) day = d; await load(); }, counts: refreshCounts };
   const away = (id, d) => data.absences.find((a) => a.doctorId === id && a.from <= d && a.to >= d);
   const on = (list, id, d) => list.filter((x) => x.doctorId === id && x.day === d);
   // Врач ушёл из медцентра или его аккаунт не работает: новых записей к нему нет, а прежние видны, пока их не перенесут.

@@ -4,6 +4,7 @@ import { tx, HttpError } from '../lib.js';
 import { clinicAudit } from '../clinic.js';
 import { localDay, validDay } from '../zone.js';
 import { notify } from '../notify.js';
+import { costOf, publicServices, sameServices as same, services } from '../catalog.js';
 import { upsertChange } from './profile-changes.js';
 
 const uuid = { type: 'string', format: 'uuid' };
@@ -19,10 +20,8 @@ const LIMIT = 1000;
 const FIELDS = { category: text(120, 1), subcategory: text(120), name: text(120, 1), descr: text(200), minutes: { type: 'integer', minimum: 5, maximum: 240 }, price: money, sale: orNull(money),
   doctors: ids(300), branches: ids(100), parts: ids(30), public: { type: 'boolean' }, online: { type: 'boolean' }, confirm: { type: 'boolean' },
   prices: { type: 'array', maxItems: 200, items: obj({ doctorId: orNull(uuid), branchId: orNull(uuid), price: money }, ['price']) } };
-const ROW = `SELECT s.*, coalesce((SELECT json_agg(json_build_object('doctorId', p.doctor_id, 'branchId', p.branch_id, 'price', p.price)) FROM clinic_service_prices p WHERE p.service_id = s.id), '[]') AS prices FROM clinic_services s`;
 const shape = (s) => ({ id: s.id, category: s.category, subcategory: s.subcategory, name: s.name, descr: s.descr, minutes: s.minutes, price: Number(s.price), sale: s.sale == null ? null : Number(s.sale),
-  doctors: s.doctors, branches: s.branches, parts: s.parts, public: s.public, online: s.online, confirm: s.confirm, archived: !!s.archived_at, prices: s.prices });
-const costOf = (s) => ({ price: Number(s.price), sale: s.sale == null ? null : Number(s.sale), prices: s.prices });
+  doctors: s.doctors, branches: s.branches, parts: s.parts, public: s.public, online: s.online, confirm: s.confirm, noDoctors: s.lost, archived: !!s.archived_at, prices: s.prices });
 /** Список своих цен в одном порядке: иначе та же цена выглядела бы как изменение. */
 const canon = (c) => JSON.stringify([c.price, c.sale, c.prices.map((p) => [p.doctorId || '', p.branchId || '', p.price].join('|')).sort()]);
 
@@ -33,22 +32,6 @@ export function applyRule(rule, v) {
   return Math.max(0, Math.round(x / step) * step);
 }
 
-/** Каталог в том виде, в каком его показывает страница медцентра. */
-export async function publicServices(q, clinic) {
-  const cur = (await q.query('SELECT currency FROM clinics WHERE user_id = $1', [clinic])).rows[0]?.currency;
-  const rows = (await q.query(`${ROW} WHERE s.clinic_id = $1 AND s.public AND s.archived_at IS NULL ORDER BY s.category, s.subcategory, s.name, s.id`, [clinic])).rows, groups = new Map();
-  for (const s of rows) {
-    const title = s.subcategory ? `${s.category}: ${s.subcategory}` : s.category, c = costOf(s), all = [c.sale ?? c.price, ...c.prices.map((p) => p.price)], min = Math.min(...all);
-    const item = { id: s.id, name: s.name, note: s.descr, price: min / 100, cur };
-    if (all.some((x) => x !== min)) item.from = true;   // у врачей или филиалов цены разные: показываем «от»
-    else if (c.sale != null) item.old = c.price / 100;
-    if (!groups.has(title)) groups.set(title, []);
-    groups.get(title).push(item);
-  }
-  return [...groups].map(([title, items]) => ({ title, items }));
-}
-const same = (a, b) => { const n = (x) => JSON.stringify((x || []).map((g) => [g.title, g.items.map((i) => [i.id, i.name, i.note || '', i.price, i.cur, !!i.from, i.old ?? null])])); return n(a) === n(b); };
-
 /** Отправить каталог на проверку. Возвращает false, если на странице уже то же самое. */
 async function publish(q, clinic) {
   const now = await publicServices(q, clinic);
@@ -56,6 +39,11 @@ async function publish(q, clinic) {
   if (!cur) throw new HttpError(404, 'not_found');
   const wait = (await q.query(`SELECT data->'page' AS page FROM profile_change_requests WHERE user_id = $1 AND status = 'pending' FOR UPDATE`, [clinic])).rows[0]?.page || {};
   if (same(now, wait.services || cur.services)) return false;
+  if (same(now, cur.services)) {   // каталог вернули к тому, что уже на странице: проверять нечего
+    const { services: _, ...rest } = wait;
+    await upsertChange(q, clinic, Object.keys(rest).length ? { page: rest } : {}, null, Object.keys(rest).length ? [] : ['page']);
+    return true;
+  }
   await upsertChange(q, clinic, { page: { ...wait, services: now } });
   return true;
 }
@@ -65,7 +53,9 @@ const log = (q, id, by, before, after) => q.query('INSERT INTO clinic_service_lo
 /** Меняет цены услуг по правилу. Прежние записи пациентов хранят свою цену и не меняются. */
 async function run(q, clinic, by, rule) {
   let n = 0;
-  for (const s of (await q.query(`${ROW} WHERE s.clinic_id = $1 AND s.id = ANY($2) AND s.archived_at IS NULL`, [clinic, rule.ids])).rows) {
+  // Цены врачей, которые ушли, не пересчитываются. Чтобы старая цена не вернулась вместе с врачом, убираем её совсем.
+  await q.query('DELETE FROM clinic_service_prices p USING clinic_services s WHERE s.id = p.service_id AND s.clinic_id = $1 AND s.id = ANY($2) AND p.doctor_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM clinic_staff t WHERE t.clinic_id = $1 AND t.doctor_id = p.doctor_id)', [clinic, rule.ids]);
+  for (const s of await services(q, 's.clinic_id = $1 AND s.id = ANY($2) AND s.archived_at IS NULL', [clinic, rule.ids])) {
     const was = costOf(s), price = applyRule(rule, was.price), sale = applyRule(rule, was.sale), now = { price, sale: sale != null && sale < price ? sale : null, prices: was.prices.map((p) => ({ ...p, price: applyRule(rule, p.price) })) };
     if (canon(was) === canon(now)) continue;
     await q.query('UPDATE clinic_services SET price = $2, sale = $3, updated_at = now() WHERE id = $1', [s.id, now.price, now.sale]);
@@ -95,12 +85,12 @@ export default async function (app) {
   const { db } = app;
   const staff = (extra = {}) => ({ ...extra, preHandler: [app.appAuth(), async (req) => { if (!req.auth.member) throw new HttpError(403, 'staff_only'); }] });
   const cid = (req) => req.auth.member.clinic_id, who = (req) => req.auth.member.full_name;
-  const one = async (q, clinic, id) => { const s = (await q.query(`${ROW} WHERE s.id = $1 AND s.clinic_id = $2`, [id, clinic])).rows[0]; if (!s) throw new HttpError(404, 'service_not_found'); return s; };
+  const one = async (q, clinic, id) => { const [s] = await services(q, 's.id = $1 AND s.clinic_id = $2', [id, clinic]); if (!s) throw new HttpError(404, 'service_not_found'); return s; };
 
   app.get('/services', staff(), async (req) => {
     const c = cid(req);
     const [items, plans, org, now, page, change, docs] = await Promise.all([
-      db.query(`${ROW} WHERE s.clinic_id = $1 ORDER BY s.category, s.subcategory, s.name, s.id`, [c]),
+      services(db, 's.clinic_id = $1 ORDER BY s.category, s.subcategory, s.name, s.id', [c]),
       db.query(`SELECT id, to_char(day, 'YYYY-MM-DD') AS day, rule, who FROM clinic_price_plans WHERE clinic_id = $1 AND done_at IS NULL ORDER BY day, created_at`, [c]),
       db.query('SELECT currency FROM clinics WHERE user_id = $1', [c]), publicServices(db, c),
       db.query('SELECT services FROM profiles WHERE user_id = $1', [c]),
@@ -108,8 +98,8 @@ export default async function (app) {
       db.query('SELECT u.id, hk_pub_name(u.display_name, u.role) AS name FROM clinic_staff s JOIN users u ON u.id = s.doctor_id WHERE s.clinic_id = $1 ORDER BY u.display_name', [c]),
     ]);
     const onPage = page.rows[0]?.services || [], r = change.rows[0], wait = r?.status === 'pending' ? r.services : null;
-    return { currency: org.rows[0].currency, items: items.rows.map(shape), doctors: docs.rows, plans: plans.rows,
-      page: { waiting: !!wait, differs: !same(now, wait || onPage), rejected: r?.status === 'rejected' && same(now, r.services) ? r.note || '' : null, old: items.rows.length ? 0 : onPage.reduce((n, g) => n + g.items.length, 0) } };
+    return { currency: org.rows[0].currency, items: items.map(shape), doctors: docs.rows, plans: plans.rows,
+      page: { waiting: !!wait, differs: !same(now, wait || onPage), rejected: r?.status === 'rejected' && same(now, r.services) ? r.note || '' : null, old: items.length ? 0 : onPage.reduce((n, g) => n + g.items.length, 0) } };
   });
 
   /** Врачи, филиалы и составные части должны быть из этого медцентра. */
@@ -132,8 +122,10 @@ export default async function (app) {
   }
   // single: услугу правит человек, второе такое же название не принимаем. Строки файла и прежней страницы сверяются отдельно.
   async function save(q, clinic, by, b, id, single = false) {
-    await check(q, clinic, b, id);
-    const old = id ? await one(q, clinic, id) : null;
+    const old = id ? await one(q, clinic, id) : null, keep = old?.lost && (!b.doctors?.length || String(b.doctors) === String(old.doctors));
+    // Врачи услуги ушли, новых не отметили: она остаётся скрытой, а не становится услугой всех врачей.
+    if (keep) b = { ...b, doctors: old.doctors };
+    await check(q, clinic, keep ? { ...b, doctors: [] } : b, id);
     const v = [clinic, b.category.trim(), (b.subcategory || '').trim(), b.name.trim(), (b.descr || '').trim(), b.minutes, b.price, b.sale ?? null, b.doctors || [], b.branches || [], b.parts || [], b.public !== false, b.online !== false, b.confirm !== false];
     if (!v[1] || !v[3]) throw new HttpError(400, 'bad_request');
     if (single && (!old || (!old.archived_at && keyOf(old) !== keyOf(b)))) await unique(q, clinic, b, id);   // прежние одинаковые услуги править можно
@@ -178,7 +170,7 @@ export default async function (app) {
   const fileRow = obj(Object.fromEntries(['category', 'subcategory', 'name', 'descr', 'minutes', 'price', 'sale', 'public'].map((k) => [k, FIELDS[k]])), ['category', 'name', 'price']);
   app.post('/services/import', staff({ bodyLimit: 2 * 1024 * 1024, schema: { body: obj({ items: { type: 'array', minItems: 1, maxItems: LIMIT, items: fileRow } }, ['items']) } }), (req) => tx(db, async (q) => {
     const c = cid(req), key = keyOf; await lock(q, c);
-    const known = new Map((await q.query(`${ROW} WHERE s.clinic_id = $1 AND s.archived_at IS NULL`, [c])).rows.map((s) => [key(s), shape(s)])), seen = new Set();
+    const known = new Map((await services(q, 's.clinic_id = $1 AND s.archived_at IS NULL', [c])).map((s) => [key(s), shape(s)])), seen = new Set();
     let added = 0, changed = 0;
     await full(q, c, req.body.items.filter((i) => !known.has(key(i))).length);
     for (const i of req.body.items) {

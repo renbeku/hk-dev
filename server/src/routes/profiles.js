@@ -3,6 +3,7 @@
 import { cityInside, cityName, cityWords } from '../../../clinic/words-dict.mjs';   // город всегда латиницей
 import { demoDirectory } from '../demo776.js';
 import { leaveClinic } from '../appt-care.js';
+import { withoutDoctors } from '../catalog.js';
 import { diplomaEdu } from './diplomas.js';
 import { audit, tx, HttpError, validateReason, ONLINE } from '../lib.js';
 import { sniff } from './hk-messages.js';
@@ -126,7 +127,7 @@ export default async function (app) {
       // Только тех, кого убрали: у остальных остаются отделение и будущие смены.
       const gone = (await q.query('SELECT doctor_id FROM clinic_staff WHERE clinic_id = $1 AND doctor_id <> ALL($2::uuid[])', [c.user_id, req.body.doctorIds])).rows.map((x) => x.doctor_id);
       if (gone.length) await leaveClinic(q, app, { clinic: c.user_id, doctors: gone, agreed: req.body.appts === 'cancel', req, journal: true, who: 'HealKap', titles: { patient: 'HealKap отменил запись', doctor: 'HealKap отменил запись', clinic: 'HealKap отменил запись' } });
-      await q.query('DELETE FROM clinic_staff WHERE clinic_id = $1 AND doctor_id <> ALL($2::uuid[])', [c.user_id, req.body.doctorIds]);
+      await withoutDoctors(q, app, c.user_id, () => q.query('DELETE FROM clinic_staff WHERE clinic_id = $1 AND doctor_id <> ALL($2::uuid[])', [c.user_id, req.body.doctorIds]));
       for (const d of req.body.doctorIds) await q.query('INSERT INTO clinic_staff(clinic_id, doctor_id) VALUES($1,$2) ON CONFLICT DO NOTHING', [c.user_id, d]);
       await audit(q, { req, action: 'profile.staff_update', targetType: 'profile', targetId: c.user_id, after: { doctors: req.body.doctorIds.length }, reason });
       return { ok: true };

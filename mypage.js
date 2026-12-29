@@ -93,15 +93,15 @@
     if (page.services.some(c => c.items.some(i => i.name.length > 160))) return toastMsg('Слишком длинное название услуги');
     b.disabled = true;
     try {
-      await api('POST', '/app/me/profile-change', { page });
-      tap('success'); toastMsg('Изменения отправлены на проверку в HealKap'); load();
+      const r = await api('POST', '/app/me/profile-change', { page });
+      tap('success'); toastMsg(r.pending ? 'Изменения отправлены на проверку в HealKap' : 'Изменения отменены'); load();
     } catch (e) {
       toastMsg(e.code === 'nothing_to_change' ? 'Вы ничего не изменили' : e.status === 429 ? 'Слишком часто. Попробуйте позже' : e.status === 400 ? 'Проверьте поля: некоторые заполнены неверно' : 'Не удалось отправить');
     } finally { b.disabled = false; }
   });
 
   /* ---------- место работы / врачи медцентра ---------- */
-  const ava = p => p.avatar ? `<img src="${E(p.avatar)}" alt="">` : `<i>${E((p.name || '?').trim()[0] || '?')}</i>`;
+  const ava = p => (i => (p.avatar ? phAva(E(p.avatar), ' alt=""', i) : i))(`<i>${E((p.name || '?').trim()[0] || '?')}</i>`);
   const ST = { awaiting: ['Ждёт ответа', 'wait'], moderation: ['На проверке HealKap', 'wait'], declined: ['Отклонено', 'off'], rejected: ['Не подтверждено HealKap', 'off'] };
   const WD = ['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'], MON = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
   const dayText = d => { const x = new Date(d + 'T12:00:00'); return `${WD[x.getDay()]}, ${x.getDate()} ${MON[x.getMonth()]}`; };

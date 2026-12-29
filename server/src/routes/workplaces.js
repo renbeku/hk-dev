@@ -5,7 +5,9 @@
 import { audit, tx, HttpError, nameHas, nameWords, validateReason } from '../lib.js';
 import { notify } from '../notify.js';
 import { leaveClinic } from '../appt-care.js';
+import { AWAY_SQL } from '../clinic-book.js';
 import { branchScope, seesDoctor } from '../clinic.js';
+import { withoutDoctors } from '../catalog.js';
 import { AVATAR_URL } from './app-avatar.js';
 import { notDemo } from '../demo.js';
 
@@ -102,7 +104,7 @@ export default async function (app) {
     const sees = (a) => !m || (seesDoctor(req, a.doctor_id) && (!allowed || allowed.includes(a.branch_id)));
     const cancelled = await leaveClinic(q, app, { clinic, doctors: [doctor], agreed: req.body.appts === 'cancel', names: !m || m.permissions.includes('appts.view'), sees, req, by: me,
       who: m ? m.full_name : `${role === 'doctor' ? 'Врач' : 'Медцентр'} ${req.auth.user.display_name || ''}`.trim(), titles: { patient: role === 'doctor' ? 'Запись отменена врачом' : 'Запись отменена медцентром' } });
-    const r = await q.query('DELETE FROM clinic_staff WHERE clinic_id = $1 AND doctor_id = $2', [clinic, doctor]);
+    const r = await withoutDoctors(q, app, clinic, () => q.query('DELETE FROM clinic_staff WHERE clinic_id = $1 AND doctor_id = $2', [clinic, doctor]));
     if (!r.rowCount) throw new HttpError(404, 'not_found');
     await q.query(`UPDATE clinic_links SET status = 'removed', decided_at = now() WHERE clinic_id = $1 AND doctor_id = $2 AND status = 'approved'`, [clinic, doctor]);
     await notify(q, app, peer, { kind: 'workplace_removed', title: role === 'doctor' ? 'Врач больше не работает в вашем медцентре' : 'Медцентр убрал вас из своих врачей', body: cancelled ? `${who}. Отменено записей: ${cancelled}` : who, open: OPEN, actor: me, who });
@@ -120,8 +122,13 @@ export default async function (app) {
   const decide = (ok) => async (req) => {
     const reason = ok ? null : validateReason(req.body?.reason);
     return tx(db, async (q) => {
+      // Сначала люди, затем заявка: блокировка и удаление аккаунта берут строки в том же порядке.
+      if (ok) await q.query('SELECT 1 FROM users WHERE id IN (SELECT unnest(ARRAY[doctor_id, clinic_id]) FROM clinic_links WHERE id = $1) ORDER BY id FOR SHARE', [req.params.id]);
       const l = (await q.query(`SELECT * FROM clinic_links WHERE id = $1 AND status = 'moderation' FOR UPDATE`, [req.params.id])).rows[0];
       if (!l) throw new HttpError(409, 'not_pending');
+      // Пока заявка ждала, аккаунт могли заблокировать или удалить. Отклонить такую заявку можно, одобрить нет.
+      const off = ok && (await q.query(`SELECT id FROM users WHERE id IN ($1, $2) AND status IN ${AWAY_SQL}`, [l.doctor_id, l.clinic_id])).rows[0];
+      if (off) throw new HttpError(409, off.id === l.doctor_id ? 'workplace_doctor_off' : 'workplace_clinic_off');
       await q.query(`UPDATE clinic_links SET status = $2, note = $3, decided_at = now(), decided_by = $4 WHERE id = $1`, [l.id, ok ? 'approved' : 'rejected', reason, req.auth.user.id]);
       if (ok) await q.query('INSERT INTO clinic_staff(clinic_id, doctor_id) VALUES($1,$2) ON CONFLICT DO NOTHING', [l.clinic_id, l.doctor_id]);
       const [cn, dn] = [await nameOf(q, l.clinic_id), await nameOf(q, l.doctor_id)];

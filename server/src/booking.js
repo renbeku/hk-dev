@@ -3,7 +3,6 @@ import { HttpError } from './lib.js';
 import { notDemo } from './demo.js';
 import { mailLater } from './mail-notify.js';
 import { MAIL } from './mail-texts.js';
-import { closeWaits } from './routes/clinic-waits.js';
 import { notify } from './notify.js';
 import { ACTIVE_SQL, CONSULT, PLACE, apptLog, blocked, lockAppts, placesOf, roomPicker, shiftsOf, unconfirmed } from './clinic-book.js';
 import { careName } from './names.js';
@@ -173,7 +172,7 @@ export async function createAppt(q, app, { patient, doctorId, clinicId, at, serv
       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id, number`, [doctorId, patient.id, at, minutes, service, kind, status, clinic, pid, sh.branch_id, room, own ? 'app' : 'other', price])).rows[0];
     id = a.id;
     await apptLog(q, app.cfg, id, { who: own ? `Пациент ${who}` : 'HealKap', action: 'create', after: { status, at } });
-    await closeWaits(q, { clinic, patient: pid, doctor: doctorId, day: sh.day });
+    // Лист ожидания закроется, когда медцентр подтвердит запись: после отказа пациент должен остаться в нём.
     await notify(q, app, clinic, { kind: 'appt_new', title: own ? 'Новая запись ждёт подтверждения' : 'HealKap записал пациента, подтвердите запись', body: `№ ${a.number} · ${who} · ${when(at, tz)}`, open: 'board' });
   } else {
     id = (await q.query(`INSERT INTO appointments(doctor_id, patient_id, starts_at, minutes, service, kind, status, price_minor) VALUES($1,$2,$3,$4,$5,$6,'confirmed',$7) RETURNING id`, [doctorId, patient.id, at, minutes, service, kind, price])).rows[0].id;
