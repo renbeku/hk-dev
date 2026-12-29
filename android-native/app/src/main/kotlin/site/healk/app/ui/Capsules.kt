@@ -66,6 +66,8 @@ fun paceRows(percent: Int?) { rowPace = ((percent ?: 100) / 100f).coerceIn(0f, 5
 /** Столько капсул держим в ряду вместе с демо, как ROW_MAX в app.js. */
 private const val ROW_MAX = 24
 private var turn = (0..999).random(); private var turned = 0L
+/** Номер смены демо в рядах: растёт не чаще раза в минуту. */
+fun rowTurn(): Int { val t = System.currentTimeMillis(); if (t - turned > 60_000) { turned = t; turn++ }; return turn }
 /** Настоящие люди первыми, демо занимают свободные места и сменяют друг друга, когда ряд открывают снова не раньше чем через минуту. */
 fun <T> withDemo(all: List<T>, turn: Int, demo: (T) -> Boolean): List<T> { val (d, real) = all.partition(demo); val n = minOf(d.size, maxOf(0, ROW_MAX - real.size)); return real + List(n) { d[(turn.toLong() * n + it).mod(d.size)] } }
 
@@ -140,7 +142,7 @@ class Gears(private val density: Float, private val calm: Boolean) {
 
 /** Два ряда вверху ленты и поиска: медцентры, под ними врачи. Только тарифы Light и Pro, сначала Pro. */
 @Composable fun People(all: List<JsonElement>, below: Dp = 24.dp) {
-    val now = remember { val t = System.currentTimeMillis(); if (t - turned > 60_000) { turned = t; turn++ }; turn }
+    val now = remember { rowTurn() }
     val rows = remember(all) { listOf("clinic", "doctor").map { k -> all.filter { it.str("kind") == k && it.str("plan") in listOf("light", "pro") }.sortedByDescending { it.str("plan") == "pro" }.let { l -> withDemo(l, now) { it.bool("demo") } } }.filter { it.isNotEmpty() } }
     val gears = rememberGears()
     if (rows.isNotEmpty()) Column(Modifier.padding(bottom = below), Arrangement.spacedBy(8.dp)) { rows.forEach { list ->

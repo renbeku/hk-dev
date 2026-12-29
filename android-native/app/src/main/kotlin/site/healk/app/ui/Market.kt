@@ -39,11 +39,15 @@ import kotlinx.coroutines.delay
 object Cart {
     var qty by mutableStateOf<Map<String, Int>>(emptyMap()); private set
     var favs by mutableStateOf<Set<String>>(emptySet()); private set
+    /** Насколько лайки на экране ушли от тех, что прислал сервер: лайк демо товара это «В избранное». */
+    private var more by mutableStateOf<Map<String, Int>>(emptyMap())
+    fun likes(p: JsonElement) = (p.int("likes") ?: 0) + (more[p.text("id")] ?: 0)
+    fun counted() { if (changes.isEmpty()) more = emptyMap() }
     private var changes = LinkedHashMap<String, JsonElement>(); private var job: Job? = null
 
     private fun take(r: JsonElement) { if (changes.isNotEmpty()) return; qty = r.list("cart").associate { it.text("id") to (it.int("qty") ?: 1) }; favs = r.list("fav").map { (it as JsonPrimitive).content }.toSet() }
     suspend fun refresh() { if (changes.isEmpty()) take(Hk.api.get("/app/market/saved")) else push() }
-    fun clear() { job?.cancel(); changes.clear(); qty = emptyMap(); favs = emptySet() }
+    fun clear() { job?.cancel(); changes.clear(); qty = emptyMap(); favs = emptySet(); more = emptyMap() }
 
     private suspend fun push() {
         val sent = LinkedHashMap(changes); if (sent.isEmpty()) return
@@ -53,11 +57,13 @@ object Cart {
 
     fun set(p: JsonElement, n: Int) { val id = p.text("id"); val v = n.coerceIn(0, 9); qty = if (v == 0) qty - id else qty + (id to v); note(id, "qty" to v, "price" to p.num("price").takeIf { v > 0 }, "currency" to p.str("currency").takeIf { v > 0 }) }
     fun drop(id: String) { qty = qty - id; note(id, "qty" to 0) }
-    fun fav(id: String) { val on = id !in favs; favs = if (on) favs + id else favs - id; note(id, "fav" to on) }
+    fun fav(id: String) { val on = id !in favs; favs = if (on) favs + id else favs - id; more = more + (id to (more[id] ?: 0) + if (on) 1 else -1); note(id, "fav" to on) }
     private fun note(id: String, vararg f: Pair<String, Any?>) { val was = (changes[id] as? kotlinx.serialization.json.JsonObject).orEmpty(); changes[id] = kotlinx.serialization.json.JsonObject(was + obj("id" to id, *f)); later() }
 }
 
-internal suspend fun market() = Hk.api.get("/public/market")
+internal suspend fun market() = Hk.api.get("/public/market").also { Cart.counted() }
+@Composable private fun goods(m: JsonElement?) = remember(m, I18n.lang) { m.list("products").map { it.inLang() } }
+private val seen = java.util.Collections.synchronizedSet(HashSet<String>())
 private fun JsonElement.photo(i: Int = 0) = (list("photos").getOrNull(i) as? JsonPrimitive)?.let { Hk.url("/api/public/market/photo/" + it.content) }
 @Composable private fun Photo(p: JsonElement, i: Int, modifier: Modifier, fit: Boolean = false) = Box(modifier.background(Color(0xFF161618)), Alignment.Center) { Ic(R.drawable.ic_bag, 28.dp, Dim); p.photo(i)?.let { AsyncImage(it, p.text("title"), Modifier.fillMaxSize(), contentScale = if (fit) ContentScale.Fit else ContentScale.Crop) } }
 @Composable private fun Old(p: JsonElement) = p.num("oldPrice")?.let { androidx.compose.material3.Text(money(it, p.text("currency")), color = Muted, fontSize = 12.sp, textDecoration = TextDecoration.LineThrough) }
@@ -67,17 +73,17 @@ private fun JsonElement.photo(i: Int = 0) = (list("photos").getOrNull(i) as? Jso
     var cat by remember { mutableStateOf("") }; var liked by remember { mutableStateOf(false) }; var filter by remember { mutableStateOf(false) }
     var q by remember { mutableStateOf("") }; var sort by remember { mutableStateOf("new") }; val words = q.trim().lowercase().removePrefix("@").split(' ').filter { it.isNotEmpty() }
     // Ищем по названию, категории, продавцу и его городу. Сервер отдаёт новые первыми, демо товары последними; по цене сравниваем внутри одной валюты.
-    val all = m.value.list("products"); val shown = all.filter { p -> (cat.isEmpty() || p.str("category") == cat) && (!liked || p.str("id") in Cart.favs) && (words.isEmpty() || p.at("seller").let { s -> val by = who[s.str("uid")]
-        listOf(p.text("title"), p.text("category"), tr(p.text("category")), if (p.str("kind") == "checkup") tr("Чекап") else "", s.text("name"), s.text("login"), by.text("city"), by.text("cityWords")) }.let { t -> words.all { w -> t.any { it.lowercase().contains(w) } } }) }
+    val all = goods(m.value); val shown = all.filter { p -> (cat.isEmpty() || p.str("category") == cat) && (!liked || p.str("id") in Cart.favs) && (words.isEmpty() || p.at("seller").let { s -> val by = who[s.str("uid")]
+        listOf(p.text("title"), p.text("titleRu"), p.text("category"), tr(p.text("category")), if (p.str("kind") == "checkup") tr("Чекап") else "", s.text("name"), s.text("login"), by.text("city"), by.text("cityWords")) }.let { t -> words.all { w -> t.any { it.lowercase().contains(w) } } }) }
         .let { l -> if (sort == "new") l else l.sortedWith(compareBy<JsonElement>({ it.bool("demo") }, { it.text("currency") }).thenBy { (it.num("price") ?: 0.0) * if (sort == "high") -1 else 1 }) }
-    val promo = remember(all) { all.filter { it.bool("promo") }.groupBy { it.at("seller").str("uid") }.values.flatMap { it.take(3) }.toSet().let { keep -> all.filter { it in keep } } }   // не больше трёх от одного продавца, как на сайте
+    val now = remember { rowTurn() }; val promo = remember(all) { all.filter { it.bool("promo") }.groupBy { it.at("seller").str("uid") }.values.flatMap { it.take(3) }.toSet().let { keep -> withDemo(all.filter { it in keep || it.bool("demo") }, now) { it.bool("demo") } } }   // не больше трёх от одного продавца, свободные места занимают демо товары, как на сайте
     LazyVerticalGrid(GridCells.Fixed(2), Modifier.fillMaxSize(), contentPadding = PaddingValues(14.dp, 0.dp, 14.dp, 130.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item(span = { GridItemSpan(2) }) { Box(Modifier.wide()) { Top(tr("HealMarket"), false) {
             IconBtn(R.drawable.ic_filter, tr("Категории"), color = if (cat.isEmpty() && sort == "new") White else Blue) { filter = true }
             if (!Hk.pro) IconBtn(if (liked) R.drawable.ic_heartf else R.drawable.ic_heart, tr("Избранные товары"), color = if (liked) Red else White, dot = Cart.favs.count { f -> all.any { it.str("id") == f } }) { liked = !liked }
             IconBtn(R.drawable.ic_bag, tr("Корзина"), dot = Cart.qty.values.sum()) { Nav.go(Route.Cart) }
         } } }
-        if (promo.isNotEmpty() && cat.isEmpty() && !liked) item(span = { GridItemSpan(2) }) { Capsules(promo, CAPS_MARKET, { it.text("id") }, Modifier.wide(14.dp)) { p -> Row(Modifier.tap { Nav.go(Route.Product(p.text("id"))) }.glass(Pill).padding(6.dp, 5.dp, 17.dp, 5.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { Photo(p, 0, Modifier.size(38.dp).clip(CircleShape)); Column { Txt(p.text("title"), 15.sp, weight = FontWeight.SemiBold, lines = 1, modifier = Modifier.widthIn(max = 180.dp)); Txt(money(p.num("price") ?: 0.0, p.text("currency")), 13.sp, weight = FontWeight.SemiBold) } } } }
+        if (promo.isNotEmpty() && cat.isEmpty() && !liked) item(span = { GridItemSpan(2) }) { Capsules(promo, CAPS_MARKET, { it.text("id") }, Modifier.wide(14.dp)) { p -> Row(Modifier.tap { Nav.go(Route.Product(p.text("id"))) }.glass(Pill).padding(6.dp, 5.dp, 17.dp, 5.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { Photo(p, 0, Modifier.size(38.dp).clip(CircleShape)); Column { Txt(p.text("title") + if (p.bool("demo")) DEMO else "", 15.sp, weight = FontWeight.SemiBold, lines = 1, modifier = Modifier.widthIn(max = if (p.bool("demo")) 230.dp else 180.dp)); Txt(money(p.num("price") ?: 0.0, p.text("currency")), 13.sp, weight = FontWeight.SemiBold) } } } }
         item(span = { GridItemSpan(2) }) { SearchField(q, tr("Товар, категория или продавец"), Modifier.fillMaxWidth()) { q = it } }
         if (words.isNotEmpty() && shown.isNotEmpty()) item(span = { GridItemSpan(2) }) { Txt(tr("Найдено: {1}", shown.size), 13.sp, Muted, modifier = Modifier.padding(start = 6.dp)) }
         if (cat.isNotEmpty()) item(span = { GridItemSpan(2) }) { Row(verticalAlignment = Alignment.CenterVertically) { Txt(tr(cat), 15.sp, weight = FontWeight.SemiBold, modifier = Modifier.weight(1f).padding(start = 6.dp)); Link(tr("Показать все"), size = 13.5.sp) { cat = "" } } }
@@ -89,7 +95,7 @@ private fun JsonElement.photo(i: Int = 0) = (list("photos").getOrNull(i) as? Jso
                 (if (old != null) "−${Math.round((1 - pr / old) * 100)}%" else if (p.str("kind") == "checkup") tr("Чекап") else null)?.let { Box(Modifier.align(Alignment.BottomStart).padding(10.dp).clip(Pill).background(if (old != null) RedBtn else Blue).padding(9.dp, 3.dp)) { Txt(it, 12.sp, weight = FontWeight.Bold) } } }
             Column(Modifier.padding(12.dp, 10.dp, 12.dp, 12.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) { Txt(money(p.num("price") ?: 0.0, p.text("currency")), 16.sp, weight = FontWeight.Bold); Old(p) }
-                Box(Modifier.height(40.dp)) { Txt(p.text("title"), 13.sp, Color(0xD1FFFFFF), lines = 2) }; Gap(8.dp)
+                Box(Modifier.height(40.dp)) { Txt(p.text("title"), 13.sp, Color(0xD1FFFFFF), lines = 2) }; p.int("views")?.let { v -> Gap(6.dp); Stats(v, Cart.likes(p)) }; Gap(8.dp)
                 val id = p.text("id"); val on = id in Cart.qty
                 Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) { IconBtn(if (id in Cart.favs) R.drawable.ic_heartf else R.drawable.ic_heart, tr("В избранное"), 45.dp, if (id in Cart.favs) Red else White) { Cart.fav(id) }
                     if (p.bool("inStock")) IconBtn(if (on) R.drawable.ic_check1 else R.drawable.ic_bag, tr(if (on) "Убрать из корзины" else "В корзину"), 45.dp, fill = if (on) Blue else Glass) { Cart.set(p, if (on) 0 else 1) } else Txt(tr(if (p.bool("demo")) "Не продаётся" else "Нет в наличии"), 12.sp, Muted) }
@@ -106,9 +112,10 @@ private fun JsonElement.photo(i: Int = 0) = (list("photos").getOrNull(i) as? Jso
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable fun ProductScreen(id: String) {
-    val m = load("market") { market() }; val dir = load("dir") { directory() }; val p = m.value.list("products").find { it.str("id") == id }
+    val m = load("market") { market() }; val dir = load("dir") { directory() }; val p = goods(m.value).find { it.str("id") == id }
     if (p == null) { Column { Top(""); m.Show { Empty(tr("Товар больше не продаётся")) } }; return }
     val s = p.at("seller"); val check = p.str("kind") == "checkup"; val n = Cart.qty[id] ?: 0; val stock = p.bool("inStock"); val demo = p.bool("demo"); val photos = p.list("photos").size
+    if (demo) LaunchedEffect(id) { if (seen.add(id)) runCatching { Hk.api.post("/app/demo776/goods/$id/view") } }   // просмотр от человека один раз
     Page(tr(p.text("category")), bottom = { Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
         IconBtn(if (id in Cart.favs) R.drawable.ic_heartf else R.drawable.ic_heart, tr("В избранное"), 50.dp, if (id in Cart.favs) Red else White) { Cart.fav(id) }
         if (!stock) Btn(tr(if (demo) "Не продаётся" else "Нет в наличии"), Modifier.weight(1f), Kind.GLASS, enabled = false) {} else if (n > 0) { Stepper(n) { Cart.set(p, it) }; Btn(tr("Перейти в корзину"), Modifier.weight(1f)) { Nav.go(Route.Cart) } }
@@ -118,7 +125,7 @@ private fun JsonElement.photo(i: Int = 0) = (list("photos").getOrNull(i) as? Jso
             Box { HorizontalPager(pg, Modifier.fillMaxWidth().aspectRatio(1f).clip(Card)) { i -> Photo(p, i, Modifier.fillMaxSize().tap { Nav.go(Route.Photo(p.photo(i))) }) }
                 if (photos > 1) Row(Modifier.align(Alignment.BottomCenter).padding(12.dp), Arrangement.spacedBy(5.dp)) { repeat(photos) { Box(Modifier.size(6.dp).clip(CircleShape).background(if (it == pg.currentPage) White else Color(0x66FFFFFF))) } } } }
         Gap(16.dp); Row(horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) { Txt(money(p.num("price") ?: 0.0, p.text("currency")), 24.sp, weight = FontWeight.Bold); Old(p) }
-        Txt(p.text("title"), 18.sp, weight = FontWeight.SemiBold, modifier = Modifier.padding(vertical = 4.dp)); Txt(if (demo) tr("Демо товар, купить нельзя") else tr(if (!stock) "Нет в наличии" else if (check) "Можно записаться" else "В наличии") + " · " + tr("Проверено HealKap"), 13.5.sp, if (stock) Green else Muted); Gap(14.dp)
+        Txt(p.text("title"), 18.sp, weight = FontWeight.SemiBold, modifier = Modifier.padding(vertical = 4.dp)); Txt(if (demo) tr("Демо товар, купить нельзя") else tr(if (!stock) "Нет в наличии" else if (check) "Можно записаться" else "В наличии") + " · " + tr("Проверено HealKap"), 13.5.sp, if (stock) Green else Muted); p.int("views")?.let { v -> Stats(v, Cart.likes(p), Modifier.padding(top = 6.dp)) }; Gap(14.dp)
         Block {
             val known = dir.value?.any { it.str("id") == s.str("uid") } == true
             Row(Modifier.fillMaxWidth().tap(known) { Nav.go(Route.Person(s.text("uid"))) }.padding(14.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Avatar(s.text("name"), s.str("avatar"), 44.dp, true); Column(Modifier.weight(1f)) { Txt(tr(if (check) "Проводит" else "Продавец"), 12.5.sp, Muted); Txt(s.text("name"), 15.5.sp, weight = FontWeight.SemiBold, lines = 1) }; if (known) Ic(R.drawable.ic_chev, 18.dp, Muted) }; if (!demo) Line()
@@ -131,13 +138,13 @@ private fun JsonElement.photo(i: Int = 0) = (list("photos").getOrNull(i) as? Jso
         if (p.text("descr").isNotEmpty()) { Title(tr("Описание")); Block { Txt(p.text("descr"), 15.sp, modifier = Modifier.padding(18.dp, 14.dp)) } }
         val specs = p.list("specs").map { r -> r.items().map { (it as JsonPrimitive).content } }.filter { it.size == 2 }
         if (specs.isNotEmpty()) { Title(tr("Характеристики")); Block { specs.forEachIndexed { i, (k, v) -> Row(Modifier.fillMaxWidth().padding(18.dp, 12.dp), Arrangement.spacedBy(14.dp)) { Txt(k, 14.sp, Muted, modifier = Modifier.weight(1f)); Txt(v, 14.sp, modifier = Modifier.weight(1f), align = TextAlign.End) }; if (i < specs.lastIndex) Line() } } }
-        Gap(10.dp); Link(tr("Пожаловаться на товар"), Modifier.fillMaxWidth(), Muted, 13.5.sp) { Hk.act { Hk.api.post("/app/complaints", obj("targetType" to "product", "targetId" to id)); Hk.say(tr("Жалоба отправлена, спасибо")) } }
+        Gap(10.dp); if (!demo) Link(tr("Пожаловаться на товар"), Modifier.fillMaxWidth(), Muted, 13.5.sp) { Hk.act { Hk.api.post("/app/complaints", obj("targetType" to "product", "targetId" to id)); Hk.say(tr("Жалоба отправлена, спасибо")) } }
     }
 }
 
 /** Корзина, потом оформление. Сумму заказа считает сервер по своей цене, оплата при получении. */
 @Composable fun CartScreen() {
-    val m = load("market") { market() }; LaunchedEffect(Unit) { runCatching { Cart.refresh() } }; val all = m.value.list("products")
+    val m = load("market") { market() }; LaunchedEffect(Unit) { runCatching { Cart.refresh() } }; val all = goods(m.value)
     val known = Cart.qty.keys.mapNotNull { id -> all.find { it.str("id") == id } }; val ok = known.filter { it.bool("inStock") }; val off = known.filter { !it.bool("inStock") }; val gone = if (m.value == null) emptyList() else Cart.qty.keys.filter { id -> all.none { it.str("id") == id } }
     var pay by remember { mutableStateOf(false) }; var ship by remember { mutableStateOf("delivery") }; var addr by remember { mutableStateOf("") }; var note by remember { mutableStateOf("") }; var busy by remember { mutableStateOf(false) }; var done by remember { mutableStateOf<List<JsonElement>?>(null) }
     fun q(p: JsonElement) = Cart.qty[p.text("id")] ?: 0
