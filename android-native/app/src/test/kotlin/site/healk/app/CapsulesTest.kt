@@ -1,16 +1,18 @@
 package site.healk.app
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.TouchInjectionScope
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.unit.dp
 import org.junit.Rule
 import org.junit.Test
@@ -25,23 +27,33 @@ import kotlin.test.assertTrue
 @RunWith(RobolectricTestRunner::class) @Config(sdk = [36], qualifiers = "w440dp-h900dp-480dpi", application = android.app.Application::class)
 class CapsulesTest {
     @get:Rule val ui = createComposeRule()
-    private fun row(n: Int, speed: Float) { ui.mainClock.autoAdvance = false; ui.setContent { Capsules(List(n) { "$it" }, speed, { it }, endless = false) { Box(Modifier.testTag("c$it").size(150.dp, 46.dp)) } }; repeat(10) { ui.mainClock.advanceTimeByFrame() } }
-    private fun left(i: Int) = ui.onAllNodesWithTag("c$i")[0].getUnclippedBoundsInRoot().left.value
-    private fun run(ms: Long) { ui.mainClock.advanceTimeBy(ms) }
+    /** Два сцепленных ряда: капсулы первого c0, c1, второго d0, d1. */
+    private fun rows(n: Int, speed: Float = CAPS_CLINICS) { ui.mainClock.autoAdvance = false
+        ui.setContent { val g = rememberGears(endless = false); Column { listOf("c" to speed, "d" to CAPS_DOCTORS).forEachIndexed { i, (t, v) -> Capsules(List(n) { "$t$it" }, v, { it }, gears = g, order = i) { Box(Modifier.testTag(it).size(150.dp, 46.dp).clickable { clicks += it }) } } } }; run(3200) }
+    private val clicks = mutableListOf<String>()
+    private fun left(t: String) = ui.onAllNodesWithTag(t)[0].getUnclippedBoundsInRoot().left.value
+    private fun run(ms: Long) = repeat((ms / 16).toInt()) { if (it % 6 == 0) ui.waitForIdle(); ui.mainClock.advanceTimeByFrame() }
+    /** Сколько точек ряд проехал влево: капсулы уходят за край, поэтому складываем короткие шаги по кругу (6 капсул по 158). */
+    private inner class Way(val t: String) { val n = 6; val loop = n * 158f; fun at() = (0 until n).firstNotNullOf { i -> runCatching { left("$t$i") - i * 158 }.getOrNull() }; var last = at(); var sum = 0f; fun next(): Float { val x = at(); var d = (last - x) % loop; if (d > loop / 2) d -= loop; if (d < -loop / 2) d += loop; last = x; sum += d; return sum } }
+    private fun finger(f: TouchInjectionScope.() -> Unit) = ui.onRoot().performTouchInput(f)
+    private fun drag(dx: Float, ms: Int = 160) { val k = ms / 16; repeat(k) { finger { moveBy(Offset(dx * density / k, 0f)) }; ui.mainClock.advanceTimeByFrame() } }
 
-    private fun speed(dp: Float) { row(6, dp); val a = left(1); run(3000); val v = (a - left(1)) / 3; assertTrue(abs(v - dp) < .25f, "скорость $v вместо $dp") }
+    private fun speed(dp: Float) { rows(6, dp); val w = Way("c"); run(3200); val v = w.next() / 3.2f; assertTrue(abs(v - dp) < .25f, "скорость $v вместо $dp") }
     @Test fun clinics() = speed(CAPS_CLINICS)
     @Test fun doctors() = speed(CAPS_DOCTORS)
     @Test fun market() = speed(CAPS_MARKET)
 
-    @Test fun touch() {
-        row(6, CAPS_CLINICS); val a = left(1)
-        ui.onRoot().performTouchInput { down(Offset(200f, 60f)) }; run(100); val b = left(1); run(2000); assertEquals(b, left(1), .01f); assertTrue(abs(a - b) < 2)
-        ui.onRoot().performTouchInput { up() }; repeat(7) { run(100) }; assertEquals(b, left(1), .01f); repeat(20) { run(100) }; assertTrue(b - left(1) in 12f..18f, "после касания: ${b - left(1)}")
-        // Листаем вправо: у начала ряда слева уже стоят последние капсулы
-        ui.onRoot().performTouchInput { swipeRight(startX = 100f, endX = 1200f, durationMillis = 300) }; repeat(10) { run(100) }
-        assertTrue((3..5).any { ui.onAllNodesWithTag("c$it").fetchSemanticsNodes().isNotEmpty() }, "вправо ряд не листается")
+    @Test fun finger() {
+        rows(6); finger { down(Offset(600f, 60f)) }; run(64); drag(-20f, 16); val c = Way("c"); val d = Way("d")
+        drag(-60f); assertEquals(60f, c.next(), 1f); assertEquals(-21f, d.next(), 1f)   // один к одному, сосед навстречу
+        run(320); assertEquals(60f, c.next(), 1f); finger { up() }; run(3200); assertTrue(c.next() - 60 in 18f..26f, "без толчка направление прежнее: ${c.sum}"); assertTrue(clicks.isEmpty(), "листание не нажатие")
+        // Толчок вправо: гаснет и едет вправо, сосед влево
+        finger { down(Offset(300f, 60f)) }; drag(120f); finger { up() }; run(32); c.next(); val from = c.sum; repeat(12) { run(16); c.next() }; assertTrue(c.sum - from < -40, "толчка нет: ${c.sum - from}")
+        repeat(300) { run(16); c.next(); d.next() }; val a = c.sum; val b = d.sum; run(1600); assertTrue(abs((c.next() - a) / 1.6f + 8) < .6f, "ход ${(c.sum - a) / 1.6f}"); assertTrue(abs((d.next() - b) / 1.6f - 6.67f) < .6f, "сосед ${(d.sum - b) / 1.6f}")
+        // Касание летящего ряда только останавливает, на медленном ходу открывает
+        finger { down(Offset(300f, 60f)) }; drag(120f); finger { up() }; run(64); finger { down(Offset(600f, 60f)) }; run(32); val s = c.next(); run(160); assertEquals(s, c.next(), .5f); finger { up() }; run(3200); assertTrue(clicks.isEmpty(), "летящий ряд открыл карточку")
+        val x = (0..5).firstNotNullOf { i -> runCatching { left("c$i") }.getOrNull()?.takeIf { it > 0 && it < 280 } } + 75; finger { down(Offset(x * density, 60f)) }; run(48); finger { up() }; run(200); assertEquals(1, clicks.size)
     }
 
-    @Test fun short() { row(2, CAPS_CLINICS); val a = left(0); run(3000); assertEquals(a, left(0), .01f); assertEquals(1, ui.onAllNodesWithTag("c0").fetchSemanticsNodes().size) }
+    @Test fun short() { rows(2); val a = left("c0"); run(3200); assertEquals(a, left("c0"), .01f); assertEquals(1, ui.onAllNodesWithTag("c0").fetchSemanticsNodes().size) }
 }
