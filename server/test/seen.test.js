@@ -44,11 +44,11 @@ before(async () => {
 });
 after(async () => { await app.close(); await db.end(); });
 
-const pic = async (path, n) => (await U['Врач'].c.upload(path, PNG(n))).json.id;
+const pic = async (path, n, who = 'Врач') => (await U[who].c.upload(path, PNG(n))).json.id;
 const goods = (photos, o = {}) => ({ title: 'Ирригатор для зубов', category: 'Приборы', price: 15000, descr: 'Хороший прибор', specs: [], photos, ...o });
 
 test('товар: новый, изменения опубликованного и снятая блокировка', async () => {
-  const D = U['Врач'].c, P = '/api/app/market/photos', a = await pic(P, 1), b = await pic(P, 2);
+  const D = U['Медцентр'].c, P = '/api/app/market/photos', a = await pic(P, 1, 'Медцентр'), b = await pic(P, 2, 'Медцентр');
   const id = (await D.post('/api/app/market/products', goods([a]))).json.id, put = (body) => async () => assert.equal((await D.put('/api/app/market/products/' + id, body)).status, 200);
   await stale('market', id, put(goods([a], { descr: 'Другое описание' })), 'изменён текст');
   await stale('market', id, put(goods([b], { descr: 'Другое описание' })), 'изменено только фото');
@@ -58,7 +58,7 @@ test('товар: новый, изменения опубликованного 
   await race('market', 'products', id, (c) => c.query(`UPDATE product_photos SET product_id = NULL WHERE product_id = $1`, [id]).then(() => c.query('UPDATE product_photos SET product_id = $1, live = true WHERE id = $2', [id, b])).then(() => c.query('UPDATE products SET submitted_at = now() WHERE id = $1', [id])));
   assert.equal((await decide(owner, 'market', id, 'approve')).status, 200);
   // изменения опубликованного товара
-  const c = await pic(P, 3); await put(goods([b], { price: 16000 }))();
+  const c = await pic(P, 3, 'Медцентр'); await put(goods([b], { price: 16000 }))();
   await stale('market', id, put(goods([b, c], { price: 16000 })), 'к изменениям добавили фото');
   const v = (await find('market', id)).version;
   assert.equal((await D.post(`/api/app/market/products/${id}/hide`, { hidden: true })).status, 200);

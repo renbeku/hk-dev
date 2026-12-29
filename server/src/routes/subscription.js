@@ -7,6 +7,8 @@ import { notify } from '../notify.js';
 export const PLAN_RU = { free: 'Free', light: 'Light', pro: 'Pro' };
 // Возможности, которые сервер действительно проверяет. Остальные человеку не показываем: обещать то, что не работает, нельзя.
 const SHOWN = ['booking', 'chat.reply', 'feed.publish', 'marketplace.publish', 'marketplace.items', 'capsule.priority'];
+// Продают только медцентры: врачу товары в подписке не показываем.
+const shownTo = (role) => SHOWN.filter((k) => role === 'clinic' || !k.startsWith('marketplace.'));
 const TZ = () => process.env.HK_TZ || 'Asia/Yerevan';
 const dayRu = (d) => new Date(d).toLocaleDateString('ru-RU', { timeZone: TZ(), day: '2-digit', month: '2-digit', year: 'numeric' });
 
@@ -50,7 +52,7 @@ export default async function (app) {
     const id = req.auth.user.id, inactive = await blocked(db, id), s = await stateOf(db, id), set = await selfSettings(db);
     const off = (await db.query(`SELECT value FROM platform_settings WHERE key = 'disabled_features'`)).rows[0]?.value || [];
     const plans = (await db.query('SELECT id FROM plans ORDER BY rank')).rows;
-    const values = (await db.query('SELECT plan_id, feature_key, value FROM plan_features WHERE feature_key = ANY($1)', [SHOWN.filter((k) => !off.includes(k))])).rows;
+    const values = (await db.query('SELECT plan_id, feature_key, value FROM plan_features WHERE feature_key = ANY($1)', [shownTo(req.auth.user.role).filter((k) => !off.includes(k))])).rows;
     // У медцентра цена зависит от числа открытых филиалов: tier 1, 2 или 3 («три и больше»). У врача своя цена, tier 0.
     const clinic = req.auth.user.role === 'clinic', open = clinic ? (await db.query('SELECT count(*)::int AS n FROM clinic_branches WHERE clinic_id = $1 AND archived_at IS NULL', [id])).rows[0].n : 0;
     const tier = clinic ? Math.min(Math.max(open, 1), 3) : 0;
