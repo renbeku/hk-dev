@@ -38,6 +38,9 @@ export async function endOnLogout(q, uid, sid, id) {
   await q.query(`UPDATE hk_calls SET status = 'ended', end_reason = 'hangup', ended_at = now() WHERE id = $1 AND user_id = $2 AND status = 'active' AND answered_session = $3`, [id, uid, sid]);
 }
 
+/** HealKap закрыл доступ: разговор и вызов заканчиваются сразу у обоих. Звонок от HealKap не трогаем, он закрытому можно. */
+export const endOnClose = (q, uid) => finish(q, '$1 IN (caller_id, callee_id)', [uid], "CASE WHEN status = 'active' THEN 'hangup' ELSE 'cancelled' END");
+
 export default async function (app) {
   const { db, cfg } = app;
   const auth = () => app.appAuth();

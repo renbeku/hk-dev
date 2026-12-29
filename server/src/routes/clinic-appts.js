@@ -4,7 +4,7 @@ import { cityName } from '../../../clinic/words-dict.mjs';   // город вс�
 import { tx, HttpError, PHONE_PATTERN, maskPhone } from '../lib.js';
 import { hmac } from '../crypto.js';
 import { booksAny, branchScope as scope, clinicAudit, closedName, doctorScope, needStepup, patientScope, seesDoctor, viewScope } from '../clinic.js';
-import { ACTIVE, ACTIVE_SQL, AWAY_SQL, apptLog, blocked, doctorHeld, lockAppts, roomHeld, secret, unconfirmed } from '../clinic-book.js';
+import { ACTIVE, ACTIVE_SQL, AWAY, apptLog, blocked, doctorHeld, lockAppts, notAway, roomHeld, secret, unconfirmed } from '../clinic-book.js';
 import { onConfirmed } from '../booking.js';
 import { branchHours, branchOf, heldBy, needRoom, refuse, within } from '../clinic-hours.js';
 import { notify } from '../notify.js';
@@ -52,7 +52,7 @@ export default async function (app) {
     const b = (!allowed || allowed.includes(branchId)) && (await q.query(`SELECT b.id, b.name, coalesce(b.timezone, c.timezone) AS tz FROM clinic_branches b JOIN clinics c ON c.user_id = b.clinic_id WHERE b.id = $1 AND b.clinic_id = $2 AND b.archived_at IS NULL`, [branchId, cid(req)])).rows[0];
     if (!b) throw new HttpError(404, 'branch_not_found');
     if (!seesDoctor(req, doctorId) || !(await q.query('SELECT 1 FROM clinic_staff WHERE clinic_id = $1 AND doctor_id = $2', [cid(req), doctorId])).rowCount) throw new HttpError(404, 'doctor_not_found');
-    if ((await q.query(`SELECT 1 FROM users WHERE id = $1 AND status IN ${AWAY_SQL}`, [doctorId])).rowCount) throw new HttpError(409, 'doctor_away');
+    await notAway(q, doctorId);
     if (isNaN(at)) throw new HttpError(400, 'bad_day');
     const day = localDay(at, b.tz);
     if (roomId) {
@@ -247,7 +247,7 @@ export default async function (app) {
   app.get('/appts/lost', staff(), async (req) => {
     const allowed = scope(req);
     return (await db.query(`SELECT x.*, s.doctor_id IS NULL AS gone FROM (${APPT} WHERE a.clinic_id = $1 AND a.status IN ${ACTIVE_SQL} AND a.starts_at > now()) x
-      LEFT JOIN clinic_staff s ON s.clinic_id = x.clinic_id AND s.doctor_id = x.doctor_id JOIN users u ON u.id = x.doctor_id WHERE s.doctor_id IS NULL OR u.status IN ${AWAY_SQL} ORDER BY x.starts_at LIMIT 200`, [cid(req)])).rows
+      LEFT JOIN clinic_staff s ON s.clinic_id = x.clinic_id AND s.doctor_id = x.doctor_id JOIN users u ON u.id = x.doctor_id WHERE s.doctor_id IS NULL OR ${AWAY('u')} ORDER BY x.starts_at LIMIT 200`, [cid(req)])).rows
       .filter((x) => seesDoctor(req, x.doctor_id) && (!allowed || allowed.includes(x.branch_id)))
       .map((x) => ({ id: x.id, at: x.starts_at, tz: x.tz, branchId: x.branch_id, doctor: x.doctor_name, patient: x.patient_name, off: x.gone ? 'left' : 'away' }));
   });
@@ -305,7 +305,7 @@ export default async function (app) {
       const by = await roomHeld(db, { ...p, room: r.id });
       rooms.push({ ...r, ...(by ? { busy: (await heldBy(db, req, by)).busy || {} } : {}) });
     }
-    const stop = +a.starts_at <= Date.now() ? 'appt_past' : !a.doctor_id ? 'doctor_not_found' : (await db.query(`SELECT CASE WHEN u.status IN ${AWAY_SQL} THEN 'doctor_away' WHEN s.doctor_id IS NULL THEN 'doctor_not_found' END AS stop
+    const stop = +a.starts_at <= Date.now() ? 'appt_past' : !a.doctor_id ? 'doctor_not_found' : (await db.query(`SELECT CASE WHEN ${AWAY('u')} THEN 'doctor_away' WHEN s.doctor_id IS NULL THEN 'doctor_not_found' END AS stop
       FROM users u LEFT JOIN clinic_staff s ON s.doctor_id = u.id AND s.clinic_id = $2 WHERE u.id = $1`, [a.doctor_id, a.clinic_id])).rows[0].stop || (await blocked(db, { ...p, room: null }));
     return { rooms, ...(stop ? { stop, day: p.day, ...(stop === 'doctor_busy' ? { busy: await doctorHeld(db, p) } : {}) } : {}) };
   });

@@ -3,7 +3,7 @@
 import { tx, HttpError, PHONE_PATTERN } from '../lib.js';
 import { branchScope as scope, clinicAudit, doctorScope, seesDoctor } from '../clinic.js';
 import { TEMP_OVER } from '../clinic-posts.js';
-import { ACTIVE_SQL, AWAY_SQL, stranded } from '../clinic-book.js';
+import { ACTIVE_SQL, AWAY, notAway, stranded } from '../clinic-book.js';
 import { branchHours, clash, cut, insertShifts, needRoom, pin, refuse, span, taken, within } from '../clinic-hours.js';
 import { copyHours } from '../branch-hours.js';
 import { AVATAR_URL } from './app-avatar.js';
@@ -152,7 +152,7 @@ export default async function (app) {
     const from = day(req.query.from), to = addDays(from, (req.query.days || 7) - 1), allowed = scope(req);
     const [docs, rows, away, places, gone] = await Promise.all([
       // off: врач ушёл из медцентра (left) или его аккаунт не работает (away). Ушедший виден, пока на этих днях есть его записи: иначе пациенты потерялись бы.
-      db.query(`SELECT u.id, hk_pub_name(u.display_name, u.role) AS name, coalesce(p.specialty, '') AS specialty, ${AVATAR_URL('u')} AS avatar, CASE WHEN s.doctor_id IS NULL THEN 'left' WHEN u.status IN ${AWAY_SQL} THEN 'away' END AS off
+      db.query(`SELECT u.id, hk_pub_name(u.display_name, u.role) AS name, coalesce(p.specialty, '') AS specialty, ${AVATAR_URL('u')} AS avatar, CASE WHEN s.doctor_id IS NULL THEN 'left' WHEN ${AWAY('u')} THEN 'away' END AS off
         FROM users u LEFT JOIN clinic_staff s ON s.doctor_id = u.id AND s.clinic_id = $1 LEFT JOIN profiles p ON p.user_id = u.id
         WHERE s.doctor_id IS NOT NULL OR u.id IN (SELECT a.doctor_id FROM appointments a WHERE a.clinic_id = $1 AND (a.status = 'done' OR a.status IN ${ACTIVE_SQL}) AND a.starts_at >= $2::date - 1 AND a.starts_at < $3::date + 2)
         ORDER BY s.doctor_id IS NULL, u.display_name`, [cid(req), from, to]),
@@ -176,6 +176,7 @@ export default async function (app) {
     const b = req.body, first = day(b.from), last = day(b.until || b.from), [x, y] = hours(b.start, b.end);
     await lock(q, cid(req));
     const br = await branch(q, req, b.branchId), d = await doctor(q, req, b.doctorId), rid = roomIn(br, b.roomId);
+    await notAway(q, d.id);
     if (first < localDay(new Date(), br.tz) || last < first || last > addDays(first, MAX_SPAN)) throw new HttpError(400, 'bad_day');
     let parts = [[x, y]];
     if (b.breakStart || b.breakEnd) {   // перерыв делит смену на две
@@ -196,6 +197,7 @@ export default async function (app) {
   app.patch('/shifts/:id', staff({ schema: { ...byId, body: obj({ start: HM, end: HM, roomId }, ['start', 'end']) } }), (req) => tx(db, async (q) => {
     await lock(q, cid(req));
     const s = await shiftOf(q, req), [a, b] = hours(req.body.start, req.body.end), br = await branch(q, req, s.branch_id);
+    if (a < s.from_min || b > s.to_min) await notAway(q, s.doctor_id);   // сократить смену можно всегда
     const next = { ...s, from_min: a, to_min: b, room_id: roomIn(br, req.body.roomId === undefined ? s.room_id : req.body.roomId) };
     // Перерыв медцентра делит смену: первая часть остаётся этой сменой, остальные добавляются.
     const parts = fit(await branchHours(q, br, s.day, s.day), s.day, [{ from: a, to: b }]).map((x, i) => ({ ...next, ...(i ? { id: undefined } : {}), from_min: x.from, to_min: x.to }));
@@ -224,7 +226,7 @@ export default async function (app) {
     const { weeks } = req.body, from = day(req.body.from);
     await lock(q, cid(req));
     const br = await branch(q, req, req.body.branchId), today = localDay(new Date(), br.tz);
-    const src = (await q.query(`${SHIFT} WHERE s.clinic_id = $1 AND s.branch_id = $2 AND s.day BETWEEN $3::date AND $3::date + 6 AND EXISTS (SELECT 1 FROM clinic_staff x WHERE x.clinic_id = s.clinic_id AND x.doctor_id = s.doctor_id) AND ($4::uuid[] IS NULL OR s.doctor_id = ANY($4)) ORDER BY s.day, s.from_min`, [cid(req), br.id, from, doctorScope(req)])).rows;
+    const src = (await q.query(`${SHIFT} WHERE s.clinic_id = $1 AND s.branch_id = $2 AND s.day BETWEEN $3::date AND $3::date + 6 AND EXISTS (SELECT 1 FROM clinic_staff x JOIN users u ON u.id = x.doctor_id WHERE x.clinic_id = s.clinic_id AND x.doctor_id = s.doctor_id AND NOT ${AWAY('u')}) AND ($4::uuid[] IS NULL OR s.doctor_id = ANY($4)) ORDER BY s.day, s.from_min`, [cid(req), br.id, from, doctorScope(req)])).rows;
     if (!src.length) throw new HttpError(400, 'nothing_to_copy');
     const rooms = br.rooms.map((r) => r.id), end = addDays(from, 7 * weeks + 6), list = await taken(q, cid(req), from, end), open = await branchHours(q, br, from, end), fresh = [];
     let created = 0, skipped = 0;
