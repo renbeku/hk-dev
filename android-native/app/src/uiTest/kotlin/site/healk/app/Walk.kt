@@ -9,6 +9,9 @@ import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -181,7 +184,11 @@ class Walk(private val ui: ComposeTestRule, private val base: String, private va
         fun saved(kind: String) = tool("sql", "q" to "SELECT m.item_id FROM hk_demo_marks m JOIN users u ON u.id = m.user_id WHERE u.login = '${me.text("login")}' AND m.mark = '$kind'").items().size
         see("Измеряйте давление"); ui.onAllNodes(SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange)).onLast().performScrollToNode(hasText("Во дворе у нас", substring = true)); see("· Демо"); shot("90-демо-пост"); wait("просмотр поста") { saved("view") > 0 }
         menuOf("Во дворе у нас"); see("Скопировать текст"); check(!find(hasText("Пожаловаться"))) { "жалоба на демо пост" }; tap("Скопировать текст")
-        press("HealMarket"); see("· Демо"); shot("91-маркет-капсулы"); type("Товар, категория или продавец", "лавандой"); see("Найдено: 1"); shot("91-демо-товар"); tap("Мыло ручной работы"); see("Демо товар, купить нельзя"); see("Не продаётся"); check(!find(hasText("Пожаловаться на товар"))) { "жалоба на демо товар" }
+        press("HealMarket"); see("· Демо")
+        // Настоящие товары в строке первыми, поэтому до демо капсулы ряд листаем. Метку ищем внутри ряда: такая же есть на карточках ниже.
+        val row = SemanticsMatcher("ряд капсул") { it.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.CollectionInfo)?.rowCount == 1 }; val capsule = hasText("· Демо", substring = true) and hasAnyAncestor(row)
+        for (i in 1..6) { if (find(capsule)) break; ui.onAllNodes(row).onFirst().performTouchInput { swipeLeft() }; ui.waitForIdle() }; wait("демо капсула") { find(capsule) }; shot("91-маркет-капсулы")
+        type("Товар, категория или продавец", "лавандой"); see("Найдено: 1"); shot("91-демо-товар"); tap("Мыло ручной работы"); see("Демо товар, купить нельзя"); see("Не продаётся"); check(!find(hasText("Пожаловаться на товар"))) { "жалоба на демо товар" }
         val likes = 34 + tool("sql", "q" to "SELECT 1 FROM hk_demo_marks WHERE mark = 'like' AND item_id = '4b508eb2-8c5e-5ee5-8b31-b3dc1a39e627'").items().size
         wait("просмотр товара") { saved("view") > 1 }; see("$likes"); press("В избранное"); see("${likes + 1}"); shot("92-демо-страница"); wait("лайк товара") { saved("like") == 1 }; ui.runOnUiThread { I18n.set("en") }; see("Handmade soap with lavender"); see("Demo product"); shot("93-демо-en"); ui.runOnUiThread { I18n.set("ru") }; home(); leave()
     } finally { tool("demo", "on" to false); ui.runOnUiThread { I18n.set("ru") } }

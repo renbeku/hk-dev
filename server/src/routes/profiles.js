@@ -1,7 +1,7 @@
 // Публичные страницы врачей и медцентров: поля страницы, фото и галерея, врачи медцентра.
 // Сейчас страницу заполняет владелец платформы в панели; позже эти же методы вызовет кабинет самого врача или медцентра.
 import { cityInside, cityName, cityWords } from '../../../clinic/words-dict.mjs';   // город всегда латиницей
-import { demoDirectory } from '../demo776.js';
+import { demoDirectory, demoLabPage } from '../demo776.js';
 import { leaveClinic } from '../appt-care.js';
 import { withoutDoctors } from '../catalog.js';
 import { diplomaEdu } from './diplomas.js';
@@ -238,6 +238,8 @@ export default async function (app) {
   });
   // Услуги с ценами и галерея одной страницы: в справочнике только отметки, что они есть, само содержимое грузится при открытии профиля.
   app.get('/app/profiles/:id/page', { preHandler: app.appAuth(), config: { rateLimit: { max: 120, timeWindow: '1 minute' } }, ...params }, async (req, reply) => {
+    const lab = await demoLabPage(db, req.params.id);
+    if (lab) { reply.header('Cache-Control', 'no-store'); return lab; }
     const p = (await db.query(`SELECT p.user_id, p.services FROM profiles p JOIN users u ON u.id = p.user_id WHERE p.user_id = $1 AND u.status = 'active' AND u.is_open AND u.role IN ('doctor', 'clinic')`, [req.params.id])).rows[0];
     if (!p) throw new HttpError(404, 'not_found');
     const gallery = (await media(db, p.user_id)).filter((m) => m.kind === 'gallery').map((m) => `/api/app/profile-media/${m.id}`);
