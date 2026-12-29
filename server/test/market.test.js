@@ -1,4 +1,4 @@
-// MARKET: кто публикует, модерация новых товаров и изменений, видимость по тарифу, заказы и их статусы.
+// HealMarket: кто публикует, модерация новых товаров и изменений, видимость по тарифу, заказы и их статусы.
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { setup, Client, ENV, Authenticator, cli, tokenFrom } from './helpers.js';

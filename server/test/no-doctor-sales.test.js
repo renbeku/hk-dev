@@ -60,8 +60,8 @@ test('уведомления: врачу сколько удалено и про
   assert.equal(d.body, 'Теперь там продают только медцентры. Завершите оставшиеся заказы покупателей. Удалено товаров: 8.'); assert.equal(d.open, 'sales');
   assert.deepEqual((await notes('врачБезЗаказов')).map((x) => [x.body, x.open]), [['Теперь там продают только медцентры. Удалено товаров: 1.', null]]);
   assert.deepEqual((await notes('врачСтарый')).map((x) => [x.body, x.open]), [['Теперь там продают только медцентры. Удалено товаров: 1.', 'sales']]);
-  const [b] = await notes('покупатель'); assert.equal(b.body, 'Теперь в MARKET продают только медцентры. Убраны: «Маска».');
-  const [m] = await notes('много'); assert.equal(m.body, 'Теперь в MARKET продают только медцентры. Убраны: «Товар 1», «Товар 2», «Товар 3», «Товар 4», «Товар 5» и ещё 2.');
+  const [b] = await notes('покупатель'); assert.equal(b.body, 'Теперь в HealMarket продают только медцентры. Убраны: «Маска».');
+  const [m] = await notes('много'); assert.equal(m.body, 'Теперь в HealMarket продают только медцентры. Убраны: «Товар 1», «Товар 2», «Товар 3», «Товар 4», «Товар 5» и ещё 2.');
   for (const n of ['удалён', 'демо', 'медцентр', 'чужой']) assert.deepEqual(await notes(n), [], n);
   for (const n of [d, b, m]) for (const lang of ['en', 'hy']) { const t = localize(n, lang); assert.ok(!/[А-Яа-яЁё]/.test(t.title + t.body.replace(/«[^»]*»/g, '')), t.body); }
 });
