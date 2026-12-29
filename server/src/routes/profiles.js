@@ -7,7 +7,7 @@ import { withoutDoctors } from '../catalog.js';
 import { diplomaEdu } from './diplomas.js';
 import { audit, tx, HttpError, validateReason, ONLINE } from '../lib.js';
 import { sniff } from './hk-messages.js';
-import { AVATAR_URL } from './app-avatar.js';
+import { AVATAR_URL, PUBLIC_AVATAR } from './app-avatar.js';
 import { ORG, orgName, publicBranches } from '../org.js';
 import { readFileSync } from 'node:fs';
 
@@ -142,7 +142,7 @@ export default async function (app) {
               coalesce((SELECT plan_id FROM subscriptions s WHERE s.user_id = p.user_id AND s.effective_at <= now() ORDER BY s.effective_at DESC LIMIT 1), 'free') AS plan,
               (SELECT round(avg(rating)::numeric, 1) FROM reviews r WHERE r.profile_id = p.user_id AND r.status = 'published') AS rating,
               (SELECT count(*)::int FROM reviews r WHERE r.profile_id = p.user_id AND r.status = 'published') AS reviews,
-              p.education || ${diplomaEdu('p', '/api/public/diplomas/')} AS edu_all
+              p.education || ${diplomaEdu('p', '/api/public/diplomas/')} AS edu_all, ${PUBLIC_AVATAR('p.user_id')} AS avatar
          FROM profiles p JOIN users u ON u.id = p.user_id WHERE lower(p.nick) = lower($1) AND p.published AND u.status = 'active' AND u.is_open`, [req.params.nick])).rows[0];
     if (!p) throw new HttpError(404, 'not_found');
     const m = await media(db, p.user_id);
@@ -150,9 +150,9 @@ export default async function (app) {
       `SELECT dp.user_id AS id, dp.nick, hk_dr_name(u.display_name) AS name, dp.specialty, dp.experience_years, u.city, dp.verified, dp.celebrity,
               coalesce((SELECT plan_id FROM subscriptions x WHERE x.user_id = dp.user_id AND x.effective_at <= now() ORDER BY x.effective_at DESC LIMIT 1), 'free') AS plan,
               (SELECT round(avg(rating)::numeric, 1) FROM reviews r WHERE r.profile_id = dp.user_id AND r.status = 'published') AS rating,
-              (SELECT id FROM profile_media m WHERE m.profile_id = dp.user_id AND m.kind = 'avatar' ORDER BY pos, created_at LIMIT 1) AS avatar_id
+              ${PUBLIC_AVATAR('dp.user_id')} AS avatar
          FROM clinic_staff s JOIN profiles dp ON dp.user_id = s.doctor_id JOIN users u ON u.id = dp.user_id
-        WHERE s.clinic_id = $1 AND dp.published AND u.status = 'active' AND u.is_open ORDER BY u.display_name`, [p.user_id])).rows.map(({ id, avatar_id, rating, ...r }) => ({ ...r, rating: rating ? Number(rating) : null, avatar: avatar_id ? `/api/public/profile-media/${avatar_id}` : null })) : [];
+        WHERE s.clinic_id = $1 AND dp.published AND u.status = 'active' AND u.is_open ORDER BY u.display_name`, [p.user_id])).rows.map(({ id, rating, ...r }) => ({ ...r, rating: rating ? Number(rating) : null })) : [];
     // Врач видит медцентры, которые добавили его в свой список: они показываются как место работы.
     const clinics = p.kind === 'doctor' ? (await db.query(
       `SELECT cp.nick, u.display_name AS name, u.city, cp.address
@@ -164,7 +164,7 @@ export default async function (app) {
     return { kind: p.kind, org: p.org, nick: p.nick, name: p.display_name, demo: p.demo, plan: p.plan, verified: p.verified, celebrity: p.celebrity, specialty: p.specialty, specialtiesExtra: p.specialties_extra || [], city: p.city, cityInAddress: cityInside(p.address, p.city), experienceYears: p.experience_years,
       bio: p.bio, address: p.address, phone: p.kind === 'clinic' ? p.public_phone : null, hours: p.hours, languages: p.languages, education: p.edu_all, services: p.services,
       rating: p.rating ? Number(p.rating) : null, reviewsCount: p.reviews, reviews,
-      avatar: m.find((x) => x.kind === 'avatar')?.url ?? null, gallery: m.filter((x) => x.kind === 'gallery').map((x) => x.url), staff, clinics, branches: p.kind === 'clinic' ? await publicBranches(db, p.user_id) : [] };
+      avatar: p.avatar, gallery: m.filter((x) => x.kind === 'gallery').map((x) => x.url), staff, clinics, branches: p.kind === 'clinic' ? await publicBranches(db, p.user_id) : [] };
   });
   // HTML страницы /ник с превью ссылки (og:*). Сам профиль страница по-прежнему берёт из /public/profile/:nick.
   app.get('/public/page/:nick', { config: { rateLimit: { max: 300, timeWindow: '1 minute' } }, schema: { params: { type: 'object', properties: { nick: { type: 'string', maxLength: 64 } } } } }, async (req, reply) => {
@@ -175,8 +175,7 @@ export default async function (app) {
     const nick = /^[A-Za-z0-9_.]{3,30}$/.test(req.params.nick) ? req.params.nick : null;
     const p = nick && (await db.query(
       `SELECT p.kind, ${ORG('u')} AS org, p.nick, p.specialty, p.bio, u.id AS uid, u.display_name, u.city, u.demo,
-              (SELECT id FROM profile_media m WHERE m.profile_id = p.user_id AND m.kind = 'avatar' ORDER BY pos, created_at LIMIT 1) AS avatar_id,
-              (SELECT extract(epoch FROM ua.updated_at)::bigint FROM user_avatars ua WHERE ua.user_id = p.user_id) AS ua_v
+              ${PUBLIC_AVATAR('p.user_id')} AS avatar
          FROM profiles p JOIN users u ON u.id = p.user_id WHERE lower(p.nick) = lower($1) AND p.published AND u.status = 'active' AND u.is_open`, [nick])).rows[0];
     if (!p) return html;
     const name = p.display_name || 'HealKap';
@@ -184,8 +183,7 @@ export default async function (app) {
     const desc = (p.bio ? String(p.bio).replace(/\s+/g, ' ').trim().slice(0, 180) : '') || `${what}. ${{ pharmacy: 'Товары', lab: 'Анализы и цены' }[p.org] || 'Запись на приём'}, отзывы и чат в HealKap.`;
     const url = `${app.cfg.origin}/${p.nick}`;
     // Та же аватарка, что в приложении: фото страницы профиля, иначе фото, которое человек поставил себе в приложении.
-    const img = p.avatar_id ? `${app.cfg.origin}/api/public/profile-media/${p.avatar_id}`
-      : p.ua_v ? `${app.cfg.origin}/api/public/user-avatar/${p.uid}?v=${p.ua_v}` : `${app.cfg.origin}/p/app/assets/icons/heart-share.jpg`;
+    const img = app.cfg.origin + (p.avatar || '/p/app/assets/icons/heart-share.jpg');
     if (p.demo) reply.header('X-Robots-Tag', 'noindex');   // вымышленные врачи не попадают в поисковики
     const meta = [
       ...(p.demo ? ['<meta name="robots" content="noindex">'] : []),
