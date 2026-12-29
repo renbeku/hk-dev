@@ -146,9 +146,9 @@ class MainActivity : FragmentActivity() {
         // Панель, как на сайте, остаётся и на страницах. Её нет там, где внизу своя кнопка или строка ввода.
         val page = Nav.stack.lastOrNull(); val here = if (page is Route.Person) -1 else Nav.tab
         if (page == null || page.withBar()) Row(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(horizontal = 26.dp, vertical = 14.dp).fillMaxWidth().height(74.dp).glass(RoundedCornerShape(50), Color(0xF20B0B0C)).padding(horizontal = 9.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-            val unread = list?.sumOf { it.unread } ?: 0
+            val unread = (list?.sumOf { it.unread } ?: 0) + Hk.unreadNotes   // сообщения и уведомления вместе, как на сайте
             listOf(R.drawable.ic_nav_menu to tr("Лента"), R.drawable.ic_nav_search to tr("Поиск"), R.drawable.ic_nav_grid to tr("HealMarket"), R.drawable.ic_nav_chat to tr("Сообщения"), R.drawable.ic_nav_user to tr("Профиль и настройки")).forEachIndexed { i, (ic, t) ->
-                Box(Modifier.size(70.dp, 58.dp).tap(label = t) { Nav.tab(i) }, Alignment.Center) { Ic(ic, 34.dp, if (here == i) Blue else White); if (i == 3 && unread > 0) Count(unread, Modifier.align(Alignment.TopEnd).offset((-9).dp, 5.dp)) }
+                Box(Modifier.size(70.dp, 58.dp).tap(label = t) { Nav.tab(i) }, Alignment.Center) { Ic(ic, 34.dp, if (here == i) Blue else White); if (i == 3 && unread > 0) Count(unread, Modifier.align(Alignment.TopEnd).offset((-9).dp, 5.dp), Red) }
             }
         }
         BackHandler(Nav.stack.isNotEmpty()) { Nav.back() }

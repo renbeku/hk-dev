@@ -39,6 +39,7 @@ import androidx.compose.ui.semantics.CollectionInfo
 import androidx.compose.ui.semantics.collectionInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.abs
@@ -138,11 +139,11 @@ class Gears(private val density: Float, private val calm: Boolean) {
 }
 
 /** Два ряда вверху ленты и поиска: медцентры, под ними врачи. Только тарифы Light и Pro, сначала Pro. */
-@Composable fun People(all: List<JsonElement>) {
+@Composable fun People(all: List<JsonElement>, below: Dp = 24.dp) {
     val now = remember { val t = System.currentTimeMillis(); if (t - turned > 60_000) { turned = t; turn++ }; turn }
     val rows = remember(all) { listOf("clinic", "doctor").map { k -> all.filter { it.str("kind") == k && it.str("plan") in listOf("light", "pro") }.sortedByDescending { it.str("plan") == "pro" }.let { l -> withDemo(l, now) { it.bool("demo") } } }.filter { it.isNotEmpty() } }
     val gears = rememberGears()
-    if (rows.isNotEmpty()) Column(Modifier.padding(bottom = 24.dp), Arrangement.spacedBy(8.dp)) { rows.forEach { list ->
+    if (rows.isNotEmpty()) Column(Modifier.padding(bottom = below), Arrangement.spacedBy(8.dp)) { rows.forEach { list ->
         val clinic = list[0].str("kind") == "clinic"
         Capsules(list, if (clinic) CAPS_CLINICS else CAPS_DOCTORS, { it.text("id") }, gears = gears, order = if (clinic) 0 else 1) { d -> Row(Modifier.tap { Nav.go(Route.Person(d.text("id"))) }.glass(Pill).padding(6.dp, 5.dp, 17.dp, 5.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             Avatar(d.title(), d.str("thumb")?.ifEmpty { null } ?: d.str("avatar"), 36.dp, true); Column { Txt(d.title(), 15.sp, weight = FontWeight.SemiBold, lines = 1); Txt(tr(if (clinic) (if (d.center()) d.text("city").ifEmpty { "Медцентр" } else orgName(d.str("org"))) else d.text("specialty").ifEmpty { "Врач" }), 13.sp, Muted, lines = 1) }

@@ -73,7 +73,7 @@ private fun JsonElement.photo(i: Int = 0) = (list("photos").getOrNull(i) as? Jso
     val promo = remember(all) { all.filter { it.bool("promo") }.groupBy { it.at("seller").str("uid") }.values.flatMap { it.take(3) }.toSet().let { keep -> all.filter { it in keep } } }   // не больше трёх от одного продавца, как на сайте
     LazyVerticalGrid(GridCells.Fixed(2), Modifier.fillMaxSize(), contentPadding = PaddingValues(14.dp, 0.dp, 14.dp, 130.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item(span = { GridItemSpan(2) }) { Box(Modifier.wide()) { Top(tr("HealMarket"), false) {
-            Bell(); IconBtn(R.drawable.ic_filter, tr("Категории"), color = if (cat.isEmpty() && sort == "new") White else Blue) { filter = true }
+            IconBtn(R.drawable.ic_filter, tr("Категории"), color = if (cat.isEmpty() && sort == "new") White else Blue) { filter = true }
             if (!Hk.pro) IconBtn(if (liked) R.drawable.ic_heartf else R.drawable.ic_heart, tr("Избранные товары"), color = if (liked) Red else White, dot = Cart.favs.count { f -> all.any { it.str("id") == f } }) { liked = !liked }
             IconBtn(R.drawable.ic_bag, tr("Корзина"), dot = Cart.qty.values.sum()) { Nav.go(Route.Cart) }
         } } }
