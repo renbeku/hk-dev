@@ -51,18 +51,18 @@ test('отделения: создание, врач только в одном,
   await unlock(O);
 });
 
-test('сотрудник отделения: без отделения не сохранить, переписка и уведомления ему закрыты', async () => {
+test('сотрудник отделения: без отделения не сохранить, уведомления ему закрыты, переписку включает владелец', async () => {
   const m = { name: 'Заведующий', position: 'Заведующий', role: 'custom', permissions: ALL };
   bad(await O.post(A + '/members', { ...m, reach: 'departments' }), 400, 'department_required');
   bad(await O.post(A + '/members', { ...m, reach: 'departments', departmentIds: [clinic] }), 404, 'department_not_found');
   bad(await O.post(A + '/members', { ...m, reach: 'own' }), 400);
   hId = good(await O.post(A + '/members', { ...m, reach: 'departments', departmentIds: [heart] })).id;
   await db.query("UPDATE clinic_members SET post = 'head' WHERE id = $1", [hId]);   // график врачей меняет заведующий, а не «другая должность»
-  assert.deepEqual((await row(hId)).permissions.filter((p) => ['chats', 'notices'].includes(p)), []);
+  assert.deepEqual((await row(hId)).permissions.filter((p) => ['chats', 'notices'].includes(p)), ['chats']);
   H = await join(clinic, hId, 'Кардиология', O);
   const me = good(await H.get(A + '/me')).member; assert.deepEqual([me.reach, me.departments, me.bounded], ['departments', ['Кардиология'], true]);
   await db.query(`UPDATE clinic_members SET permissions = $2 WHERE id = $1`, [hId, ALL]);   // даже если право попало в базу мимо проверки
-  for (const u of ['/chats', '/notifications', '/schedule/calendar', '/clinic/departments', '/clinic/members']) bad(await H.get('/clinic/api/app' + u), 403, 'missing_permission');
+  for (const u of ['/notifications', '/schedule/calendar', '/clinic/departments', '/clinic/members']) bad(await H.get('/clinic/api/app' + u), 403, 'missing_permission');
   bad(await H.post(`/clinic/api/app/appointments/${aS}/cancel`), 403, 'missing_permission');
   bad(await H.post('/clinic/api/app/schedule/blocks', { at: at('10:00'), on: true }), 403, 'missing_permission');
 });
@@ -139,11 +139,11 @@ test('врач ушёл из медцентра: вместе с ним исче
   good(await O.post(`${A}/members/${id}/dismiss`)); good(await O.patch(`${A}/departments/${surg}`, { doctorIds: [dS] }));
 });
 
-test('смена границы: переписку забирают вместе с ключом, набор прав её не возвращает, архив только пустой', async () => {
+test('смена границы и набор прав переписку не включают и не забирают, архив только пустой', async () => {
   roleId = good(await O.post(A + '/roles', { name: 'Старший', permissions: ['appts.view', 'chats'] })).id;
-  const id = good(await O.post(A + '/members', { name: 'Старший', role: 'custom', roleId })).id; assert.deepEqual((await row(id)).permissions, ['appts.view', 'chats']);
-  good(await O.patch(`${A}/members/${id}`, { reach: 'departments', departmentIds: [surg] })); assert.deepEqual((await row(id)).permissions, ['appts.view']);
-  good(await O.put(`${A}/roles/${roleId}`, { name: 'Старший', permissions: ['appts.view', 'chats', 'patients'] })); assert.deepEqual((await row(id)).permissions, ['appts.view', 'patients']);
+  const id = good(await O.post(A + '/members', { name: 'Старший', role: 'custom', roleId })).id; assert.deepEqual((await row(id)).permissions, ['appts.view']); good(await O.patch(`${A}/members/${id}`, { permissions: ['appts.view', 'chats'] }));
+  good(await O.patch(`${A}/members/${id}`, { reach: 'departments', departmentIds: [surg] })); assert.deepEqual((await row(id)).permissions, ['appts.view', 'chats']);
+  good(await O.put(`${A}/roles/${roleId}`, { name: 'Старший', permissions: ['appts.view', 'patients'] })); assert.deepEqual((await row(id)).permissions, ['appts.view', 'patients', 'chats']);
   bad(await O.post(`${A}/departments/${surg}/archive`), 409, 'department_in_use');
   good(await O.patch(`${A}/departments/${surg}`, { doctorIds: [] })); bad(await O.post(`${A}/departments/${surg}/archive`), 409, 'department_in_use');
   good(await O.patch(`${A}/members/${id}`, { reach: 'clinic' })); assert.deepEqual((await row(id)).department_ids, []);

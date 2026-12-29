@@ -33,6 +33,7 @@
     "extraResources": [
       { "from": "../clinic", "to": "site/clinic" },
       { "from": "../e2ee.js", "to": "site/e2ee.js" },
+      { "from": "../callsound.js", "to": "site/callsound.js" },
       { "from": "../crop.js", "to": "site/crop.js" },
       { "from": "../crop.css", "to": "site/crop.css" },
       { "from": "../assets/badges/free.png", "to": "site/assets/badges/free.png" },

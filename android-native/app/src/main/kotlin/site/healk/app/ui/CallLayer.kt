@@ -29,7 +29,7 @@ import org.webrtc.VideoTrack
     LaunchedEffect(Calls.answerSoon, ringing) { if (Calls.answerSoon && ringing) answer() }
     var bare by remember { mutableStateOf(false) }; val video = Calls.remoteOn && Calls.remote != null && talk
     val view = androidx.compose.ui.platform.LocalView.current; DisposableEffect(Unit) { view.keepScreenOn = true; onDispose { view.keepScreenOn = false } }
-    BackHandler { }
+    BackHandler { Calls.close() }
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF10243C), Color.Black, Color.Black))).tap(label = null) { if (video) bare = !bare }) {
         if (video) Screen(Calls.remote, false, Modifier.fillMaxSize()) else if (Calls.camera && !talk) Screen(Calls.local, Calls.front, Modifier.fillMaxSize())
         if (Calls.camera && talk) Box(Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(14.dp).size(108.dp, 156.dp).clip(RoundedCornerShape(22.dp))) { Screen(Calls.local, Calls.front, Modifier.fillMaxSize(), true) }
@@ -37,6 +37,8 @@ import org.webrtc.VideoTrack
             Column(Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = if (video) 18.dp else 90.dp, start = 24.dp, end = if (Calls.camera && talk) 130.dp else 24.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                 if (!video && !(Calls.camera && !talk)) { Avatar(c.name, c.avatar, 132.dp, c.hk); Gap(20.dp) }
                 Txt(c.name, if (video) 18.sp else 26.sp, weight = FontWeight.Bold, align = TextAlign.Center, lines = 2); Gap(4.dp); Txt(if (talk) mmss(Calls.seconds) else Calls.note, 16.sp, Color(0xCCFFFFFF), align = TextAlign.Center)
+                if (Calls.phones.isNotEmpty()) { Gap(22.dp); Txt(tr("Можно позвонить по телефону"), 16.sp, Color(0xCCFFFFFF), align = TextAlign.Center); Gap(6.dp) }
+                Calls.phones.forEach { (branch, phone) -> Gap(10.dp); Row(Modifier.widthIn(max = 300.dp).fillMaxWidth().tap(label = tr("Позвонить")) { link("tel:" + phone.filter { it.isDigit() || it == '+' }) }.clip(RoundedCornerShape(29.dp)).background(Color(0x33FFFFFF)).heightIn(min = 58.dp).padding(horizontal = 20.dp, vertical = 10.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) { Ic(R.drawable.ic_phonef, 22.dp, Color(0xFF27EC43)); Column { if (branch.isNotEmpty()) Txt(branch, 13.sp, Color(0xB3FFFFFF), lines = 2); Txt(phone, 17.sp, weight = FontWeight.SemiBold) } } }
             }
             Column(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 34.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                 if (ringing) Row(Modifier.fillMaxWidth(), Arrangement.SpaceEvenly) { Big(R.drawable.ic_end, tr("Отклонить"), RedBtn) { Calls.hangup() }; Big(R.drawable.ic_phonef, tr("Ответить"), Color(0xFF1FA834)) { answer() } }
@@ -48,7 +50,7 @@ import org.webrtc.VideoTrack
                         Big(if (Calls.muted) R.drawable.ic_c_mic_off else R.drawable.ic_c_mic, tr("Микрофон"), if (Calls.muted) White else Color(0x33FFFFFF), if (Calls.muted) Color.Black else White, 62) { Calls.mute() }
                     }
                     Gap(26.dp); Big(R.drawable.ic_end, tr("Завершить"), RedBtn) { Calls.hangup() }
-                }
+                } else if (Calls.phones.isNotEmpty()) Big(R.drawable.ic_end, tr("Закрыть"), RedBtn) { Calls.close() }
             }
         }
     }
