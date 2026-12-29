@@ -1781,4 +1781,7 @@ export default [
   ["Стереть навсегда?", "Erase for good?", "Ջնջե՞լ ընդմիշտ"],
   ["{1}: карточка сотрётся вместе с записями и приёмами. Вернуть их нельзя.", "{1}: the card will be erased together with appointments and visits. They cannot be restored.", "{1}․ քարտը կջնջվի գրանցումների և ընդունելությունների հետ միասին։ Դրանք հնարավոր չէ վերականգնել։"],
   ["Срок хранения по закону закончился", "The retention period set by law has ended", "Օրենքով սահմանված պահպանման ժամկետն ավարտվել է"],
+  ["Скрыта: нет врача", "Hidden: no doctor", "Թաքցված է՝ բժիշկ չկա"],
+  ["Врачи, которые оказывали эту услугу, больше не работают в медцентре. Пока не отмечены другие, она скрыта от пациентов и из записи", "The doctors who provided this service no longer work at the medical center. Until others are ticked, it is hidden from patients and from booking", "Այս ծառայությունը մատուցող բժիշկներն այլևս չեն աշխատում բժշկական կենտրոնում։ Քանի դեռ ուրիշները նշված չեն, այն թաքցված է պացիենտներից և գրանցումից"],
+  ["Запись не подтверждали. Её можно перенести или отменить", "The appointment was not confirmed. It can be moved or cancelled", "Գրանցումը չի հաստատվել։ Այն կարելի է տեղափոխել կամ չեղարկել"],
 ];
