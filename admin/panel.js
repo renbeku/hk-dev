@@ -19,7 +19,7 @@ const ERR = {
   no_photo: 'Фото ещё не загружено.', future_month: 'Этот месяц ещё не наступил, оклад за него начислить нельзя.', owner_title: 'Имя супер админа меняется в поле «Имя в шапке».', no_changes: 'Изменений нет.',
   not_pending: 'Отзыв уже проверен.',
   staff_only: 'Это может только руководитель персонала.', head_only_owner: 'Главными админами управляет только супер админ.', not_self: 'Себе это изменить нельзя.', head_has_all: 'У главного админа и так все права.', already_head: 'Уже главный админ.', admins_only: 'Только для админов.', chat_disabled: 'Чат команды выключен.', chat_banned: 'Вам запрещено писать в чат.', chat_forbidden: 'Этот чат вам недоступен.',
-  nothing_to_approve: 'Товар уже проверен.', nothing_to_reject: 'Товар уже проверен.', not_published: 'Товар не в продаже.', not_blocked: 'Товар не заблокирован.',
+  content_changed: 'Автор изменил содержимое, пока его проверяли. Посмотрите новую версию и решите ещё раз.', nothing_to_approve: 'Товар уже проверен.', nothing_to_reject: 'Товар уже проверен.', not_published: 'Товар не в продаже.', not_blocked: 'Товар не заблокирован.',
   login_taken: 'Этот логин уже занят.', login_reserved: 'Этот логин служебный, его занять нельзя.', bad_login: 'Логин: от 3 до 16 символов, латиница, цифры и _.',
   phone_taken: 'Этот телефон уже у другого аккаунта.', email_taken: 'Эта почта уже у другого аккаунта с той же ролью.', email_unreadable: 'Почта в заявке не открывается. Отклоните заявку и попросите отправить её снова.', bad_birth: 'Проверьте дату рождения.', nothing_to_change: 'Вы ничего не изменили.', sex_patient_only: 'Пол указывается только у пациента.',
   fs_not_found: 'Файл или папка не найдены.', fs_denied: 'Нет прав на это действие.', fs_exists: 'Файл или папка с таким именем уже есть.', fs_bad_name: 'Недопустимое имя.',
@@ -1681,7 +1681,7 @@ const DEL_ACT = {
 };
 async function pgModeration(el) {
   const owner = state.me.role === 'superadmin', has = (p) => owner || state.me.permissions.includes(p);
-  const tabs = [['registrations', 'Регистрации', 'verify_review'], ['changes', 'Изменения данных', 'verify_review'], ['diplomas', 'Дипломы', 'verify_review'], ['workplaces', 'Место работы', 'verify_review'], ['posts', 'Посты', 'moderate'], ['market', 'Маркетплейс', 'moderate'], ['reviews', 'Отзывы', 'moderate'], ['complaints', 'Жалобы', 'complaints'], ['profiles', 'Профили', 'verify_review'], ['deletion', 'Удаление данных', null]].filter(([, , p]) => (p ? has(p) : owner));
+  const tabs = [['registrations', 'Регистрации', 'verify_review'], ['changes', 'Изменения данных', 'verify_review'], ['diplomas', 'Дипломы', 'verify_review'], ['workplaces', 'Место работы', 'verify_review'], ['posts', 'Посты', 'moderate'], ['market', 'HealMarket', 'moderate'], ['reviews', 'Отзывы', 'moderate'], ['complaints', 'Жалобы', 'complaints'], ['profiles', 'Профили', 'verify_review'], ['deletion', 'Удаление данных', null]].filter(([, , p]) => (p ? has(p) : owner));
   if (!tabs.length) { el.append(h('p', { class: 'muted' }, 'У вас нет прав модерации.')); return; }
   state.sub = tabs.find((t) => t[0] === state.sub) ? state.sub : tabs[0][0];
   el.append(h('div', { class: 'tabsub' }, tabs.map(([id, t]) => h('button', { class: 'chip ' + (state.sub === id ? 'on' : ''), onclick: () => { state.sub = id; reload(); } }, t))));
@@ -1719,10 +1719,10 @@ async function pgModeration(el) {
             return Object.entries(d.page).map(([k, v]) => line(L[k] || k, txt(k, now[k]), txt(k, v) || '(пусто)'));
           })() : []),
           r.remove_photo ? h('div', { class: 'reg-line' }, h('span', { class: 'muted' }, 'Фото'), h('b', {}, 'убрать фото')) : null),
-        r.has_photo ? h('div', { style: 'margin:8px 0' }, h('span', { class: 'muted' }, 'Новое фото'), h('img', { src: `${BASE}/api/panel/profile-changes/${r.id}/photo`, alt: 'Новое фото', style: 'display:block;width:120px;height:120px;object-fit:cover;border-radius:50%;margin-top:6px' })) : null,
+        r.has_photo ? h('div', { style: 'margin:8px 0' }, h('span', { class: 'muted' }, 'Новое фото'), h('img', { src: `${BASE}/api/panel/profile-changes/${r.id}/photo?v=${r.version}`, alt: 'Новое фото', style: 'display:block;width:120px;height:120px;object-fit:cover;border-radius:50%;margin-top:6px' })) : null,
         h('div', { class: 'row two' },
-          h('button', { class: 'btn primary', onclick: async () => { const ok = await confirmModal('Одобрить изменения?', `Данные «${r.display_name || ''}» изменятся в приложении и на странице.`, 'Одобрить').catch(() => null); if (ok) act(() => api('POST', `/profile-changes/${r.id}/approve`, {}), 'Изменения одобрены').then(reload); } }, 'Одобрить'),
-          h('button', { class: 'btn', onclick: async () => { const reason = await askReason('Отклонить изменения', 'Причину человек увидит в приложении.', { danger: true, okLabel: 'Отклонить' }); if (reason) act(() => api('POST', `/profile-changes/${r.id}/reject`, { reason }), 'Изменения отклонены').then(reload); } }, 'Отклонить')));
+          h('button', { class: 'btn primary', onclick: async () => { const ok = await confirmModal('Одобрить изменения?', `Данные «${r.display_name || ''}» изменятся в приложении и на странице.`, 'Одобрить').catch(() => null); if (ok) act(() => api('POST', `/profile-changes/${r.id}/approve`, { version: r.version }), 'Изменения одобрены').then(reload); } }, 'Одобрить'),
+          h('button', { class: 'btn', onclick: async () => { const reason = await askReason('Отклонить изменения', 'Причину человек увидит в приложении.', { danger: true, okLabel: 'Отклонить' }); if (reason) act(() => api('POST', `/profile-changes/${r.id}/reject`, { version: r.version, reason }), 'Изменения отклонены').then(reload); } }, 'Отклонить')));
     })) : h('p', { class: 'muted' }, 'Заявок на изменение данных нет'));
   } else if (state.sub === 'diplomas') {
     // Дипломы и сертификаты, которые врачи и медцентры загрузили сами: одобренный появляется на их странице вместе с фото.
@@ -1774,10 +1774,10 @@ async function pgModeration(el) {
           JSON.stringify(dr.photos) !== JSON.stringify(p.photos) ? h('div', {}, h('div', { class: 'muted' }, 'Фото после изменений'), h('div', { class: 'mk-phs' }, dr.photos.map(photo))) : null) : null,
         h('div', { class: 'row two' },
           state.mk === 'queue' ? [
-            h('button', { class: 'btn primary', onclick: async () => { const ok = await confirmModal(dr ? 'Одобрить изменения?' : 'Опубликовать товар?', dr ? 'Покупатели увидят новую версию.' : `«${p.title}» появится в маркетплейсе.`, 'Одобрить').catch(() => null); if (ok) act(() => api('POST', `/market/${p.id}/approve`, {}), dr ? 'Изменения одобрены' : 'Товар опубликован').then(reload); } }, 'Одобрить'),
-            h('button', { class: 'btn', onclick: async () => { const reason = await askReason(dr ? 'Отклонить изменения' : 'Отклонить товар', 'Причину продавец увидит в приложении. ' + (dr ? 'Останется прежняя версия.' : 'Он сможет исправить и отправить снова.'), { danger: true, okLabel: 'Отклонить' }); if (reason) act(() => api('POST', `/market/${p.id}/reject`, { reason }), 'Отклонено').then(reload); } }, 'Отклонить')]
+            h('button', { class: 'btn primary', onclick: async () => { const ok = await confirmModal(dr ? 'Одобрить изменения?' : 'Опубликовать товар?', dr ? 'Покупатели увидят новую версию.' : `«${p.title}» появится в HealMarket.`, 'Одобрить').catch(() => null); if (ok) act(() => api('POST', `/market/${p.id}/approve`, { version: p.version }), dr ? 'Изменения одобрены' : 'Товар опубликован').then(reload); } }, 'Одобрить'),
+            h('button', { class: 'btn', onclick: async () => { const reason = await askReason(dr ? 'Отклонить изменения' : 'Отклонить товар', 'Причину продавец увидит в приложении. ' + (dr ? 'Останется прежняя версия.' : 'Он сможет исправить и отправить снова.'), { danger: true, okLabel: 'Отклонить' }); if (reason) act(() => api('POST', `/market/${p.id}/reject`, { version: p.version, reason }), 'Отклонено').then(reload); } }, 'Отклонить')]
           : p.status === 'published' ? h('button', { class: 'btn', onclick: async () => { const reason = await askReason('Заблокировать товар', 'Товар пропадёт из витрины. Продавец увидит причину и сможет исправить товар, и он снова уйдёт на проверку.', { danger: true, okLabel: 'Заблокировать' }); if (reason) act(() => api('POST', `/market/${p.id}/block`, { reason }), 'Товар заблокирован').then(reload); } }, 'Заблокировать')
-          : p.status === 'blocked' ? h('button', { class: 'btn', onclick: async () => { const reason = await askReason('Снять блокировку', 'Товар вернётся в витрину в прежнем виде.', { okLabel: 'Снять блокировку' }); if (reason) act(() => api('POST', `/market/${p.id}/unblock`, { reason }), 'Блокировка снята').then(reload); } }, 'Снять блокировку') : null));
+          : p.status === 'blocked' ? h('button', { class: 'btn', onclick: async () => { const reason = await askReason('Снять блокировку', 'Товар вернётся в витрину в прежнем виде.', { okLabel: 'Снять блокировку' }); if (reason) act(() => api('POST', `/market/${p.id}/unblock`, { version: p.version, reason }), 'Блокировка снята').then(reload); } }, 'Снять блокировку') : null));
     })) : h('p', { class: 'muted' }, state.mk === 'queue' ? 'Товаров на проверке нет' : 'Пусто'));
   } else if (state.sub === 'posts') {
     // Посты врачей и медцентров: в ленту попадают только после одобрения; опубликованный можно снять с причиной.
@@ -1786,7 +1786,7 @@ async function pgModeration(el) {
     const rows = await api('GET', '/posts?status=' + state.pst);
     el.append(h('div', { class: 'tabsub' }, F.map(([id, t]) => h('button', { class: 'chip ' + (state.pst === id ? 'on' : ''), onclick: () => { state.pst = id; reload(); } }, t))));
     el.append(note('Проверьте, что в посте нет данных пациентов, рекламы рецептурных лекарств, обещаний гарантированного излечения и чужих фото. Кому доступны посты, задаёт тариф.'));
-    const decide = (r, act_, title, text, ok, danger) => async () => { const reason = await askReason(title, text, { danger, okLabel: ok }); if (reason) act(() => api('POST', `/posts/${r.id}/${act_}`, { reason }), 'Готово').then(reload); };
+    const decide = (r, act_, title, text, ok, danger) => async () => { const reason = await askReason(title, text, { danger, okLabel: ok }); if (reason) act(() => api('POST', `/posts/${r.id}/${act_}`, { version: r.version, reason }), 'Готово').then(reload); };
     el.append(rows.length ? h('div', { class: 'list reg-list' }, rows.map((r) => h('div', { class: 'card reg-card' },
       h('div', { class: 'row sp', style: 'flex-wrap:nowrap;gap:10px' },
         h('span', { style: 'min-width:0' }, h('b', { style: 'display:block;overflow-wrap:anywhere' }, r.name || ''), h('small', { class: 'muted' }, (r.role === 'clinic' ? 'Медцентр' : 'Врач') + (r.login ? ' · @' + r.login : '') + ' · ' + fmt(r.publishedAt || r.submittedAt))),
@@ -1797,7 +1797,7 @@ async function pgModeration(el) {
       r.note ? h('div', { class: 'reg-line' }, h('span', { class: 'muted' }, 'Причина'), h('span', {}, r.note)) : null,
       h('div', { class: 'row two' },
         r.status === 'pending' ? [
-          h('button', { class: 'btn primary', disabled: !r.plan || !r.active, onclick: async () => { const ok = await confirmModal('Опубликовать пост?', 'Он появится в общей ленте и на странице автора.', 'Опубликовать').catch(() => null); if (ok) act(() => api('POST', `/posts/${r.id}/approve`, {}), 'Опубликовано').then(reload); } }, 'Одобрить'),
+          h('button', { class: 'btn primary', disabled: !r.plan || !r.active, onclick: async () => { const ok = await confirmModal('Опубликовать пост?', 'Он появится в общей ленте и на странице автора.', 'Опубликовать').catch(() => null); if (ok) act(() => api('POST', `/posts/${r.id}/approve`, { version: r.version }), 'Опубликовано').then(reload); } }, 'Одобрить'),
           h('button', { class: 'btn', onclick: decide(r, 'reject', 'Отклонить пост', 'Причину увидит автор. Он сможет исправить пост и отправить его снова.', 'Отклонить', true) }, 'Отклонить')]
           : r.status === 'published' ? h('button', { class: 'btn', onclick: decide(r, 'block', 'Снять пост', 'Пост пропадёт из ленты, автор увидит причину.', 'Снять', true) }, 'Снять с публикации')
           : r.status === 'blocked' ? h('button', { class: 'btn', onclick: decide(r, 'unblock', 'Вернуть пост', 'Пост снова появится в ленте.', 'Вернуть', false) }, 'Вернуть в ленту') : null)))) : h('p', { class: 'muted' }, state.pst === 'pending' ? 'Постов на проверке нет' : 'Пусто'));
@@ -2725,7 +2725,7 @@ async function currencyCard() {
       box.replaceChildren(...cs.map((c) => field(`Курс: сколько ${CUR[c][0]} в 1 ${CUR[to.value][0]}`, inp[c])), ...(cs.some((c) => n(d.salaries, c)) ? [h('label', { class: 'chk' }, sal, 'Перевести и оклады')] : []));
     };
     to.onchange = fill; fill();
-    const v = await formModal('Валюта маркетплейса и зарплат', [field('Валюта новых товаров и окладов', to), box, h('p', { class: 'muted' }, 'Сами по себе числа не пересчитываются. Чтобы перевести действующие цены, введите курс: дальше покажем, что было и что станет. Оформленные заказы и начисленные зарплаты останутся в прежней валюте.')], 'Далее', () => {
+    const v = await formModal('Валюта HealMarket и зарплат', [field('Валюта новых товаров и окладов', to), box, h('p', { class: 'muted' }, 'Сами по себе числа не пересчитываются. Чтобы перевести действующие цены, введите курс: дальше покажем, что было и что станет. Оформленные заказы и начисленные зарплаты останутся в прежней валюте.')], 'Далее', () => {
       const rates = {};
       for (const c of d.all) { const s = inp[c].value.trim().replace(/\s/g, '').replace(',', '.'); if (c === to.value || !s || !inp[c].isConnected) continue; if (!(+s > 0)) throw new Error('Укажите курс числом'); rates[c] = +s; }
       return { to: to.value, rates, salaries: sal.isConnected && sal.checked };
@@ -2741,7 +2741,7 @@ async function currencyCard() {
       p.count > p.items.length ? h('p', { class: 'muted' }, `Показаны первые ${p.items.length} из ${p.count}`) : null, field('Причина (попадёт в журнал)', why)].filter(Boolean), 'Подтвердить', () => { if (why.value.trim().length < 3) throw new Error('Укажите причину'); return why.value.trim(); });
     if (ok && await act(() => api('PUT', '/settings/currency', { ...v, check: p.check, reason: ok }), 'Сохранено')) reload();
   };
-  return block('Валюта', { desc: 'Маркетплейс и зарплаты персонала. У услуг медцентров и подписок валюта своя.', actions: [btnP(other.length ? 'Сменить или перевести цены' : 'Сменить', change),
+  return block('Валюта', { desc: 'HealMarket и зарплаты персонала. У услуг медцентров и подписок валюта своя.', actions: [btnP(other.length ? 'Сменить или перевести цены' : 'Сменить', change),
     last ? btnS('Отменить последнюю смену', async () => {
       const r = await askReason('Отменить последнюю смену', 'Вернутся прежняя валюта и прежние суммы. Цены, которые продавцы успели поправить сами, останутся как есть.', { danger: true, okLabel: 'Отменить смену' });
       const x = r && await act(() => api('POST', '/settings/currency/revert', { id: last.id, reason: r })); if (x) { toast(x.skipped ? `Возвращено: ${x.items}. Поправлены вручную и не тронуты: ${x.skipped}` : `Возвращено: ${x.items}`); reload(); }
@@ -2764,7 +2764,7 @@ async function pgPlatform(el) {
   el.append(...maintCard(s, reload));
   // Функции платформы: переключатель включён — функция работает, выключен — функция временно отключена для всех.
   // Сохраняется сразу при переключении (без кнопки «Сохранить»); при ошибке переключатель возвращается назад.
-  const FEATURE_RU = { 'feed.publish': 'Посты врачей и медцентров в ленте', 'marketplace.publish': 'Публикация в маркетплейсе', 'capsule.priority': 'Приоритет в бегущей строке капсул', booking: 'Запись на приём', stats: 'Статистика', 'profile.extended': 'Расширенный профиль' };
+  const FEATURE_RU = { 'feed.publish': 'Посты врачей и медцентров в ленте', 'marketplace.publish': 'Публикация в HealMarket', 'capsule.priority': 'Приоритет в бегущей строке капсул', booking: 'Запись на приём', stats: 'Статистика', 'profile.extended': 'Расширенный профиль' };
   const feats = ['marketplace.publish', 'feed.publish', 'capsule.priority', 'booking', 'stats', 'profile.extended'];
   let offNow = [...s.disabledFeatures];
   const inputs = feats.map((k) => {
@@ -2874,7 +2874,7 @@ const ACTION_RU = {
   'profile.change_request': 'Заявка на изменение данных', 'profile.change_approve': 'Изменение данных одобрено', 'profile.change_reject': 'Изменение данных отклонено', 'review.delete': 'Отзыв удалён', 'hk.post.delete': 'Публикация HealKap удалена', 'workplace.request': 'Заявка на место работы', 'workplace.remove': 'Место работы убрано',
   'deletion.received': 'Заявка на удаление данных', 'deletion.transition': 'Статус заявки на удаление', 'stats.report': 'Выгружен отчёт', 'audit.export': 'Выгружен журнал',
 };
-const COMPLAINT_RU = { review: 'Отзыв', profile: 'Профиль', message: 'Сообщение', content: 'Публикация', product: 'Товар маркетплейса', user: 'Пользователь' };
+const COMPLAINT_RU = { review: 'Отзыв', profile: 'Профиль', message: 'Сообщение', content: 'Публикация', product: 'Товар HealMarket', user: 'Пользователь' };
 const resultPill = (r) => (r.result === 'ok' ? null : pill(r.result === 'denied' ? 'Отказ' : 'Ошибка', 'red'));
 const actionRu = (a) => ACTION_RU[a] || ACTION_RU[a.replace(/\.[^.]+$/, '')] || a;
 // ---- Запись журнала: строка списка и отдельная страница. Тексты и разбор в audit-view.js ----

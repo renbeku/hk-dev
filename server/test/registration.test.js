@@ -1,7 +1,7 @@
 // Регистрация врачей и медцентров с проверкой модератором и капча при любой регистрации.
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { setup, Client, Authenticator, cli, tokenFrom, solveCaptcha } from './helpers.js';
+import { setup, Client, Authenticator, cli, tokenFrom, solveCaptcha, decide } from './helpers.js';
 import { makeCaptcha } from '../src/captcha.js';
 import { requestEmail, encryptOldRequestEmails } from '../src/request-email.js';
 import { emailOf } from '../src/mail-notify.js';
@@ -173,15 +173,15 @@ test('данные врача меняются только через моде�
   const list = (await S.owner.get('/api/panel/profile-changes')).json;
   const req = list.find((x) => x.user_id === id);
   assert.deepEqual([req.data.name, req.data.city, req.has_photo], ['House Gregory', 'Gyumri', true], 'фото и данные — в одной заявке');
-  assert.equal((await S.owner.post(`/api/panel/profile-changes/${req.id}/approve`, {})).status, 200);
+  assert.equal((await decide(S.owner, 'profile-changes', req.id, 'approve')).status, 200);
   const me = (await D.get('/api/app/me')).json;
   assert.deepEqual([me.name, me.city, me.birth], ['House Gregory', 'Gyumri', '1980-04-02']);
   assert.match(me.photo, /user-avatar/);
   // отклонение с причиной
   await D.post('/api/app/me/profile-change', { city: 'Ванадзор' });
   const r2 = (await S.owner.get('/api/panel/profile-changes')).json.find((x) => x.user_id === id);
-  assert.equal((await S.owner.post(`/api/panel/profile-changes/${r2.id}/reject`, {})).status, 400, 'нужна причина');
-  assert.equal((await S.owner.post(`/api/panel/profile-changes/${r2.id}/reject`, { reason: 'Город не подтверждён' })).status, 200);
+  assert.equal((await decide(S.owner, 'profile-changes', r2.id, 'reject')).status, 400, 'нужна причина');
+  assert.equal((await decide(S.owner, 'profile-changes', r2.id, 'reject', { reason: 'Город не подтверждён' })).status, 200);
   const st = (await D.get('/api/app/me/profile-change')).json.request;
   assert.deepEqual([st.status, st.note], ['rejected', 'Город не подтверждён']);
   assert.equal((await D.get('/api/app/me')).json.city, 'Gyumri');
@@ -198,7 +198,7 @@ test('данные врача меняются только через моде�
   assert.equal(pr.status, 200); assert.equal(pr.json.pending, true);
   assert.notEqual((await pat.get('/api/app/me')).json.name, 'Petrosyan Aram New', 'до одобрения имя прежнее');
   const preq = (await S.owner.get('/api/panel/profile-changes')).json.find((x) => x.role === 'patient');
-  assert.equal((await S.owner.post(`/api/panel/profile-changes/${preq.id}/approve`, {})).status, 200);
+  assert.equal((await decide(S.owner, 'profile-changes', preq.id, 'approve')).status, 200);
   assert.equal((await pat.get('/api/app/me')).json.name, 'Petrosyan Aram New', 'после одобрения имя новое');
   assert.equal((await D.post('/api/app/me/profile-change', { sex: 'Мужской' })).json.error, 'sex_patient_only');
   assert.equal((await pat.get('/api/app/me/education')).status, 403);
@@ -206,7 +206,7 @@ test('данные врача меняются только через моде�
   assert.equal((await D.post('/api/app/me/profile-change', { login: 'pat_one' })).json.error, 'login_taken');
   assert.equal((await D.post('/api/app/me/profile-change', { login: 'dr_house_new' })).status, 200);
   const lreq = (await S.owner.get('/api/panel/profile-changes')).json.find((x) => x.user_id === id);
-  assert.equal((await S.owner.post(`/api/panel/profile-changes/${lreq.id}/approve`, {})).status, 200);
+  assert.equal((await decide(S.owner, 'profile-changes', lreq.id, 'approve')).status, 200);
   assert.equal((await D.get('/api/app/me')).json.login, 'dr_house_new');
   assert.equal((await db.query('SELECT nick FROM profiles WHERE user_id = $1', [id])).rows[0].nick, 'dr_house_new', 'страница переехала на новый ник');
   assert.deepEqual((await D.get('/api/app/me/education')).json, { education: [], verified: false });
@@ -251,7 +251,7 @@ test('врач меняет основную специальность и до�
   assert.deepEqual((await D.get('/api/app/me/specialties')).json.specialties, ['Терапевт'], 'до одобрения — прежние');
   const req = (await S.owner.get('/api/panel/profile-changes')).json.find((x) => x.user_id === id);
   assert.deepEqual(req.specialties, ['Терапевт'], 'модератор видит текущие специальности');
-  assert.equal((await S.owner.post(`/api/panel/profile-changes/${req.id}/approve`, {})).status, 200);
+  assert.equal((await decide(S.owner, 'profile-changes', req.id, 'approve')).status, 200);
   assert.deepEqual((await D.get('/api/app/me/specialties')).json.specialties, ['Кардиолог', 'Терапевт']);
   const pat = new Client(app); await pat.post('/api/app/auth/login', { login: 'pat_edit', password: 'Secret12' });
   const doc = (await pat.get('/api/app/directory')).json.find((x) => x.id === id);
@@ -314,7 +314,7 @@ test('почта в заявках: в базе только шифр, стар�
   const good = (await raw()).data.email, rid = (await raw()).id;
   const put = (v) => db.query(`UPDATE profile_change_requests SET data = jsonb_set(data, '{email}', to_jsonb($2::text)) WHERE id = $1`, [rid, v]);
   await put('s1.AAAA.AAAA');
-  assert.equal((await S.owner.post(`/api/panel/profile-changes/${rid}/approve`, {})).json.error, 'email_unreadable');
+  assert.equal((await decide(S.owner, 'profile-changes', rid, 'approve')).json.error, 'email_unreadable');
   await put(good);
 
   // Записи до шифрования: открытый адрес в обеих таблицах, у аккаунта ещё нет копии для писем
@@ -329,6 +329,6 @@ test('почта в заявках: в базе только шифр, стар�
   assert.equal((await S.owner.get(`/api/panel/accounts/${id}/card`)).json.email, 'dr@example.com', 'карточка у владельца');
   await db.query('UPDATE users SET email_owner_enc = $2 WHERE id = $1', [id, copy]);
 
-  assert.equal((await S.owner.post(`/api/panel/profile-changes/${rid}/approve`, {})).status, 200);
+  assert.equal((await decide(S.owner, 'profile-changes', rid, 'approve')).status, 200);
   assert.equal(await emailOf(db, app.cfg, id), 'new.house@example.com', 'новая почта применена');
 });
