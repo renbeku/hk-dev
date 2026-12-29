@@ -34,12 +34,12 @@ fun allowed(p: String) = ContextCompat.checkSelfPermission(Hk.ctx, p) == Package
 class Picked(val bytes: ByteArray, val name: String, val mime: String)
 
 /** Системный выбор фото: доступ ко всей галерее приложению не нужен. */
-@Composable fun photoPicker(video: Boolean = false, max: Int = 25, onPick: (Picked) -> Unit): () -> Unit {
+@Composable fun photoPicker(video: Boolean = false, max: Int = 25, onPick: suspend (Picked) -> Unit): () -> Unit {
     val l = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { u -> if (u != null) Hk.act { onPick(readFile(u, max)) } }
     return { l.launch(PickVisualMediaRequest(if (video) ActivityResultContracts.PickVisualMedia.ImageAndVideo else ActivityResultContracts.PickVisualMedia.ImageOnly)) }
 }
 
-@Composable fun filePicker(max: Int = 15, onPick: (Picked) -> Unit): () -> Unit {
+@Composable fun filePicker(max: Int = 15, onPick: suspend (Picked) -> Unit): () -> Unit {
     val l = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { u -> if (u != null) Hk.act { onPick(readFile(u, max)) } }
     return { l.launch(arrayOf("*/*")) }
 }

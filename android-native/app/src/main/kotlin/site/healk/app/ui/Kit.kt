@@ -15,6 +15,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.FlowRowScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -60,6 +63,7 @@ import androidx.compose.ui.composed
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -92,11 +96,11 @@ val RedBtn = Color(0xFFC51515)
 val Red = Color(0xFFE70D0D)
 val Green = Color(0xFF27EC43)
 val White = Color.White
-val Muted = Color(0xFF9A9A9F)
+val Muted = Color(0xFF8D8D93)
 val Dim = Color(0xFF6E6E73)
-val Glass = Color(0xFF0B0B0C)
+val Glass = Color(0xFF080809)
 val Hair = Color(0x1FFFFFFF)
-val Card = RoundedCornerShape(26.dp)
+val Card = RoundedCornerShape(25.dp)
 val Pill = RoundedCornerShape(50)
 val Rim = Brush.linearGradient(0f to Color(0x80FFFFFF), .3f to Color(0x24FFFFFF), .7f to Color(0x1AFFFFFF), 1f to Color(0x66FFFFFF))
 val Gold = Brush.sweepGradient(listOf(Color(0xFFFFEAA6), Color(0xFFE3A21F), Color(0xFFFFF3C6), Color(0xFFB5731A), Color(0xFFFFEAA6)))
@@ -115,8 +119,8 @@ fun Modifier.tap(enabled: Boolean = true, label: String? = null, role: Role = Ro
 
 @Composable fun Ic(@DrawableRes id: Int, size: Dp = 22.dp, color: Color = White, desc: String? = null, modifier: Modifier = Modifier) = Icon(painterResource(id), desc, modifier.size(size), tint = color)
 
-@Composable fun IconBtn(@DrawableRes id: Int, desc: String, size: Dp = 42.dp, color: Color = White, fill: Color = Glass, dot: Int = 0, enabled: Boolean = true, onClick: () -> Unit) = Box {
-    Box(Modifier.size(size).alpha(if (enabled) 1f else .4f).tap(enabled, desc, onClick = onClick).glass(CircleShape, fill), Alignment.Center) { Ic(id, size * .5f, color) }
+@Composable fun IconBtn(@DrawableRes id: Int, desc: String, size: Dp = 44.dp, color: Color = White, fill: Color = Glass, dot: Int = 0, enabled: Boolean = true, onClick: () -> Unit) = Box {
+    Box(Modifier.size(size).alpha(if (enabled) 1f else .4f).tap(enabled, desc, onClick = onClick).glass(CircleShape, fill), Alignment.Center) { Ic(id, size * .48f, color) }
     if (dot > 0) Count(dot, Modifier.align(Alignment.TopEnd).offset(4.dp, (-3).dp))
 }
 
@@ -124,10 +128,10 @@ fun Modifier.tap(enabled: Boolean = true, label: String? = null, role: Role = Ro
 
 enum class Kind { BLUE, GLASS, RED }
 
-@Composable fun Btn(text: String, modifier: Modifier = Modifier, kind: Kind = Kind.BLUE, busy: Boolean = false, enabled: Boolean = true, icon: Int? = null, height: Dp = 50.dp, onClick: () -> Unit) =
+@Composable fun Btn(text: String, modifier: Modifier = Modifier, kind: Kind = Kind.BLUE, busy: Boolean = false, enabled: Boolean = true, icon: Int? = null, height: Dp = 56.dp, onClick: () -> Unit) =
     Box(modifier.height(height).alpha(if (enabled) 1f else .45f).tap(enabled && !busy, onClick = onClick).glass(Pill, when (kind) { Kind.BLUE -> Blue; Kind.RED -> RedBtn; Kind.GLASS -> Glass }).padding(horizontal = 14.dp), Alignment.Center) {
         if (busy) Spin(20.dp) else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            icon?.let { Ic(it, 19.dp) }; Txt(text, 15.5.sp, weight = FontWeight.SemiBold, lines = 1)
+            icon?.let { Ic(it, 19.dp) }; Txt(text, if (height < 50.dp) 14.sp else 16.5.sp, weight = FontWeight.SemiBold, lines = 1)
         }
     }
 
@@ -137,23 +141,24 @@ enum class Kind { BLUE, GLASS, RED }
 @Composable fun Spin(size: Dp = 26.dp) = CircularProgressIndicator(Modifier.size(size), White, 2.dp, Color.Transparent)
 
 @Composable fun Switch(on: Boolean, enabled: Boolean = true) {
-    val c by animateColorAsState(if (on) Green else Color(0xFF39393D), label = "sw"); val x by animateDpAsState(if (on) 22.dp else 2.dp, label = "sw")
-    Box(Modifier.alpha(if (enabled) 1f else .45f).size(48.dp, 28.dp).clip(Pill).background(c)) { Box(Modifier.offset(x, 2.dp).size(24.dp).clip(CircleShape).background(White)) }
+    val c by animateColorAsState(if (on) Green else Color(0xFF2C2C2E), label = "sw"); val x by animateDpAsState(if (on) 23.dp else 2.dp, label = "sw")
+    Box(Modifier.alpha(if (enabled) 1f else .45f).size(64.dp, 28.dp).clip(Pill).background(c)) { Box(Modifier.offset(x, 2.dp).size(39.dp, 24.dp).clip(Pill).background(White)) }
 }
 
 /** Поле ввода внутри стеклянного блока: подпись сверху, значение снизу. */
 @Composable fun Field(
     label: String, value: String, onChange: (String) -> Unit, hint: String = "", modifier: Modifier = Modifier, type: KeyboardType = KeyboardType.Text, secret: Boolean = false,
-    action: ImeAction = ImeAction.Next, onDone: () -> Unit = {}, single: Boolean = true, minLines: Int = 1, error: String? = null, trailing: @Composable (() -> Unit)? = null,
+    action: ImeAction = ImeAction.Next, onDone: () -> Unit = {}, single: Boolean = true, minLines: Int = 1, error: String? = null, start: Int? = null, trailing: @Composable (() -> Unit)? = null,
 ) {
-    var shown by remember { mutableStateOf(false) }
-    Row(modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+    var shown by remember { mutableStateOf(false) }; var focus by remember { mutableStateOf(false) }
+    Row(modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = if (start == null) 11.dp else 13.5.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (start != null) { Ic(start, 21.dp, Color(0x99FFFFFF)); Spacer(Modifier.width(12.dp)) }
         Column(Modifier.weight(1f)) {
-            if (label.isNotEmpty()) Txt(label, 12.5.sp, if (error == null) Muted else Red, modifier = Modifier.padding(bottom = 3.dp))
-            BasicTextField(value, onChange, Modifier.fillMaxWidth().semantics { contentDescription = label.ifEmpty { hint } }, singleLine = single, minLines = minLines, textStyle = TextStyle(White, 16.sp, lineHeight = 21.sp), cursorBrush = SolidColor(Blue),
+            if (label.isNotEmpty()) Txt(label, 13.sp, if (error != null) Red else if (focus) Blue else Muted, FontWeight.Medium, modifier = Modifier.padding(bottom = 3.dp))
+            BasicTextField(value, onChange, Modifier.fillMaxWidth().onFocusChanged { focus = it.isFocused }.semantics { contentDescription = label.ifEmpty { hint } }, singleLine = single, minLines = minLines, textStyle = TextStyle(White, 15.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium), cursorBrush = SolidColor(Blue),
                 visualTransformation = if (secret && !shown) PasswordVisualTransformation() else VisualTransformation.None,
                 keyboardOptions = KeyboardOptions(keyboardType = type, imeAction = if (single) action else ImeAction.Default, autoCorrectEnabled = type == KeyboardType.Text && !secret), keyboardActions = KeyboardActions(onDone = { onDone() }, onGo = { onDone() }, onSend = { onDone() }, onSearch = { onDone() }),
-                decorationBox = { inner -> Box { if (value.isEmpty()) Txt(hint, 16.sp, Dim, lines = if (single) 1 else 3); inner() } })
+                decorationBox = { inner -> Box { if (value.isEmpty()) Txt(hint, 15.sp, Dim, lines = if (single) 1 else 3); inner() } })
             if (error != null) Txt(error, 12.sp, Red, modifier = Modifier.padding(top = 4.dp))
         }
         if (secret) Box(Modifier.size(40.dp).tap(label = tr(if (shown) "Скрыть пароль" else "Показать пароль")) { shown = !shown }, Alignment.Center) { Ic(if (shown) R.drawable.ic_eye else R.drawable.ic_eyeoff, 21.dp) }
@@ -161,20 +166,20 @@ enum class Kind { BLUE, GLASS, RED }
     }
 }
 
-@Composable fun Line(start: Dp = 18.dp) = Box(Modifier.padding(start = start, end = 18.dp).fillMaxWidth().height(1.dp).background(Hair))
+@Composable fun Line(start: Dp = 20.dp) = Box(Modifier.padding(start = start, end = 20.dp).fillMaxWidth().height(1.dp).background(Hair))
 @Composable fun Gap(h: Dp) = Spacer(Modifier.height(h))
 @Composable fun Block(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) = Column(modifier.fillMaxWidth().glass(), content = content)
-@Composable fun Title(s: String) = Txt(s.uppercase(I18n.locale), 12.5.sp, Muted, FontWeight.Medium, Modifier.padding(start = 18.dp, top = 22.dp, bottom = 9.dp).semantics { heading() })
+@Composable fun Title(s: String) = Txt(s.uppercase(I18n.locale), 14.sp, Muted, FontWeight.Medium, Modifier.padding(start = 19.dp, top = 24.dp, bottom = 9.dp).semantics { heading() })
 
 @Composable fun SetRow(icon: Int?, title: String, value: String = "", note: String = "", color: Color = White, last: Boolean = false, right: (@Composable () -> Unit)? = null, onClick: (() -> Unit)? = null) {
     Column((if (onClick != null) Modifier.tap(onClick = onClick) else Modifier).fillMaxWidth()) {
-        Row(Modifier.heightIn(min = 56.dp).padding(horizontal = 14.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (icon != null) { Box(Modifier.size(38.dp).glass(CircleShape), Alignment.Center) { Ic(icon, 19.dp) }; Spacer(Modifier.width(12.dp)) }
-            Column(Modifier.weight(1f)) { Txt(title, 15.5.sp, color, FontWeight.Medium); if (note.isNotEmpty()) Txt(note, 13.sp, Muted) }
-            if (value.isNotEmpty()) Txt(value, 13.5.sp, Muted, modifier = Modifier.padding(start = 8.dp).widthIn(max = 160.dp), lines = 1)
-            if (right != null) { Spacer(Modifier.width(10.dp)); right() } else if (onClick != null) Ic(R.drawable.ic_chev, 18.dp, Muted, modifier = Modifier.padding(start = 6.dp))
+        Row(Modifier.heightIn(min = 57.dp).padding(start = if (icon != null) 15.dp else 20.dp, end = 20.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (icon != null) { Box(Modifier.size(40.dp).glass(CircleShape), Alignment.Center) { Ic(icon, 20.dp) }; Spacer(Modifier.width(12.dp)) }
+            Column(Modifier.weight(1f)) { Txt(title, 15.sp, color, FontWeight.Medium); if (note.isNotEmpty()) Txt(note, 13.sp, Muted) }
+            if (value.isNotEmpty()) Txt(value, 13.sp, Muted, modifier = Modifier.padding(start = 8.dp).widthIn(max = 160.dp), lines = 1)
+            if (right != null) { Spacer(Modifier.width(10.dp)); right() } else if (onClick != null) Ic(R.drawable.ic_chev, 17.dp, White, modifier = Modifier.padding(start = 6.dp))
         }
-        if (!last) Line(if (icon != null) 64.dp else 18.dp)
+        if (!last) Line(if (icon != null) 67.dp else 20.dp)
     }
 }
 
@@ -189,7 +194,7 @@ const val DEMO = " · Демо"
 fun docName(kind: String, name: String): String = if (kind != "doctor" || name.startsWith("Dr ")) name else name.removeSuffix(DEMO).trim().split(Regex("\\s+")).let { p -> "Dr " + if (p.size > 1) p[1] + " " + p[0] else p[0] } + if (name.endsWith(DEMO)) DEMO else ""
 fun initials(name: String): String = name.removePrefix("Dr ").split(' ').filter { it.isNotEmpty() }.take(2).joinToString("") { it.take(1).uppercase() }
 
-@Composable fun Avatar(name: String, url: String?, size: Dp = 46.dp, ring: Boolean = false, online: Boolean = false) = Box(Modifier.size(size)) {
+@Composable fun Avatar(name: String, url: String?, size: Dp = 45.dp, ring: Boolean = false, online: Boolean = false) = Box(Modifier.size(size)) {
     val pad = if (ring) maxOf(2.dp, size * .035f) else 0.dp
     Box(Modifier.fillMaxSize().then(if (ring) Modifier.background(Gold, CircleShape).padding(pad) else Modifier).clip(CircleShape).background(Brush.verticalGradient(listOf(Color(0xFF5E5E63), Color(0xFF3A3A3D)))), Alignment.Center) {
         Txt(initials(name), (size.value * .34f).sp, weight = FontWeight.SemiBold, lines = 1)
@@ -198,31 +203,31 @@ fun initials(name: String): String = name.removePrefix("Dr ").split(' ').filter 
     if (online) Box(Modifier.align(Alignment.BottomEnd).size(maxOf(11.dp, size * .2f)).clip(CircleShape).background(Color.Black).padding(2.dp).clip(CircleShape).background(Green))
 }
 
-@Composable fun Badge(verified: Boolean, plan: String, celebrity: Boolean, size: Dp = 17.dp) {
+@Composable fun Badge(verified: Boolean, plan: String, celebrity: Boolean, size: Dp = 18.dp) {
     val r = when { celebrity -> R.drawable.badge_media; !verified -> return; plan == "pro" -> R.drawable.badge_pro; plan == "light" -> R.drawable.badge_standard; else -> R.drawable.badge_free }
     Image(painterResource(r), tr("Подтверждённый специалист"), Modifier.padding(start = 5.dp).size(size))
 }
 
 /* ---------- страницы ---------- */
 
-@Composable fun Top(title: String, back: Boolean = true, actions: @Composable RowScope.() -> Unit = {}) =
-    Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp).heightIn(min = 44.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-        if (back) IconBtn(R.drawable.ic_back, tr("Назад")) { Nav.back() }
-        Txt(title, if (back) 19.sp else 24.sp, weight = FontWeight.Bold, lines = 1, modifier = Modifier.weight(1f).padding(horizontal = 6.dp).semantics { heading() })
-        actions()
+@Composable fun Top(title: String, back: Boolean = true, onBack: () -> Unit = { Nav.back() }, actions: @Composable RowScope.() -> Unit = {}) =
+    Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 14.dp, vertical = 10.dp).heightIn(min = 44.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+        if (back) IconBtn(R.drawable.ic_back, tr("Назад"), onClick = onBack)
+        Txt(title, if (back) 21.sp else 26.sp, weight = FontWeight.Bold, lines = 1, align = if (back) TextAlign.Center else TextAlign.Start, modifier = Modifier.weight(1f).semantics { heading() })
+        if (back) Box(Modifier.widthIn(min = 44.dp), Alignment.CenterEnd) { Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { actions() } } else actions()
     }
 
-@Composable fun Page(title: String, actions: @Composable RowScope.() -> Unit = {}, bottom: @Composable (ColumnScope.() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) =
+@Composable fun Page(title: String, actions: @Composable RowScope.() -> Unit = {}, bottom: @Composable (ColumnScope.() -> Unit)? = null, onBack: () -> Unit = { Nav.back() }, content: @Composable ColumnScope.() -> Unit) =
     Column(Modifier.fillMaxSize().background(Color.Black).imePadding()) {
-        Top(title, actions = actions)
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 14.dp)) { content(); Gap(24.dp); if (bottom == null) Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars)) }
-        if (bottom != null) Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)) { bottom(); Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars)) }
+        Top(title, onBack = onBack, actions = actions)
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 23.dp)) { content(); Gap(if (bottom == null) 112.dp else 24.dp); if (bottom == null) Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars)) }
+        if (bottom != null) Column(Modifier.fillMaxWidth().padding(horizontal = 23.dp, vertical = 10.dp)) { bottom(); Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars)) }
     }
 
 @Composable fun Empty(title: String, note: String = "", modifier: Modifier = Modifier, action: String? = null, onAction: () -> Unit = {}) =
     Column(modifier.fillMaxWidth().padding(horizontal = 40.dp, vertical = 48.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Txt(title, 17.sp, weight = FontWeight.SemiBold, align = TextAlign.Center); if (note.isNotEmpty()) { Gap(6.dp); Txt(note, 14.5.sp, Muted, align = TextAlign.Center) }
-        if (action != null) { Gap(18.dp); Btn(action, kind = Kind.GLASS, height = 44.dp, onClick = onAction) }
+        Txt(title, 15.sp, weight = FontWeight.SemiBold, align = TextAlign.Center); if (note.isNotEmpty()) { Gap(5.dp); Txt(note, 13.sp, Muted, align = TextAlign.Center) }
+        if (action != null) { Gap(18.dp); Small(action, onClick = onAction) }
     }
 
 class Loaded<T>(val value: T?, val error: String?, val reload: () -> Unit)
@@ -263,16 +268,47 @@ class Loaded<T>(val value: T?, val error: String?, val reload: () -> Unit)
 @Composable fun Chips(all: List<Pair<String, String>>, now: String, pad: PaddingValues = PaddingValues(horizontal = 14.dp), onPick: (String) -> Unit) =
     androidx.compose.foundation.lazy.LazyRow(contentPadding = pad, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
         items(all.size) { i -> val (k, t) = all[i]; val on = k == now
-            Box(Modifier.height(36.dp).tap { onPick(k) }.clip(Pill).background(if (on) Color(0xFF0B1E33) else Glass).border(1.dp, if (on) SolidColor(Blue) else Rim, Pill).padding(horizontal = 15.dp), Alignment.Center) { Txt(t, 13.5.sp, weight = FontWeight.Medium, lines = 1) } }
+            Box(Modifier.height(32.dp).tap { onPick(k) }.clip(Pill).background(Color(0xFF0C0C0D)).then(if (on) Modifier.border(1.5.dp, Blue, Pill) else Modifier).padding(horizontal = 13.dp), Alignment.Center) { Txt(t, 14.sp, if (on) White else Color(0xFFD9D9D9), if (on) FontWeight.Bold else FontWeight.Medium, lines = 1) } }
     }
 
-@Composable fun Tabs(all: List<String>, now: Int, modifier: Modifier = Modifier, onPick: (Int) -> Unit) = Row(modifier.fillMaxWidth().height(42.dp).glass(Pill).padding(3.dp)) {
-    all.forEachIndexed { i, t -> Box(Modifier.weight(1f).fillMaxSize().tap { onPick(i) }.clip(Pill).background(if (i == now) Color(0xFF2A2A2D) else Color.Transparent), Alignment.Center) { Txt(t, 14.sp, if (i == now) White else Muted, FontWeight.SemiBold, lines = 1) } }
+@Composable fun Tabs(all: List<String>, now: Int, modifier: Modifier = Modifier, onPick: (Int) -> Unit) = Row(modifier.fillMaxWidth().height(44.dp).glass(Pill).padding(4.dp)) {
+    all.forEachIndexed { i, t -> Box(Modifier.weight(1f).fillMaxSize().tap { onPick(i) }.clip(Pill).then(if (i == now) Modifier.border(1.5.dp, Blue, Pill) else Modifier).padding(horizontal = 4.dp), Alignment.Center) { Txt(t, 15.sp, if (i == now) White else Color(0xFF9E9E9E), if (i == now) FontWeight.SemiBold else FontWeight.Medium, lines = 1) } }
 }
 
 @Composable fun Stars(n: Int, size: Dp = 16.dp, onPick: ((Int) -> Unit)? = null) = Row(horizontalArrangement = Arrangement.spacedBy(size * .2f)) {
     for (i in 1..5) Ic(R.drawable.ic_star, size, if (i <= n) White else Color(0xFF3A3A3D), modifier = if (onPick != null) Modifier.tap(label = "$i") { onPick(i) } else Modifier)
 }
+
+/** Вкладки страницы врача: ряд с тонкими чертами между ними, выбранная жирная. */
+@Composable fun PageTabs(all: List<Pair<String, String>>, now: String, modifier: Modifier = Modifier, onPick: (String) -> Unit) = Row(modifier.fillMaxWidth().height(44.dp).glass(Pill).padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
+    all.forEachIndexed { i, (k, t) -> if (i > 0) Box(Modifier.size(1.dp, 20.dp).background(Hair)); Box(Modifier.weight(1f).fillMaxSize().tap { onPick(k) }, Alignment.Center) { Txt(t, 15.sp, if (k == now) White else Color(0xFFD1D1D1), if (k == now) FontWeight.Bold else FontWeight.Medium, lines = 1) } }
+}
+
+/** Поле, значение которого человек не печатает: город, специальность, длительность приёма. */
+@Composable fun ReadField(label: String, value: String, dim: Boolean = false, onClick: (() -> Unit)? = null) = Row((if (onClick != null) Modifier.tap(onClick = onClick) else Modifier).fillMaxWidth().padding(horizontal = 20.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.weight(1f)) { Txt(label, 13.sp, Muted, FontWeight.Medium, Modifier.padding(bottom = 3.dp)); Txt(value, 15.sp, if (dim) Dim else White, FontWeight.Medium) }
+}
+@Composable fun PickField(label: String, value: String, all: List<Pair<String, String>>, hint: String = "", onPick: (String) -> Unit) {
+    var open by remember { mutableStateOf(false) }; ReadField(label, all.find { it.first == value }?.second ?: value.ifEmpty { hint }) { open = true }
+    if (open) Sheet({ open = false }) { Title(label); Column(Modifier.scroll()) { Block { all.forEachIndexed { i, (k, t) -> SetRow(null, t, last = i == all.lastIndex, right = { if (k == value) Ic(R.drawable.ic_check1, 18.dp, Blue) }) { onPick(k); open = false } } } } }
+}
+
+/** Небольшая кнопка в карточке: синяя или красная надпись в стеклянной капсуле. */
+@Composable fun Small(text: String, modifier: Modifier = Modifier, color: Color = Blue, enabled: Boolean = true, onClick: () -> Unit) =
+    Box(modifier.heightIn(min = 40.dp).alpha(if (enabled) 1f else .45f).tap(enabled, onClick = onClick).glass(Pill).padding(horizontal = 18.dp, vertical = 9.dp), Alignment.Center) { Txt(text, 14.sp, color, FontWeight.Medium, align = TextAlign.Center, lines = 2) }
+
+/** Кнопки одна за другой: не поместились в строку, переходят на следующую. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable fun Flow(modifier: Modifier = Modifier, content: @Composable FlowRowScope.() -> Unit) = FlowRow(modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp), content = content)
+
+/** Состояние записи, заказа, товара. */
+@Composable fun Mark(text: String, color: Color) = Box(Modifier.clip(Pill).border(1.dp, color, Pill).padding(horizontal = 10.dp, vertical = 3.dp)) { Txt(text, 12.sp, color, FontWeight.SemiBold, lines = 1) }
+
+/** Нет данных: карточка, как на сайте. */
+@Composable fun Nothing(title: String, note: String = "", action: String? = null, onAction: () -> Unit = {}) = Block { Column(Modifier.fillMaxWidth().padding(22.dp, 26.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Txt(title, 15.sp, weight = FontWeight.Medium, align = TextAlign.Center); if (note.isNotEmpty()) Txt(note, 13.sp, Muted, align = TextAlign.Center, modifier = Modifier.padding(top = 5.dp))
+    if (action != null) { Gap(15.dp); Small(action, onClick = onAction) }
+} }
 
 /** Кнопка выбора: у выбранной синяя обводка. */
 fun Modifier.pick(on: Boolean, shape: Shape): Modifier = if (on) clip(shape).background(Color(0x290D8AF7)).border(1.5.dp, Blue, shape) else glass(shape)

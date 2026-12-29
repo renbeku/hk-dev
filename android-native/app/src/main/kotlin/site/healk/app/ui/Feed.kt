@@ -34,6 +34,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -81,6 +82,7 @@ import site.healk.core.instant
 import site.healk.core.int
 import site.healk.core.items
 import site.healk.core.list
+import site.healk.core.num
 import site.healk.core.obj
 import site.healk.core.str
 import site.healk.core.text
@@ -93,9 +95,9 @@ suspend fun directory(): List<JsonElement> = Hk.api.get("/app/directory").items(
 /** Бегущая строка медцентров вверху ленты и поиска. */
 @Composable fun Clinics(all: List<JsonElement>) {
     val list = all.filter { it.str("kind") == "clinic" }
-    if (list.isNotEmpty()) LazyRow(contentPadding = PaddingValues(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 14.dp)) {
-        items(list, { it.text("id") }) { c -> Row(Modifier.tap { Nav.go(Route.Person(c.text("id"))) }.glass(Pill).padding(5.dp, 5.dp, 16.dp, 5.dp), Arrangement.spacedBy(9.dp), Alignment.CenterVertically) {
-            Avatar(c.text("name"), c.str("avatar"), 34.dp, true); Column { Txt(c.text("name"), 13.5.sp, weight = FontWeight.SemiBold, lines = 1); Txt(c.text("city"), 11.5.sp, Muted, lines = 1) }
+    if (list.isNotEmpty()) LazyRow(contentPadding = PaddingValues(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 24.dp)) {
+        items(list, { it.text("id") }) { c -> Row(Modifier.tap { Nav.go(Route.Person(c.text("id"))) }.glass(Pill).padding(6.dp, 5.dp, 17.dp, 5.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+            Avatar(c.text("name"), c.str("avatar"), 36.dp, true); Column { Txt(c.text("name"), 15.sp, weight = FontWeight.SemiBold, lines = 1); Txt(tr(c.text("city")), 13.sp, Muted, lines = 1) }
         } }
     }
 }
@@ -104,6 +106,7 @@ suspend fun directory(): List<JsonElement> = Hk.api.get("/app/directory").items(
 @Composable fun FeedScreen() {
     var posts by remember { mutableStateOf(Cache.get<List<JsonElement>>("feed")) }; var error by remember { mutableStateOf<String?>(null) }; var end by remember { mutableStateOf(false) }; var busy by remember { mutableStateOf(false) }; var n by remember { mutableIntStateOf(0) }
     val dir = load("dir") { directory() }; val state = rememberLazyListState()
+    val canPost = Hk.pro && load("myposts") { myPosts() }.value.bool("can")   // плюс виден только тому, кто сейчас может публиковать
     LaunchedEffect(n) { try { posts = Hk.api.get("/app/hk/feed?limit=20").items().also { Cache.put("feed", it); end = it.size < 20 }; error = null } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { error = errText(e) } finally { busy = false } }
     LaunchedEffect(state) { snapshotFlow { state.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }.collect { i ->
         val now = posts ?: return@collect
@@ -112,7 +115,7 @@ suspend fun directory(): List<JsonElement> = Hk.api.get("/app/directory").items(
     Views(posts)
     PullToRefreshBox(busy, { busy = true; n++; dir.reload() }, Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize(), state, contentPadding = PaddingValues(bottom = 110.dp)) {
-            item { Top("HealKap", false) { Bell() } }
+            item { Row(Modifier.fillMaxWidth().statusBarsPadding().padding(12.dp, 14.dp, 14.dp, 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { Ic(R.drawable.logo, 0.dp, desc = "HealKap", modifier = Modifier.size(143.dp, 35.dp)); Spacer(Modifier.weight(1f)); if (canPost) IconBtn(R.drawable.ic_plus, tr("Новый пост")) { Nav.go(Route.PostForm()) }; Bell() } }
             item { Clinics(dir.value.orEmpty()) }
             val list = posts
             if (list == null) item { if (error != null) Empty(tr("Не удалось загрузить"), error!!, action = tr("Повторить")) { n++ } else Box(Modifier.fillMaxWidth().padding(60.dp), Alignment.Center) { Spin() } }
@@ -134,24 +137,31 @@ private fun JsonElement.with(vararg f: Pair<String, Any?>) = JsonObject((this as
         val on = !p.bool("liked"); onChange(p.with("liked" to on, "likes" to (p.int("likes") ?: 0) + if (on) 1 else -1))
         Hk.scope.launch0({}) { try { Hk.api.post("/app/hk/posts/${p.text("id")}/like", obj("on" to on)) } catch (e: Exception) { onChange(p); throw e } }
     }
-    Column(Modifier.padding(horizontal = 12.dp).padding(bottom = 14.dp).fillMaxWidth().glass(), Arrangement.Top) {
-        Row(Modifier.fillMaxWidth().background(if (media.isEmpty()) Color(0xFF0D1524) else Color.Transparent).tap(enabled = who != null) { Nav.go(Route.Person(a.text("id"))) }.padding(12.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-            Avatar(if (a == null) "HealKap" else a.text("name"), a.str("avatar"), 42.dp, a != null)
+    val name = if (a == null) "HealKap" else who?.title() ?: a.text("name")
+    val head: @Composable () -> Unit = {
+        Row(Modifier.fillMaxWidth().tap(enabled = who != null) { Nav.go(Route.Person(a.text("id"))) }.padding(12.dp), Arrangement.spacedBy(11.dp), Alignment.CenterVertically) {
+            if (a == null) AsyncImage(R.drawable.heart, null, Modifier.size(45.dp).clip(CircleShape)) else Avatar(name, a.str("avatar"), 45.dp, true)
             Column(Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) { Txt(if (a == null) "HealKap" else a.text("name"), 15.sp, weight = FontWeight.SemiBold, lines = 1, modifier = Modifier.weight(1f, false)); if (a == null) Badge(true, "pro", false) else who?.let { Badge(it.bool("verified"), it.text("plan"), it.bool("celebrity")) } }
-                Txt(if (a == null) tr("Официальный аккаунт") else if (a.str("role") == "clinic") tr("Медцентр") else who?.text("specialty")?.let { tr(it) }?.ifEmpty { null } ?: tr("Врач"), 12.sp, Color(0xFFCFE2FF), lines = 1)
+                Row(verticalAlignment = Alignment.CenterVertically) { Txt(name, 15.sp, weight = FontWeight.SemiBold, lines = 1, modifier = Modifier.weight(1f, false)); if (a == null) Badge(true, "pro", false) else who?.let { Badge(it.bool("verified"), it.text("plan"), it.bool("celebrity")) } }
+                Txt(tr(if (a == null) "Официальный аккаунт" else if (a.str("role") == "clinic") "Медцентр" else "Врач"), 12.sp, if (a == null) Blue else Color(0xBDFFFFFF), FontWeight.Medium, lines = 1)
             }
-            Box(Modifier.size(36.dp).tap(label = tr("Действия")) { menu = true }, Alignment.Center) { Ic(R.drawable.ic_more, 20.dp) }
+            Box(Modifier.size(38.dp).tap(label = tr("Действия")) { menu = true }, Alignment.Center) { Ic(R.drawable.ic_more, 20.dp) }
         }
-        if (media.isNotEmpty()) Gallery(media) { if (!p.bool("liked")) like() }
-        if (body.isNotEmpty()) Box(Modifier.fillMaxWidth().then(if (media.isEmpty()) Modifier.background(Brush.verticalGradient(listOf(Color(0xFF0D1524), Color(0xFF14203A)))) else Modifier).tap(!full, onClick = onOpen).padding(20.dp, if (media.isEmpty()) 12.dp else 14.dp, 20.dp, if (media.isEmpty()) 26.dp else 8.dp)) { Txt(body, if (media.isEmpty()) 17.sp else 15.sp, lines = if (full) Int.MAX_VALUE else 9) }
+    }
+    Column(Modifier.padding(horizontal = 12.dp).padding(bottom = 16.dp).fillMaxWidth().glass(RoundedCornerShape(38.dp)), Arrangement.Top) {
+        // Шапка лежит поверх фото, сверху оно чуть темнее, чтобы имя читалось.
+        if (media.isNotEmpty()) Box { Gallery(media) { if (!p.bool("liked")) like() }; Box(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color(0x99000000), Color.Transparent)))) { head(); Spacer(Modifier.height(90.dp)) } }
+        else Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color(0xFF060B14), Color(0xFF14203A))))) { head()
+            Box(Modifier.fillMaxWidth().tap(!full, onClick = onOpen).padding(20.dp, 9.dp, 20.dp, 26.dp)) { Txt(body, 17.sp, lines = if (full) Int.MAX_VALUE else 12) } }
         p.at("location")?.let { l -> Row(Modifier.tap { link("geo:${l.str("lat")},${l.str("lng")}?q=${l.str("lat")},${l.str("lng")}") }.padding(18.dp, 6.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) { Ic(R.drawable.ic_pin, 17.dp, Blue); Txt(l.text("label").ifEmpty { tr("Геолокация") }, 13.5.sp, Blue, lines = 1) } }
-        Row(Modifier.padding(start = 10.dp, top = 4.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
+        Row(Modifier.padding(start = 9.dp, top = 6.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
             val liked = p.bool("liked")
             Act(if (liked) R.drawable.ic_heartf else R.drawable.ic_heart, "${p.int("likes") ?: 0}", tr("Нравится"), if (liked) Red else White) { like() }
             Act(R.drawable.ic_comment, p.text("comments"), tr("Комментарии"), White, onOpen)
+            Act(R.drawable.ic_share, "", tr("Поделиться"), White) { if (who == null) share("https://healk.site/") else sharePage(who) }
         }
-        Row(Modifier.fillMaxWidth().padding(20.dp, 2.dp, 20.dp, 14.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) { Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) { Ic(R.drawable.ic_eye, 15.dp, Muted); Txt(p.text("views"), 12.sp, Muted) }; Txt(instant(p.str("created_at"))?.let { ago(it) }.orEmpty(), 12.sp, Muted) }
+        if (media.isNotEmpty() && body.isNotEmpty()) Caption(name, body, full)
+        Row(Modifier.fillMaxWidth().padding(18.dp, 9.dp, 18.dp, 18.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) { Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) { Ic(R.drawable.ic_eye, 18.dp, Muted); Txt(p.text("views"), 12.sp, Muted, FontWeight.Medium) }; Txt(instant(p.str("created_at"))?.let { dayName(it.day()).replaceFirstChar { c -> c.lowercase() } }.orEmpty(), 12.sp, Muted, FontWeight.Medium) }
     }
     if (menu) Sheet({ menu = false }) { Block {
         if (body.isNotEmpty()) SetRow(R.drawable.ic_copy, tr("Скопировать текст"), right = {}) { menu = false; copy(body, tr("Текст скопирован")) }
@@ -159,12 +169,25 @@ private fun JsonElement.with(vararg f: Pair<String, Any?>) = JsonObject((this as
     } }
 }
 
-@Composable private fun Act(ic: Int, n: String, label: String, color: Color, onClick: () -> Unit) = Row(Modifier.height(44.dp).tap(label = label, onClick = onClick).padding(horizontal = 9.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { Ic(ic, 23.dp, color); Txt(n, 15.sp, weight = FontWeight.Medium) }
+@Composable private fun Act(ic: Int, n: String, label: String, color: Color, onClick: () -> Unit) = Row(Modifier.height(44.dp).tap(label = label, onClick = onClick).padding(horizontal = 9.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { Ic(ic, 27.dp, color); if (n.isNotEmpty()) Txt(n, 17.sp, Color(0xFFE9E9E9), FontWeight.Medium) }
+
+/** Подпись под фото: имя и текст, три строки, остальное открывает «ещё». */
+@Composable private fun Caption(name: String, body: String, full: Boolean) { var all by remember { mutableStateOf(full) }; var more by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth().tap(more && !all) { all = true }.padding(horizontal = 18.dp)) {
+        androidx.compose.material3.Text(androidx.compose.ui.text.buildAnnotatedString { pushStyle(androidx.compose.ui.text.SpanStyle(White, fontWeight = FontWeight.SemiBold)); append(name); pop(); append("  "); append(body) }, color = Color(0xEBFFFFFF), fontSize = 15.sp, lineHeight = 20.sp, letterSpacing = 0.sp, fontWeight = FontWeight.Medium, maxLines = if (all) Int.MAX_VALUE else 3, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, onTextLayout = { more = it.hasVisualOverflow })
+        if (more && !all) Txt(tr("ещё"), 15.sp, Color(0x80FFFFFF), FontWeight.Medium, Modifier.padding(top = 2.dp))
+    }
+}
+
+/** Поделиться страницей врача или медцентра. Открывает её HealKap, до этого ссылка никуда не ведёт. */
+fun sharePage(d: JsonElement) { if (d.text("nick").isNotEmpty() && d.bool("page")) share("https://healk.site/" + d.text("nick")) else Hk.act {
+    val f = directory().also { Cache.put("dir", it) }.find { it.str("id") == d.str("id") }
+    if (f.bool("page")) share("https://healk.site/" + f.text("nick")) else Hk.say(tr(if (d.str("id") == Hk.me.str("id")) "Ваша страница ещё не опубликована. Ссылка заработает, когда HealKap её откроет" else "Эта страница ещё не опубликована, поделиться ею пока нельзя")) } }
 
 @kotlin.OptIn(ExperimentalFoundationApi::class)
 @Composable private fun Gallery(media: List<JsonElement>, onLike: (() -> Unit)? = null) {
     val pager = rememberPagerState { media.size }; var beat by remember { mutableIntStateOf(0) }
-    Box(Modifier.fillMaxWidth().aspectRatio(1f).background(Color(0xFF111113))) {
+    Box(Modifier.fillMaxWidth().aspectRatio(media.minOf { it.num("ratio")?.takeIf { r -> r > 0 } ?: .8 }.coerceIn(.8, 2.0).toFloat()).background(Color(0xFF111113))) {
         HorizontalPager(pager, Modifier.fillMaxSize()) { i -> val u = Hk.url("/api/app/hk/media/" + media[i].text("id"))!!
             if (media[i].str("kind") == "video") Video(u, null, Modifier.fillMaxSize()) else FeedPhoto(u, onLike?.let { f -> { beat++; f() } }) { Nav.go(Route.Photo(u)) }
         }
