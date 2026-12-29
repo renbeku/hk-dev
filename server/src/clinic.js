@@ -8,7 +8,7 @@ import { fitKind, has } from '../../clinic/kinds.mjs';
 export const CLINIC_COOKIE = 'hk_clinic', DEVICE_COOKIE = 'hk_clinic_dev';
 // Статусы медцентра, при которых сотрудники могут работать.
 export const OPEN_STATUS = ['created', 'pending', 'review', 'active'];
-export const CLINIC_PERMISSIONS = ['appts.view', 'appts.manage', 'patients', 'greet', 'schedule.edit', 'chats', 'notices', 'doctors.manage', 'profile.edit', 'posts', 'orders', 'audit.view', 'staff.view', 'staff.manage', 'departments.manage', 'pay'];
+export const CLINIC_PERMISSIONS = ['appts.view', 'appts.manage', 'patients', 'greet', 'schedule.edit', 'chats', 'notices', 'doctors.manage', 'profile.edit', 'posts', 'goods', 'orders', 'audit.view', 'staff.view', 'staff.manage', 'departments.manage', 'pay'];
 // Переписка и уведомления у медцентра общие, по отделениям их не разделить: сотруднику с границей они закрыты.
 export const WHOLE_ONLY = ['chats', 'notices'];
 export const fitReach = (perms, reach) => (reach === 'clinic' ? perms : perms.filter((p) => !WHOLE_ONLY.includes(p)));
@@ -22,7 +22,9 @@ export const permsOf = (m) => (m.role === 'owner' ? fitKind(CLINIC_PERMISSIONS, 
 export const keepsRooms = (m) => m.role === 'owner' || ['manager', 'chief'].includes(postNow(m));
 /** Статистику видят владелец и управляющий, в том числе замещающий: каждый по своим филиалам. */
 const seesStats = (m) => m.role === 'owner' || postNow(m) === 'manager';
-const BY_JOB = { rooms: keepsRooms, stats: seesStats };   // право по должности, галочки у него нет
+/** Список товаров открыт и тому, кто их ведёт, и тому, кто ведёт заказы: ему нужно отмечать, чего нет в наличии. */
+const seesGoods = (m) => m.permissions.includes('goods') || m.permissions.includes('orders');
+const BY_JOB = { rooms: keepsRooms, stats: seesStats, market: seesGoods };   // галочки у такого права нет: rooms и stats даёт должность, market складывается из двух прав
 /** Права сотрудника сегодня. На время замещения их два набора, у каждого своя граница: свои права действуют в своих филиалах и отделениях, временные в границах того, кого он замещает. m: строка CURRENT. */
 const ownPerms = (m) => permsOf({ ...m, reach: m.own_reach ?? m.reach });
 const actPerms = (m) => (m.act_post ? fitPost(known(m.act_permissions), m.act_post, m.act_reach, m.kind) : []);
@@ -77,11 +79,11 @@ export function forRight(m, perm) {
   return { ...m, permissions: own.permissions.filter((p) => act.permissions.includes(p)) };
 }
 
-// Адрес → [право, действие для журнала]. Право null: любой сотрудник; 'owner': только владелец; 'rooms': кто ведёт кабинеты филиала; 'stats': владелец и управляющий.
+// Адрес → [право, действие для журнала]. Право null: любой сотрудник; 'owner': только владелец; 'rooms': кто ведёт кабинеты филиала; 'stats': владелец и управляющий; 'market': у кого есть товары или заказы.
 const ROUTES = new Map(Object.entries({
   'GET /app/me': [null], 'POST /app/me/lang': ['owner'],
   'GET /app/me/page': [null], 'GET /app/me/profile-change': [null], 'GET /app/me/entitlements': [null],
-  'GET /app/user-avatar/:id': [null], 'GET /app/profile-media/:id': [null], 'GET /app/directory': [null], 'GET /app/demo776/:id/avatar': [null],
+  'GET /app/user-avatar/:id': [null], 'GET /app/profile-media/:id': [null], 'GET /app/directory': [null], 'GET /app/demo776/:id/avatar': [null], 'POST /app/demo776/goods/:id/view': [null],
   'GET /app/schedule': [null], 'GET /app/doctors/:id/slots': [null], 'GET /app/workplaces': [null],
   'GET /app/market/photo/:id': [null],
 
@@ -99,9 +101,9 @@ const ROUTES = new Map(Object.entries({
 
   'POST /app/me/profile-change': ['profile.edit', 'profile.change'], 'POST /app/me/avatar': ['profile.edit', 'profile.change'], 'POST /app/me/profile-change/cancel': ['profile.edit', 'profile.cancel'],
 
-  'GET /app/market/my': ['orders'], 'GET /app/sales': ['orders'],
-  'POST /app/market/photos': ['orders'], 'POST /app/market/products': ['orders', 'product.create'], 'PUT /app/market/products/:id': ['orders', 'product.edit'], 'POST /app/market/products/:id/draft/cancel': ['orders', 'product.undo'], 'POST /app/market/products/:id/delete': ['orders', 'product.delete'],
-  'POST /app/market/products/:id/hide': ['orders', 'product.hide'], 'POST /app/sales/:id/status': ['orders', 'order.status'],
+  'GET /app/market/my': ['market'], 'POST /app/market/products/:id/stock': ['market', 'product.stock'], 'GET /app/sales': ['orders'],
+  'POST /app/market/photos': ['goods'], 'POST /app/market/products': ['goods', 'product.create'], 'PUT /app/market/products/:id': ['goods', 'product.edit'], 'POST /app/market/products/:id/draft/cancel': ['goods', 'product.undo'], 'POST /app/market/products/:id/delete': ['goods', 'product.delete'],
+  'POST /app/market/products/:id/hide': ['goods', 'product.hide'], 'POST /app/sales/:id/status': ['orders', 'order.status'],
 
   'GET /app/subscription': ['owner'], 'POST /app/subscription/trial': ['owner', 'plan.trial'], 'POST /app/subscription/trial/end': ['owner', 'plan.trial_end'],
 
@@ -129,7 +131,7 @@ const ROUTES = new Map(Object.entries({
   'POST /app/clinic/members/:id/key': ['owner'], 'POST /app/clinic/members/:id/key/revoke': ['owner'], 'POST /app/clinic/members/:id/reset': ['owner'],
   'GET /app/clinic/roles': ['owner'], 'POST /app/clinic/roles': ['owner'], 'PUT /app/clinic/roles/:id': ['owner'], 'DELETE /app/clinic/roles/:id': ['owner'],
   'GET /app/clinic/departments': ['staff.view'], 'POST /app/clinic/departments': ['departments.manage'], 'PATCH /app/clinic/departments/:id': ['departments.manage'], 'POST /app/clinic/departments/:id/archive': ['departments.manage'],
-  'GET /app/clinic/stats': ['stats'],
+  'GET /app/clinic/stats': ['stats'], 'GET /app/clinic/stats/goods': ['stats'],
   'GET /app/clinic/branches': [null], 'POST /app/clinic/branches': ['owner'], 'PATCH /app/clinic/branches/:id': ['owner'], 'POST /app/clinic/branches/:id/archive': ['owner'],
   'POST /app/clinic/branches/:id/rooms': ['rooms'], 'PATCH /app/clinic/rooms/:id': ['rooms'], 'POST /app/clinic/rooms/:id/archive': ['rooms'],
   'GET /app/clinic/branch-hours': ['appts.view'], 'PUT /app/clinic/branch-hours/:id': ['schedule.edit'], 'PUT /app/clinic/branch-days/:day': ['schedule.edit'],

@@ -294,7 +294,7 @@
   const ORDER_ERR = {
     addr_required: 'Укажите адрес доставки', product_unavailable: 'Часть товаров уже не продаётся, корзина обновлена',
     price_changed: 'Цена изменилась. Проверьте корзину', own_product: 'Свой товар заказать нельзя', demo_product: 'Демо товар, купить нельзя', out_of_stock: 'Товара нет в наличии', no_delivery: 'Этот товар нельзя доставить, выберите самовывоз',
-    no_pickup: 'Этот товар только с доставкой, выберите доставку', unauthorized: 'Войдите в аккаунт, чтобы оформить заказ',
+    no_pickup: 'Этот товар только с доставкой, выберите доставку', place_closed: 'Этот филиал закрыт, выберите другой', unauthorized: 'Войдите в аккаунт, чтобы оформить заказ',
   };
   const orderErr = e => (ORDER_ERR[e.code] || 'Не удалось оформить заказ. Проверьте интернет') + (e.data && e.data.title ? `: «${e.data.title}»` : '');
   function totals() {
@@ -305,6 +305,10 @@
   }
   // Какие способы получения подходят всем товарам корзины.
   const shipOk = k => items().every(({ p }) => p[k]);
+  // Филиалы для самовывоза: у продавца, у которого их несколько, покупатель выбирает сам. Один филиал сервер ставит без вопроса.
+  const placeOf = {};   // продавец: выбранный филиал
+  const placed = () => [...new Map(items().map(({ p }) => [p.seller.uid, p])).values()].map(p => ({ p, uid: p.seller.uid, list: (window.HK_PLACES || {})[p.seller.uid] || [] })).filter(x => x.list.length > 1);
+  const placeNeed = () => ship === 'pickup' && placed().some(x => !x.list.some(b => b.id === placeOf[x.uid]));
   const sellersN = () => new Set(items().map(x => x.p.seller.uid)).size, ordersN = () => new Set(items().map(x => x.p.seller.uid + x.p.currency)).size;
   const sumRows = t => `
     <div class="ct-sum frost">
@@ -346,7 +350,7 @@
         <div class="ct-item frost">
           <img src="${pImg(p)}" alt="${safe(p.title)}">
           <div class="ct-info">
-            <p class="ct-title">${safe(p.title)}</p>
+            <p class="ct-title" data-no-i18n>${safe(p.title)}</p>
             <small>${sellerOf(p).short}</small>
             <div class="ct-row">
               <b>${rub(p.price * q, p.currency)}${wasPrice(p, i, q)}</b>
@@ -360,7 +364,7 @@
         </div>`).join('') + off.map(p => `
         <div class="ct-item frost ct-off">
           <img src="${pImg(p)}" alt="${safe(p.title)}">
-          <div class="ct-info"><p class="ct-title">${safe(p.title)}</p><small>${sellerOf(p).short}</small>
+          <div class="ct-info"><p class="ct-title" data-no-i18n>${safe(p.title)}</p><small>${sellerOf(p).short}</small>
             <div class="ct-row"><b>Нет в наличии</b><span class="ct-step"><button data-cart-rm="${p.id}" aria-label="Убрать из корзины">${icon('trash')}</button></span></div></div>
         </div>`).join('') + (gone.length ? `<div class="ct-item frost ct-gone"><b>Больше не продаётся: ${gone.length}</b><span class="ct-step"><button data-cart-rm="gone" aria-label="Убрать из корзины">${icon('trash')}</button></span></div>` : '') +
         (!list.length ? '' : sumRows(t) +
@@ -370,12 +374,15 @@
       $('shTitle').textContent = 'Оформление';
       const grp = (rows) => `<div class="set-group glass co-group">${rows}</div>`;
       const opt = (k, ico, l, ok) => `<button class="set-row${ship === k ? ' on' : ''}${ok ? '' : ' off'}" data-seg-set="ship:${k}"${ok ? '' : ' disabled'}><span class="set-ico">${icon(ico)}</span><b>${l}</b>${ok ? (ship === k ? `<span class="co-on">${icon('check1')}</span>` : '') : '<small>недоступно для товаров в корзине</small>'}</button>`;
-      const need = ship === 'delivery' && addr.trim().length < 5;
+      const need = ship === 'delivery' ? (addr.trim().length < 5 ? 'Укажите адрес доставки' : '') : placeNeed() ? 'Выберите филиал' : '';
+      const from = placed(), one = sellersN() === 1;
+      const places = from.map(x => `<div class="set-row co-info"><span class="set-ico">${icon('pinf')}</span><b>Выберите филиал${one ? '' : `<span class="co-sel">${sellerOf(x.p).short}</span>`}</b></div>` +
+        x.list.map(b => { const on = placeOf[x.uid] === b.id; return `<button class="set-row co-place${on ? ' on' : ''}" data-place="${x.uid}:${b.id}" aria-pressed="${on}"><span class="co-pl"><b>${safe(b.name)}</b>${b.address ? `<small>${safe(b.address)}</small>` : ''}</span>${on ? `<span class="co-on">${icon('check1')}</span>` : ''}</button>`; }).join('')).join('');
       body.innerHTML = `<h4 class="tg-h">Получение</h4>${grp(opt('delivery', 'truck', 'Доставка', shipOk('delivery')) + opt('pickup', 'pin', 'Самовывоз у продавца', shipOk('pickup')) +
         (ship === 'delivery'
           ? `<label class="set-row co-field"><span class="set-ico">${icon('pinf')}</span><input id="ctAddr" type="text" maxlength="300" placeholder="Город, улица, дом, квартира" value="${safe(addr)}" autocomplete="street-address"></label>
              <div class="set-row co-info"><span class="set-ico">${icon('chat')}</span><b>Стоимость и срок доставки продавец сообщит в чате</b></div>`
-          : `<div class="set-row co-info"><span class="set-ico">${icon('pinf')}</span><b>Адрес и время получения продавец сообщит в чате</b></div>`))}
+          : places + `<div class="set-row co-info"><span class="set-ico">${icon('chat')}</span><b>${from.length === sellersN() ? 'Время получения продавец сообщит в чате' : 'Адрес и время получения продавец сообщит в чате'}</b></div>`))}
         <h4 class="tg-h">Комментарий продавцу</h4>${grp(`<label class="set-row co-field"><span class="set-ico">${icon('edit')}</span><input id="ctComment" type="text" maxlength="500" placeholder="Например, удобное время" value="${safe(comment)}"></label>`)}
         <h4 class="tg-h">Оплата</h4>${grp(`<div class="set-row co-info"><span class="set-ico">${icon('wallet')}</span><b>При получении наличными или картой продавцу</b></div>`)}
         <h4 class="tg-h">Итого</h4>${grp(`
@@ -383,7 +390,7 @@
           ${t.save ? `<div class="set-row"><b>Скидка</b><small class="green">−${rubAll(t.save)}</small></div>` : ''}
           <div class="set-row co-total"><b>Итого</b><small>${rubAll(t.total)}${ship === 'delivery' ? ' + доставка' : ''}</small></div>`)}
         <div class="co-btns">
-          <button class="appt-btn glass blue ct-main" id="ctConfirm" data-cart-act="confirm"${need || sending ? ' disabled' : ''}>${sending ? 'Отправляем…' : need ? 'Укажите адрес доставки' : 'Подтвердить заказ'}</button>
+          <button class="appt-btn glass blue ct-main" id="ctConfirm" data-cart-act="confirm"${need || sending ? ' disabled' : ''}>${sending ? 'Отправляем…' : need || 'Подтвердить заказ'}</button>
           <button class="appt-btn glass ct-back" data-cart-act="back">Назад в корзину</button>
         </div>`;
     }
@@ -413,6 +420,8 @@
     if (rm) { (rm.dataset.cartRm === 'gone' ? goneIds() : [rm.dataset.cartRm]).forEach(i => CART.delete(i)); cartSync(); renderCart(); return; }
     const sg = e.target.closest('[data-seg-set]');
     if (sg && !sg.disabled) { ship = sg.dataset.segSet.split(':')[1]; renderCart(); return; }
+    const pl = e.target.closest('[data-place]');
+    if (pl) { const [uid, id] = pl.dataset.place.split(':'); placeOf[uid] = id; renderCart(); return; }
     const a = e.target.closest('[data-cart-act]');
     if (!a) return;
     const act = a.dataset.cartAct;
@@ -427,14 +436,14 @@
       sending = true; renderCart();
       const list = items();
       try {
-        const r = await mApi('POST', '/app/orders', { items: list.map(({ p, i, q }) => ({ id: i, qty: q, price: p.price, currency: p.currency })), ship, addr: ship === 'delivery' ? addr.trim() : undefined, comment: comment.trim() || undefined });
+        const r = await mApi('POST', '/app/orders', { items: list.map(({ p, i, q }) => ({ id: i, qty: q, price: p.price, currency: p.currency })), ship, addr: ship === 'delivery' ? addr.trim() : undefined, places: ship === 'pickup' && placed().length ? placed().map(x => ({ seller: x.uid, branch: placeOf[x.uid] })) : undefined, comment: comment.trim() || undefined });
         done = r.orders; list.forEach(x => CART.delete(x.i)); comment = ''; step = 'cart'; cartSync();
         try { window.hkHaptic && hkHaptic('success'); } catch (_) {}
         window.dispatchEvent(new Event('hk-orders'));
       } catch (err) {
         toast(orderErr(err));
         if (err.code === 'price_changed') { step = 'cart'; SAVED.saw(list.filter(x => !SAVED.was(x.i)).map(x => [x.i, { price: x.p.price, currency: x.p.currency }])); }   // там видны прежняя и новая цена
-        if (['product_unavailable', 'price_changed', 'out_of_stock', 'no_delivery', 'no_pickup'].includes(err.code) && window.hkLoadMarket) await hkLoadMarket(true);
+        if (['product_unavailable', 'price_changed', 'out_of_stock', 'no_delivery', 'no_pickup', 'place_closed'].includes(err.code) && window.hkLoadMarket) await hkLoadMarket(true);
       }
       sending = false; renderCart();
     }
@@ -463,19 +472,20 @@
         <div class="pd-media"><div class="pd-img pd-gal">${p.photos.map((ph, k) => `<img src="${pImg(p, k)}" alt="${safe(p.title)}"${k ? ' loading="lazy"' : ''}>`).join('')}</div>
         ${p.photos.length > 1 ? `<div class="pd-dots">${p.photos.map((_, k) => `<i${k ? '' : ' class="on"'}></i>`).join('')}</div>` : ''}</div>
         <div class="pd-price"><b>${rub(p.price, p.currency)}</b>${p.oldPrice ? `<s>${rub(p.oldPrice, p.currency)}</s><span class="pd-off">−${Math.round((1 - p.price / p.oldPrice) * 100)}%</span>` : ''}</div>
-        <h3 class="pd-title">${safe(p.title)}</h3>
-        <div class="pd-meta"><span class="pd-stock${p.inStock ? '' : ' off'}">${p.inStock ? icon('check1') : ''}<span>${p.demo ? 'Демо товар, купить нельзя' : !p.inStock ? 'Нет в наличии' : checkup ? 'Можно записаться' : 'В наличии'}</span></span>${p.demo ? '' : `<span>${icon('shield')}<span>Проверено HealKap</span></span>`}</div>
+        <h3 class="pd-title" data-no-i18n>${safe(p.title)}</h3>
+        <div class="pd-meta"><span class="pd-stock${p.inStock ? '' : ' off'}">${p.inStock ? icon('check1') : ''}<span>${p.demo ? 'Демо товар, купить нельзя' : !p.inStock ? 'Нет в наличии' : checkup ? 'Можно записаться' : 'В наличии'}</span></span>${p.demo ? '' : `<span>${icon('shield')}<span>Проверено HealKap</span></span>`}${goodStats(p)}</div>
         <div class="set-group glass pd-group">
           <div class="pd-row" role="button" ${sellerAttrs(sel)}><span class="ava">${avaHTML(sel)}</span><span class="pd-t"><small>${checkup ? 'Проводит' : 'Продавец'}</small><b>${sel.full}</b>${sel.reviews ? `<small>${rateLine(sel)}</small>` : ''}</span>${icon('chev')}</div>
           ${p.demo ? '' : `<button class="pd-row" type="button" data-pd-chat="${p.seller.uid}"><span class="set-ico">${icon('chat')}</span><span class="pd-t"><b>Написать продавцу</b></span>${icon('chev')}</button>`}
         </div>
         ${p.demo ? '' : `<div class="set-group glass pd-group">${ships}</div>`}
         ${p.descr ? `<h4>Описание</h4><p class="pd-desc" data-no-i18n>${safe(p.descr)}</p>` : ''}
-        ${p.specs && p.specs.length ? `<h4>Характеристики</h4><dl class="pd-specs">${p.specs.map(([k, v]) => `<div><dt>${safe(k)}</dt><dd>${safe(v)}</dd></div>`).join('')}</dl>` : ''}
-        <button class="pd-report" data-pd-report="${p.id}">Пожаловаться на товар</button>
+        ${p.specs && p.specs.length ? `<h4>Характеристики</h4><dl class="pd-specs"${p.tr ? ' data-no-i18n' : ''}>${p.specs.map(([k, v]) => `<div><dt>${safe(k)}</dt><dd>${safe(v)}</dd></div>`).join('')}</dl>` : ''}
+        ${p.demo ? '' : `<button class="pd-report" data-pd-report="${p.id}">Пожаловаться на товар</button>`}
       </div>
       <div class="pd-bar" id="pdBar">${pdBar(i)}</div>`, 'product');
     sheet.classList.add('tall');
+    if (p.views !== undefined && signed() && !p.seen) { p.seen = true; mApi('POST', `/app/demo776/goods/${p.id}/view`).catch(() => {}); }   // просмотр от человека один раз
   }
   // Листание фото товара: точки под галереей.
   document.addEventListener('scroll', e => {
@@ -495,7 +505,7 @@
     const q = e.target.closest('[data-pd-q]');
     if (q) { const n = (CART.get(pdI) || 0) + +q.dataset.d; if (n <= 0) CART.delete(pdI); else CART.set(pdI, Math.min(n, 9)); cartSync(); bar(); return; }
     const f = e.target.closest('[data-pd-fav]');
-    if (f) { FAVP.has(pdI) ? FAVP.delete(pdI) : FAVP.add(pdI); favSync(); bar(); document.querySelectorAll(`[data-pfav="${pdI}"]`).forEach(b => b.classList.toggle('on', FAVP.has(pdI))); return; }
+    if (f) { FAVP.has(pdI) ? FAVP.delete(pdI) : FAVP.add(pdI); goodLike(pdI); favSync(); bar(); document.querySelectorAll(`[data-pfav="${pdI}"]`).forEach(b => b.classList.toggle('on', FAVP.has(pdI))); return; }
     if (e.target.closest('[data-pd-cart]')) { close(); setTimeout(openCart, 250); return; }
     const ch = e.target.closest('[data-pd-chat]');
     if (ch) {
@@ -521,7 +531,7 @@
     return '<div class="fav-list">' + list.map(p => `
       <div class="fav-row" data-fav-open="${p.id}">
         <img src="${pImg(p)}" alt="">
-        <div><b>${rub(p.price, p.currency)}</b>${p.oldPrice ? `<s>${rub(p.oldPrice, p.currency)}</s>` : ''}<p>${safe(p.title)}</p>${p.inStock ? '' : `<small>${p.demo ? 'Не продаётся' : 'Нет в наличии'}</small>`}</div>
+        <div><b>${rub(p.price, p.currency)}</b>${p.oldPrice ? `<s>${rub(p.oldPrice, p.currency)}</s>` : ''}<p data-no-i18n>${safe(p.title)}</p>${p.inStock ? '' : `<small>${p.demo ? 'Не продаётся' : 'Нет в наличии'}</small>`}</div>
         <button class="p-fav on" data-fav-rm="${p.id}" aria-label="Убрать">${icon('heart')}</button>
       </div>`).join('') + '</div>';
   }
@@ -530,7 +540,7 @@
     if (mode !== 'favs' || !e.target.closest('#sheet')) return;
     const rm = e.target.closest('[data-fav-rm]');
     if (rm) {
-      const i = rm.dataset.favRm; FAVP.delete(i); favSync();
+      const i = rm.dataset.favRm; FAVP.delete(i); goodLike(i); favSync();
       document.querySelectorAll(`[data-pfav="${i}"]`).forEach(b => b.classList.remove('on'));
       body.innerHTML = favHTML(); return;
     }

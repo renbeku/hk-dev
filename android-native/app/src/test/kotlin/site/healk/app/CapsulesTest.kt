@@ -55,5 +55,15 @@ class CapsulesTest {
         val x = (0..5).firstNotNullOf { i -> runCatching { left("c$i") }.getOrNull()?.takeIf { it > 0 && it < 280 } } + 75; finger { down(Offset(x * density, 60f)) }; run(48); finger { up() }; run(200); assertEquals(1, clicks.size)
     }
 
+    /** Ползунок «Скорость» в панели: доля обычной скорости, ноль останавливает ряд, палец его двигает по-прежнему. */
+    @Test fun pace() { try { paceRows(200); rows(6); val w = Way("c"); run(3200); assertTrue(abs(w.next() / 3.2f - 16) < .5f, "вдвое быстрее: ${w.sum / 3.2f}")
+        paceRows(0); run(3200); w.next(); val a = w.sum; run(1600); assertEquals(a, w.next(), .5f); finger { down(Offset(600f, 60f)) }; run(64); drag(-20f, 16); w.next(); val b = w.sum; drag(-60f); assertEquals(60f, w.next() - b, 1f); run(320); finger { up() } } finally { paceRows(null) } }
+
+    /** Настоящие люди первыми, демо только на свободные места и по кругу. */
+    @Test fun demo() {
+        val real = List(3) { "r$it" }; val d = List(40) { "d$it" }; fun row(t: Int, r: List<String> = real) = withDemo(d + r, t) { it[0] == 'd' }
+        assertEquals(24, row(0).size); assertEquals(real, row(0).take(3)); assertTrue(row(0).drop(3).intersect(row(1).drop(3).toSet()).size < 21); assertEquals(24, row(999).toSet().size); assertEquals(30, row(5, List(30) { "r$it" }).size)
+    }
+
     @Test fun short() { rows(2); val a = left("c0"); run(3200); assertEquals(a, left("c0"), .01f); assertEquals(1, ui.onAllNodesWithTag("c0").fetchSemanticsNodes().size) }
 }

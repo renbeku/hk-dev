@@ -2727,6 +2727,13 @@ html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#
 html:not(#_x1):not(#_x2) #screen-market .search-row{margin-top:12PX}
 html:not(#_x1):not(#_x2) #screen-market .search-count:empty{display:none}
 html:not(#_x1):not(#_x2) .filt-group .set-row:not(:has(.set-ico))::after{left:20PX}
+/* HealMarket: выбор филиала при самовывозе и строка с филиалом в заказе. */
+html:not(#_x1):not(#_x2) .co-group .set-row.co-place{height:auto;min-height:44PX;padding-left:4.125rem;text-align:left}
+html:not(#_x1):not(#_x2) .co-place .co-pl{flex:1;min-width:0;display:block}
+html:not(#_x1):not(#_x2) .co-place .co-pl b,html:not(#_x1):not(#_x2) .co-place .co-pl small{display:block;margin:0;white-space:normal;overflow-wrap:anywhere}
+html:not(#_x1):not(#_x2) .co-place .co-pl small{font-size:13PX;line-height:17PX;color:rgba(255,255,255,.6)}
+html:not(#_x1):not(#_x2) .co-info .co-sel{display:block;font-weight:400;color:rgba(255,255,255,.6)}
+html:not(#_x1):not(#_x2) .ord-meta .ord-place{display:block}
 /* Запись на анализы: список анализов с галочками, поиск и строка выбранного над временем. */
 html:not(#_x1) .bk-tests{margin-top:6PX}
 html:not(#_x1) .bk-tests .bk-label{margin:14PX 2PX 2PX}
@@ -2796,3 +2803,11 @@ html:not(#_x1) .rz-big p{font-size:15PX;line-height:21PX;color:rgba(255,255,255,
 html:not(#_x1) .rz-page .rz-why{margin:0 0 14PX}
 html:not(#_x1) .rz-v{margin:2PX 0 0;font-size:15PX;line-height:20PX;white-space:pre-wrap;overflow-wrap:anywhere}
 html:not(#_x1) .rz-page input[type=date]{color-scheme:dark}
+/* Просмотры и лайки демо товара: строка в карточке и рядом со статусом на странице товара. */
+html:not(#_x1):not(#_x2) .p-stats{display:flex;align-items:center;gap:12PX;margin-top:6PX;color:var(--sub);font-size:12PX;line-height:16PX}
+html:not(#_x1):not(#_x2) .p-stats>span{display:inline-flex;align-items:center;gap:4PX}
+html:not(#_x1):not(#_x2) .p-stats svg{flex:none;width:14PX;height:14PX}
+html:not(#_x1):not(#_x2) .p-stats i{font-style:normal}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10):not(#_x11):not(#_x12) .pd-meta .p-stats{gap:14PX;margin:0}
+/* Метка «Демо» поверх фото читается на любом снимке. */
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10):not(#_x11):not(#_x12) :is(.media-head,.p-head) .nm-demo>.me-tag{color:#fff;border-color:rgba(255,255,255,.55);background:rgba(0,0,0,.5)}

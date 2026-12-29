@@ -14,7 +14,7 @@ export const ALLOWED = list(`
   POST labs/:id/slots
   POST me/profile-change me/profile-change/cancel me/diplomas me/documents me/deletion-request complaints
   PUT me/documents/:id me/greetings/:id me/calls-policy me/dm-policy chats/:id/calls push/prefs
-  POST push/subscribe push/unsubscribe notifications/read notifications/delete hk/inbox/:id/read hk/posts/views chats/delivered chats/:id/read
+  POST push/subscribe push/unsubscribe notifications/read notifications/delete hk/inbox/:id/read hk/posts/views demo776/goods/:id/view chats/delivered chats/:id/read
   POST blocks chats/:id/decline chats/:id/messages/:mid/listened chats/:id/messages/:mid/seal calls/:id/end hk/call/:id/answer hk/call/:id/end
   DELETE blocks/:id
   POST appointments/:id/cancel appointments/:id/ask-move/cancel orders/:id/cancel sales/:id/status market/saved subscription/trial/end
@@ -29,7 +29,7 @@ export const OPEN_ONLY = list(`
   POST appointments appointments/:id/move appointments/:id/ask-move schedule/days/:day/reset schedule/blocks labs/:id/appointments
   PUT schedule/rules schedule/days/:day posts/:id market/products/:id
   POST posts posts/photos hk/posts/:id/like hk/posts/:id/comments hk/comments/:id/like reviews reviews/docs
-  POST orders market/photos market/products market/products/:id/hide
+  POST orders market/photos market/products market/products/:id/hide market/products/:id/stock
   POST workplaces workplaces/:id/accept verification-request subscription/trial
   POST e2ee/devices/:id/claim`);
 

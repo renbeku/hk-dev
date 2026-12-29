@@ -667,7 +667,7 @@ document.addEventListener('click', e => {
     return;
   }
   const pf = e.target.closest('[data-pfav]');
-  if (pf) { const k = pf.dataset.pfav; FAVP.has(k) ? FAVP.delete(k) : FAVP.add(k); document.querySelectorAll(`[data-pfav="${k}"]`).forEach(b => b.classList.toggle('on', FAVP.has(k))); favSync(); return; }
+  if (pf) { const k = pf.dataset.pfav; FAVP.has(k) ? FAVP.delete(k) : FAVP.add(k); document.querySelectorAll(`[data-pfav="${k}"]`).forEach(b => b.classList.toggle('on', FAVP.has(k))); goodLike(k); favSync(); return; }
   const like = e.target.closest('.like');
   if (like) {
     if (like.dataset.fav) { like.classList.toggle('liked', toggleFav(+like.dataset.fav)); return; }
@@ -763,6 +763,11 @@ if (DOCS[0]) fillProfile(DOCS[0]);
 
 /* marketplace: товары с сервера (/api/public/market). Публикуют только медцентры, каждый товар проверен модератором. */
 let PRODUCTS = [];
+/* У демо товара тексты на трёх языках: на остальных языках приложения английский. Русское название остаётся для поиска. */
+const inLang = p => { const l = window.HK_LANG || 'ru', t = p.tr && l !== 'ru' && p.tr[l === 'hy' ? 'hy' : 'en']; return t ? { ...p, ...t, titleRu: p.title } : p; };
+/* Просмотры и лайки есть только у демо товаров. Лайк это «В избранное». */
+const goodStats = p => p.views === undefined ? '' : `<span class="p-stats"><span>${icon('eye')} ${p.views}</span><span>${icon('heart')} <i data-p-likes="${p.id}">${p.likes}</i></span></span>`;
+const goodLike = id => { const p = pById(id); if (!p || p.likes === undefined) return; p.likes += FAVP.has(id) ? 1 : -1; document.querySelectorAll(`[data-p-likes="${id}"]`).forEach(x => { x.textContent = p.likes; }); };
 const pById = id => PRODUCTS.find(p => p.id === id);
 const pImg = (p, i = 0) => p && p.photos && p.photos[i] ? '/api/public/market/photo/' + p.photos[i] : '';
 const pEsc = t => String(t == null ? '' : t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -777,7 +782,7 @@ function renderPromo() {
   $id('marketStories').innerHTML = list.map(p => `
   <button class="story glass promo" data-promo="${p.id}">
     <span class="s-ava"><img src="${pImg(p)}" alt=""></span>
-    <span class="s-txt"><b>${pEsc(p.title)}</b><small><em>${rub(p.price, p.currency)}</em>${p.oldPrice ? ` <s>${rub(p.oldPrice, p.currency)}</s>` : ''}</small></span>
+    <span class="s-txt"><b data-no-i18n>${pEsc(p.title)}</b><small><em>${rub(p.price, p.currency)}</em>${p.oldPrice ? ` <s>${rub(p.oldPrice, p.currency)}</s>` : ''}</small></span>
   </button>`).join('');
 }
 // Категории маркетплейса приходят с сервера (те же, что в форме товара).
@@ -788,7 +793,7 @@ const SORTS = { new: 'Сначала новые', low: 'Сначала деше�
 let marketSort = 'new';
 const marketInput = $id('marketInput');
 /** По чему находится товар: название, категория (по-русски и на языке интерфейса), продавец и его город. */
-const goodsWords = p => { const d = DOCS.find(x => x.uid === p.seller.uid); return [p.title, p.category, TR(p.category), p.kind === 'checkup' ? 'Чекап Checkup ' + TR('Чекап') : '', p.seller.name, '@' + (p.seller.login || ''), d ? d.city + ' ' + d.cityWords : ''].join(' '); };
+const goodsWords = p => { const d = DOCS.find(x => x.uid === p.seller.uid); return [p.title, p.titleRu || '', p.category, TR(p.category), p.kind === 'checkup' ? 'Чекап Checkup ' + TR('Чекап') : '', p.seller.name, '@' + (p.seller.login || ''), d ? d.city + ' ' + d.cityWords : ''].join(' '); };
 function marketList() {
   const q = marketInput.value.trim(), dir = marketSort === 'high' ? -1 : 1;
   const list = PRODUCTS.filter(p => (activeCat === 'Все' || p.category === activeCat) && (!q || matches(q, goodsWords(p))));
@@ -949,7 +954,8 @@ function renderMarket() {
       </div>
       <div class="p-body">
         <div class="p-price"><b>${rub(p.price, p.currency)}</b>${p.oldPrice ? `<s>${rub(p.oldPrice, p.currency)}</s>` : ''}</div>
-        <p class="p-title">${pEsc(p.title)}</p>
+        <p class="p-title" data-no-i18n>${pEsc(p.title)}</p>
+        ${goodStats(p)}
         <div class="p-foot">
           <button class="p-fav${FAVP.has(p.id) ? ' on' : ''}" data-pfav="${p.id}" aria-label="В избранное">${icon('heart')}</button>
           ${p.inStock ? `<button class="add-cart" data-pid="${p.id}" aria-label="В корзину">${icon('bag')}</button>` : `<span class="p-out">${p.demo ? 'Не продаётся' : 'Нет в наличии'}</span>`}
@@ -974,7 +980,7 @@ async function fetchMarket() {
     const r = await fetch('/api/public/market', { credentials: 'same-origin', signal: stop.signal });
     if (!r.ok) return;
     const j = await r.json();
-    PRODUCTS = j.products || []; window.HK_MARKET_LOADED = true;
+    PRODUCTS = (j.products || []).map(inLang); window.HK_PLACES = j.places || {}; window.HK_MARKET_LOADED = true;
     if (j.categories) cats = ['Все', ...j.categories];
     marketAt = Date.now();
     renderPromo(); renderMarket();

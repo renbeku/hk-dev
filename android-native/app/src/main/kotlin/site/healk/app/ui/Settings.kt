@@ -28,13 +28,13 @@ import java.time.LocalDate
 
 @Composable fun SettingsScreen() {
     val me = Hk.me; val pro = Hk.pro; val appts = load("appts") { Hk.api.get("/app/appointments").items() }; val fresh = load("me") { Hk.api.get("/app/me") }; val orders = load("orders") { Hk.api.get("/app/orders").list("orders") }; val dir = load("dir") { directory() }; val coins = load("coins") { Hk.api.get("/app/coins") }
-    var out by remember { mutableStateOf(false) }; var del by remember { mutableStateOf(false) }; var photo by remember { mutableStateOf(false) }
+    var out by remember { mutableStateOf(false) }; var del by remember { mutableStateOf(false) }; var photo by remember { mutableStateOf(false) }; val pick = avatarPicker { fresh.reload() }
     Column(Modifier.fillMaxSize().scroll()) {
         val m = fresh.value ?: me; val card = dir.value?.find { it.str("id") == me.str("id") }
         Top(tr("Настройки"), false) { if (pro) IconBtn(R.drawable.ic_share, tr("Поделиться")) { sharePage(me) } }
         Column(Modifier.fillMaxWidth().padding(23.dp, 24.dp, 23.dp, 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Box(Modifier.tap(label = tr("Фото профиля")) { photo = true }) { Avatar(m.text("name"), m.str("photo"), 167.dp, pro, online = true) }; Gap(11.dp)
-            Row(verticalAlignment = Alignment.CenterVertically) { Txt(m.text("name"), 21.sp, weight = FontWeight.Bold, align = TextAlign.Center, modifier = Modifier.weight(1f, false)); card?.let { Badge(it.bool("verified"), it.text("plan"), it.bool("celebrity"), 27.dp) } }
+            Row(verticalAlignment = Alignment.CenterVertically) { Txt(m.text("name"), 21.sp, weight = FontWeight.Bold, align = TextAlign.Center, modifier = Modifier.weight(1f, false)); card?.let { Badge(it.ticked(), it.text("plan"), it.bool("celebrity"), 27.dp) } }
             if (m.text("login").isNotEmpty()) Txt("@" + m.text("login"), 14.sp, Blue, FontWeight.Medium, Modifier.padding(top = 4.dp, bottom = 9.dp))
             if (card != null) { Txt(card.specs().ifEmpty { listOf("Врач") }.joinToString(", ") { tr(it) } + (card.int("experience")?.takeIf { it > 0 }?.let { ", " + plural(it, "стаж {1} год", "стаж {1} года", "стаж {1} лет") } ?: ""), 16.sp, Color(0xFFF0F0F0), FontWeight.Medium, align = TextAlign.Center); Gap(7.dp); RateLine(card, 14f, "Рейтинга пока нет") }
             else if (m.text("city").isNotEmpty()) Txt(tr(m.text("city")), 16.sp, Color(0xFFF0F0F0), FontWeight.Medium)
@@ -68,7 +68,7 @@ import java.time.LocalDate
     }
     if (out) Ask(tr("Выйти из аккаунта?"), tr("Вы сможете войти снова в любое время."), tr("Выйти"), onNo = { out = false }) { Hk.act { Hk.signOut() } }
     if (del) Ask(tr("Удалить аккаунт?"), tr("Заявку рассмотрит администрация HealKap и исполнит её в течение 30 дней. После удаления аккаунт ещё 30 дней можно восстановить по обращению, затем данные стираются."), tr("Отправить заявку"), true, onNo = { del = false }) { Hk.sure { Hk.api.post("/app/me/deletion-request"); Hk.say(tr("Заявка на удаление принята")) } }
-    if (photo) PhotoSheet(fresh.value.str("photo") ?: me.str("photo")) { photo = false }
+    if (photo) PhotoSheet(fresh.value.str("photo") ?: me.str("photo"), pick) { photo = false }
 }
 
 @Composable private fun Danger(t: String, onClick: () -> Unit) = Block { Box(Modifier.fillMaxWidth().heightIn(min = 56.dp).tap(onClick = onClick), Alignment.Center) { Txt(t, 16.sp, Red, FontWeight.Medium) } }
@@ -86,12 +86,12 @@ import java.time.LocalDate
     }
 }
 
-@Composable private fun PhotoSheet(now: String?, onClose: () -> Unit) {
-    val pick = avatarPicker(onClose)
-    Sheet(onClose) { Block { if (now != null) SetRow(R.drawable.ic_eye, tr("Посмотреть фото"), right = {}) { onClose(); Nav.go(Route.Photo(Hk.url(now))) }; SetRow(R.drawable.ic_image, tr("Выбрать новое фото"), note = tr("Новое фото появится после проверки HealKap"), last = true, right = {}) { pick() } } }
+/** Выбор фото живёт на самом экране: шторка закрывается сразу, иначе она заслонила бы кадрирование. */
+@Composable private fun PhotoSheet(now: String?, pick: () -> Unit, onClose: () -> Unit) {
+    Sheet(onClose) { Block { if (now != null) SetRow(R.drawable.ic_eye, tr("Посмотреть фото"), right = {}) { onClose(); Nav.go(Route.Photo(Hk.url(now))) }; SetRow(R.drawable.ic_image, tr("Выбрать новое фото"), note = tr("Новое фото появится после проверки HealKap"), last = true, right = {}) { onClose(); pick() } } }
 }
 /** Фото профиля: выбор, кадр в круге, отправка на проверку. */
-@Composable private fun avatarPicker(after: () -> Unit = {}): () -> Unit = photoPicker { p -> Hk.act { val b = Crop.ask(p.bytes, true, 800) ?: return@act; Hk.say(tr("Отправляем фото…")); Hk.api.upload("/app/me/avatar", b); Cache.drop("change"); after(); Hk.say(tr("Фото отправлено на проверку в HealKap")) } }
+@Composable fun avatarPicker(after: () -> Unit = {}): () -> Unit = photoPicker { p -> Hk.act { val b = Crop.ask(p.bytes, true, 800) ?: return@act; Hk.say(tr("Отправляем фото…")); Hk.api.upload("/app/me/avatar", b); Cache.drop("change"); Hk.refresh(); after(); Hk.say(tr("Фото отправлено на проверку в HealKap")) } }
 
 /* ---------- уведомления ---------- */
 
@@ -138,7 +138,7 @@ private fun noteIcon(k: String) = if (k.startsWith("appt") || k.startsWith("sche
             else LazyColumn(contentPadding = PaddingValues(23.dp, 0.dp, 23.dp, 130.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { items(l, { it.text("id") }) { a ->
                 val doc = a.at("doctor"); val d = dir.value?.find { it.str("id") == doc.str("id") }; val off = a.str("status") == "cancelled"
                 Block { Column(Modifier.padding(16.dp)) {
-                    Row(Modifier.tap(d != null) { Nav.go(Route.Person(doc.text("id"))) }, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Avatar(doc.text("name"), d?.str("avatar"), 50.dp, true); Column(Modifier.weight(1f)) { Row(verticalAlignment = Alignment.CenterVertically) { Txt(d?.title() ?: docName(doc.text("role"), doc.text("name")), 15.5.sp, weight = FontWeight.SemiBold, lines = 1, modifier = Modifier.weight(1f, false)); d?.let { Badge(it.bool("verified"), it.text("plan"), it.bool("celebrity"), 15.dp) } }; d?.let { Txt(about(it), 12.5.sp, Muted, lines = 1) } } }
+                    Row(Modifier.tap(d != null) { Nav.go(Route.Person(doc.text("id"))) }, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Avatar(doc.text("name"), d?.str("avatar"), 50.dp, true); Column(Modifier.weight(1f)) { Row(verticalAlignment = Alignment.CenterVertically) { Txt(d?.title() ?: docName(doc.text("role"), doc.text("name")), 15.5.sp, weight = FontWeight.SemiBold, lines = 1, modifier = Modifier.weight(1f, false)); d?.let { Badge(it.ticked(), it.text("plan"), it.bool("celebrity"), 15.dp) } }; d?.let { Txt(about(it), 12.5.sp, Muted, lines = 1) } } }
                     Gap(12.dp); val st = if (off) "Отменена" to Red else if (past) "Приём состоялся" to Muted else if (a.bool("wait")) "Ожидает подтверждения" to Muted else "Подтверждена" to Green; Txt(tr(st.first), 13.5.sp, st.second, FontWeight.SemiBold)
                     val day = runCatching { LocalDate.parse(a.text("day")) }.getOrNull(); Info(R.drawable.ic_calendar, (day?.let { dayName(it) + ", " + weekday(it) + ", " } ?: "") + a.text("t") + (a.int("minutes")?.let { " · " + tr("{1} мин", it) } ?: ""), true)
                     listOf(a.at("clinic").str("name") ?: a.text("clinic").takeIf { !it.startsWith("{") }, a.str("address")).filter { !it.isNullOrEmpty() }.joinToString(", ").let { if (it.isNotEmpty()) Info(R.drawable.ic_pinf, it) }
@@ -146,9 +146,9 @@ private fun noteIcon(k: String) = if (k.startsWith("appt") || k.startsWith("sche
                     else Info(R.drawable.ic_docs, a.text("service").let { s -> if (s.startsWith("Консультация: ")) tr("Консультация") + ": " + tr(s.substringAfter(": ").replaceFirstChar { it.uppercase() }).replaceFirstChar { it.lowercase() } else tr(s) })
                     Gap(12.dp); val rv = a.at("review")
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        if (!past) { if (a.bool("movable") && a.str("clinic") == null && a.at("clinic") == null && d != null) Btn(tr("Перенести"), Modifier.weight(1f), Kind.GLASS, height = 42.dp) { move = a }; Btn(tr("Отменить"), Modifier.weight(1f), Kind.RED, height = 42.dp) { cancel = a } }
-                        else { if (d != null) Btn(tr("Записаться снова"), Modifier.weight(1f), Kind.GLASS, height = 42.dp) { again = d to a.list("tests").map { it.text("name") } }; if (!off && rv == null && a.bool("finished")) Btn(tr("Оставить отзыв"), Modifier.weight(1f), height = 42.dp) { Nav.go(Route.Review("appointment", a.text("id"), d?.title() ?: doc.text("name"))) } }
-                        IconBtn(R.drawable.ic_chat, tr(if (a.bool("lab")) "Написать" else "Написать врачу")) { Hk.act { Nav.go(Route.Room(Hk.chats.start(doc.text("id")))) } }
+                        if (!past) { if (a.bool("movable") && a.str("clinic") == null && a.at("clinic") == null && d != null) Btn(tr("Перенести"), Modifier.weight(1f), Kind.GLASS, height = 42.dp) { Access.gate(true) { move = a } }; Btn(tr("Отменить"), Modifier.weight(1f), Kind.RED, height = 42.dp) { cancel = a } }
+                        else { if (d != null) Btn(tr("Записаться снова"), Modifier.weight(1f), Kind.GLASS, height = 42.dp) { Access.gate(true) { again = d to a.list("tests").map { it.text("name") } } }; if (!off && rv == null && a.bool("finished")) Btn(tr("Оставить отзыв"), Modifier.weight(1f), height = 42.dp) { Nav.go(Route.Review("appointment", a.text("id"), d?.title() ?: doc.text("name"))) } }
+                        IconBtn(R.drawable.ic_chat, tr(if (a.bool("lab")) "Написать" else "Написать врачу")) { Access.gate { Hk.act { Nav.go(Route.Room(Hk.chats.start(doc.text("id")))) } } }
                     }
                     if (rv != null) Row(Modifier.padding(top = 10.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { Txt(tr(if (rv.str("status") == "pending") "На проверке" else "Ваша оценка"), 13.sp, Muted); Stars(rv.int("rating") ?: 0, 14.dp) }
                 } }
@@ -202,8 +202,18 @@ private fun noteIcon(k: String) = if (k.startsWith("appt") || k.startsWith("sche
         val was = x.list("specialties").map { (it as JsonPrimitive).content }; val all = x.list("catalog").map { (it as JsonPrimitive).content }
         var login by remember { mutableStateOf(m.text("login")) }; var name by remember { mutableStateOf(m.text("name")) }; var city by remember { mutableStateOf(m.text("city")) }; var mail by remember { mutableStateOf("") }; var sex by remember { mutableStateOf(m.text("sex")) }; var busy by remember { mutableStateOf(false) }
         var main by remember { mutableStateOf(was.firstOrNull().orEmpty()) }; var extra by remember { mutableStateOf(was.drop(1)) }; var add by remember { mutableStateOf(false) }
+        val r = req.value.at("r"); val wait = r.str("status") == "pending"
+        // Форма показывает то, что уже отправлено на проверку, и отличия считает от него. Начатую правку пришедшая заявка не трогает.
+        val pend = if (wait) r.at("data") ?: EMPTY else EMPTY; var base by remember { mutableStateOf<JsonElement>(EMPTY) }
+        fun of(p: JsonElement, k: String) = p.str(k) ?: if (k == "email") "" else m.text(k)
+        fun specsOf(p: JsonElement) = if (p.at("specialties") != null) p.list("specialties").map { (it as JsonPrimitive).content } else was
+        LaunchedEffect(pend) {
+            if (login == of(base, "login")) login = of(pend, "login"); if (name == of(base, "name")) name = of(pend, "name"); if (city == of(base, "city")) city = of(pend, "city"); if (sex == of(base, "sex")) sex = of(pend, "sex"); if (mail == of(base, "email")) mail = of(pend, "email")
+            if (listOf(main) + extra == specsOf(base).ifEmpty { listOf("") }) { main = specsOf(pend).firstOrNull().orEmpty(); extra = specsOf(pend).drop(1) }
+            base = pend
+        }
         Column {
-            val r = req.value.at("r"); val wait = r.str("status") == "pending"; val no = r.str("status") == "rejected"; val names = mapOf("login" to "Логин", "name" to "ФИО", "city" to "Город", "email" to "Почта", "sex" to "Пол", "specialties" to "Специальности")
+            val no = r.str("status") == "rejected"; val names = mapOf("login" to "Логин", "name" to "ФИО", "city" to "Город", "email" to "Почта", "sex" to "Пол", "specialties" to "Специальности")
             Column(Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) { Avatar(m.text("name"), m.str("photo"), 104.dp); Link(tr("Изменить фото"), size = 14.sp) { pick() } }
             TopNote(tr(if (wait) "Изменения на проверке" else if (no) "Изменения отклонены" else "Изменения проверяет HealKap"), if (wait) tr("Пока HealKap проверяет, везде видны прежние данные") else if (no) r.str("note")?.let { tr("Причина:") + " " + it }.orEmpty() else tr("Новые данные и фото появятся после проверки."), if (no) Red else if (wait) Blue else White)
             if (wait) Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -223,9 +233,9 @@ private fun noteIcon(k: String) = if (k.startsWith("appt") || k.startsWith("sche
             }
             Gap(16.dp); Btn(tr("Отправить на проверку"), Modifier.fillMaxWidth(), busy = busy) {
                 val list = listOf(main) + extra
-                val body = obj("login" to login.takeIf { it != m.text("login") }, "name" to name.trim().takeIf { it != m.text("name") }, "city" to city.takeIf { it != m.text("city") && it.isNotEmpty() }, "sex" to sex.takeIf { !Hk.pro && it != m.text("sex") }, "email" to mail.takeIf { it.isNotEmpty() }, "specialties" to list.takeIf { Hk.pro && main.isNotEmpty() && it != was })
+                val body = obj("login" to login.takeIf { it != of(base, "login") }, "name" to name.trim().takeIf { it != of(base, "name") }, "city" to city.takeIf { it != of(base, "city") && it.isNotEmpty() }, "sex" to sex.takeIf { !Hk.pro && it != of(base, "sex") }, "email" to mail.takeIf { it != of(base, "email") }, "specialties" to list.takeIf { Hk.pro && main.isNotEmpty() && it != specsOf(base) })
                 val bad = when { body.isEmpty() -> "Вы ничего не изменили"; body.str("login") != null && !Regex("[a-z0-9][a-z0-9_]{2,15}").matches(login) -> "Логин: от 3 до 16 символов, латинские буквы, цифры и подчёркивание"; body.str("name") != null && name.trim().split(Regex("\\s+")).size < 2 -> "Укажите фамилию и имя"; mail.isNotEmpty() && !Regex("[^\\s@]+@[^\\s@]+\\.[^\\s@]+").matches(mail) -> "Проверьте адрес почты"; else -> null }
-                if (bad != null) Hk.say(tr(bad)) else { busy = true; Hk.sure({ busy = false }) { Hk.api.post("/app/me/profile-change", body); mail = ""; req.reload(); Hk.say(tr("Изменения отправлены на проверку в HealKap")) } }
+                if (bad != null) Hk.say(tr(bad)) else { busy = true; Hk.sure({ busy = false }) { val done = Hk.api.post("/app/me/profile-change", body); req.reload(); Hk.say(tr(if (done.str("pending") == "false") "Изменения отменены" else "Изменения отправлены на проверку в HealKap")) } }
             }
         }
         if (add) Sheet({ add = false }) { Title(tr("Добавить специальность")); Column(Modifier.scroll()) { Block { val l = all - main - extra.toSet(); l.forEachIndexed { i, s -> SetRow(null, tr(s), last = i == l.lastIndex, right = {}) { extra = extra + s; add = false } } } } }

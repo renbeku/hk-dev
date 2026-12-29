@@ -12,6 +12,7 @@ import { MAIL } from '../mail-texts.js';
 import { VISIBLE, COUNTS } from './hk-social.js';
 import { AVATAR_URL } from './app-avatar.js';
 import { pubName } from '../names.js';
+import { demoCursor, demoFeed, demoPhoto, demoPost } from '../demo-content.js';
 
 const uuid = { type: 'string', format: 'uuid' };
 const ROLES = ['patient', 'doctor', 'clinic', 'admin'];
@@ -331,17 +332,22 @@ export default async function (app) {
                    FROM hk_post_media pm JOIN hk_media m ON m.id = pm.media_id WHERE pm.post_id = p.id), '[]') AS media
        FROM hk_posts p WHERE ${VISIBLE('p', '$1')} AND $2::uuid = $1`;
   app.get('/app/hk/feed', { preHandler: auth(), schema: { querystring: { type: 'object', properties: { before: { type: 'string', format: 'date-time' }, limit: { type: 'integer', minimum: 1, maximum: 50 }, author: { type: 'string', format: 'uuid' } } } } }, async (req) => {
-    const before = req.query.before || null, uid = req.auth.user.id;
+    const before = req.query.before || null, uid = req.auth.user.id, limit = req.query.limit || 20, author = req.query.author || null;
     // Время приходит с точностью до миллисекунд. Настоящий пост того же времени важнее: лента продолжится с него.
-    const demo = !!before && (await db.query(`SELECT bool_and(coalesce(a.demo, false)) AS demo FROM hk_posts p LEFT JOIN users a ON a.id = p.author_id WHERE 'feed' = ANY(p.channels) AND p.created_at >= $1::timestamptz AND p.created_at < $1::timestamptz + interval '1 millisecond'`, [before])).rows[0].demo === true;
+    const demo = !before ? false : (await db.query(`SELECT bool_and(coalesce(a.demo, false)) AS demo FROM hk_posts p LEFT JOIN users a ON a.id = p.author_id WHERE 'feed' = ANY(p.channels) AND p.created_at >= $1::timestamptz AND p.created_at < $1::timestamptz + interval '1 millisecond'`, [before])).rows[0].demo;
+    // Демо группа из панели (demo-content.js) идёт последней: дальше в ней продолжаем, только если последним показали её пост, а настоящего поста того же времени нет.
+    const only = demo === null && await demoCursor(db, before);
     const DEMO_POST = 'EXISTS (SELECT 1 FROM users da WHERE da.id = p.author_id AND da.demo)';
-    return shape(await withRatio(db, (await db.query(
+    const rows = only ? [] : shape(await withRatio(db, (await db.query(
       `${POST} AND ($3::timestamptz IS NULL OR p.created_at < $3 OR (NOT $6 AND ${DEMO_POST})) AND (NOT $6 OR ${DEMO_POST}) AND ($5::uuid IS NULL OR p.author_id = $5)
-        ORDER BY ${DEMO_POST}, p.created_at DESC, p.id DESC LIMIT $4`, [uid, uid, before, req.query.limit || 20, req.query.author || null, demo])).rows));
+        ORDER BY ${DEMO_POST}, p.created_at DESC, p.id DESC LIMIT $4`, [uid, uid, before, limit, author, demo === true])).rows));
+    return [...rows, ...await demoFeed(db, uid, { before: only || author ? before && new Date(before) : null, author, limit: limit - rows.length })];
   });
   // Один пост: сюда ведёт уведомление о лайке или комментарии.
   app.get('/app/hk/posts/:id', { preHandler: auth(), ...idParams }, async (req) => {
     const [p] = shape(await withRatio(db, (await db.query(`${POST} AND p.id = $3`, [req.auth.user.id, req.auth.user.id, req.params.id])).rows));
+    const own = !p && await demoPost(db, req.params.id, req.auth.user.id);
+    if (own) return own;
     if (!p) throw new HttpError(404, 'not_found');
     return p;
   });
@@ -354,6 +360,7 @@ export default async function (app) {
       `SELECT m.id, m.kind, m.mime, m.name, octet_length(m.data) AS size FROM hk_media m JOIN hk_post_media pm ON pm.media_id = m.id JOIN hk_posts p ON p.id = pm.post_id
         WHERE m.id = $1
           AND ((NOT EXISTS (SELECT 1 FROM hk_post_hidden h WHERE h.post_id = p.id) AND EXISTS (SELECT 1 FROM hk_deliveries d WHERE d.post_id = p.id AND d.user_id = $2)) OR ${VISIBLE('p', '$2')} OR p.author_id = $2)`, [req.params.id, req.auth.user.id])).rows[0];
+    if (!m && await demoPhoto(db, reply, req.params.id, 'posts')) return reply;
     if (!m) throw new HttpError(404, 'not_found');
     return send(req, reply, m);
   });

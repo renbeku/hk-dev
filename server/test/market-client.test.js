@@ -16,6 +16,7 @@ function phone(fetch) {
     addEventListener: (t, f) => { (on[t] ||= []).push(f); }, dispatchEvent: (e) => { events.push(e.type); (on[e.type] || []).forEach((f) => f(e)); } };
   w.window = w; vm.createContext(w);
   vm.runInContext(`const lsGet = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (_) { return d; } }; const pById = id => PRODUCTS.find(p => p.id === id);
+    ${cut('const inLang', '/* Просмотры и лайки')}
     const cartSync = () => SAVED.save(), favSync = cartSync, renderPromo = () => {}, renderMarket = () => {}; let cats;
     ${cut('const CART = new Map()', 'window.hkMarketOut')}\n${cut('let marketAt = 0', "addEventListener('online', () => { if (!window.HK")}
     Object.assign(window, { CART, FAVP, SAVED, loadMarket });`, w);

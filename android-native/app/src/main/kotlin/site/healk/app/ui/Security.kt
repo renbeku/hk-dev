@@ -27,27 +27,29 @@ import site.healk.core.*
 
 
 /** Важное действие сервер выполняет только после подтверждения: пароль или код из письма. После ответа действие повторяется само. */
-object Confirm { var next by mutableStateOf<Pair<suspend () -> Unit, () -> Unit>?>(null) }
+object Confirm { var next by mutableStateOf<Pair<suspend () -> Unit, () -> Unit>?>(null)
+    /** Шаг «Подтвердите почту»: годится только код из письма. */
+    var mailStep = false }
 
 fun Hk.sure(done: () -> Unit = {}, f: suspend () -> Unit) = act(done) { try { f() } catch (e: HkError) { if (e.code == "fresh_required" || e.code == "stepup_required") Confirm.next = f to done else throw e } }
 
 @Composable fun ConfirmLayer() {
     val (f, done) = Confirm.next ?: return; var ways by remember { mutableStateOf<JsonElement?>(null) }; var mail by remember { mutableStateOf(false) }; var ticket by remember { mutableStateOf<String?>(null) }; var pw by remember { mutableStateOf("") }; var code by remember { mutableStateOf("") }; var totp by remember { mutableStateOf("") }; var busy by remember { mutableStateOf(false) }
-    fun close() { Confirm.next = null }
-    LaunchedEffect(f) { try { ways = Hk.api.get("/app/me/confirm").at("ways"); mail = !ways.bool("password") } catch (e: Exception) { Hk.say(errText(e)); close() } }
+    val step = remember(f) { Confirm.mailStep }; fun close() { Confirm.next = null; Confirm.mailStep = false }
+    LaunchedEffect(f) { try { ways = Hk.api.get("/app/me/confirm").at("ways"); mail = step || !ways.bool("password") } catch (e: Exception) { Hk.say(errText(e)); close() } }
     Sheet({ close() }) {
-        Txt(tr("Подтвердите, что это вы"), 19.sp, weight = FontWeight.Bold); Gap(12.dp); val w = ways
+        Txt(tr(if (step) "Подтвердите почту" else "Подтвердите, что это вы"), 19.sp, weight = FontWeight.Bold); Gap(12.dp); val w = ways
         if (w == null) Box(Modifier.fillMaxWidth().padding(30.dp), Alignment.Center) { Spin() }
-        else if (!w.bool("password") && !w.bool("mail")) Txt(tr("Выйдите из аккаунта, войдите снова и повторите."), 14.5.sp, Muted)
+        else if (!w.bool("mail") && (step || !w.bool("password"))) Txt(tr("Выйдите из аккаунта, войдите снова и повторите."), 14.5.sp, Muted)
         else {
-            val ask = mail && ticket == null; if (mail && ticket != null) Txt(tr("Код отправлен на почту аккаунта."), 14.sp, Muted, modifier = Modifier.padding(bottom = 10.dp))
+            val ask = mail && ticket == null; if (ask && step) Txt(tr("Пришлём 6 цифр на почту вашего аккаунта"), 14.sp, Muted); if (mail && ticket != null) Txt(tr("Код отправлен на почту аккаунта."), 14.sp, Muted, modifier = Modifier.padding(bottom = 10.dp))
             if (!ask) Block { if (!mail) Field(tr("Пароль от аккаунта"), pw, { pw = it }, type = KeyboardType.Password, secret = true) else Field(tr("Код из письма"), code, { code = it.take(12) }, type = KeyboardType.Number); if (w.bool("twofa")) { Line(); Field(tr("Код из приложения аутентификатора"), totp, { totp = it.take(20) }) } }
             Gap(14.dp); Btn(tr(if (ask) "Получить код на почту" else "Подтвердить"), Modifier.fillMaxWidth(), busy = busy, enabled = ask || (if (mail) code.isNotBlank() else pw.isNotEmpty()) && (!w.bool("twofa") || totp.isNotBlank())) { busy = true; Hk.act({ busy = false }) {
                 if (ask) ticket = Hk.api.post("/app/me/confirm/code").text("ticket") else {
                     try { Hk.api.post("/app/me/confirm", obj("password" to pw.takeIf { !mail }, "ticket" to ticket.takeIf { mail }, "code" to code.trim().takeIf { mail }, "totp" to totp.trim().takeIf { w.bool("twofa") })) } catch (e: HkError) { if (e.code == "ticket_expired") ticket = null; throw if (e.code == "bad_2fa_code") HkError("bad_code", e.status) else e }
                     close(); Hk.act(done, f = f)
                 } } }
-            if (w.bool("password") && w.bool("mail")) Link(tr(if (mail) "Подтвердить паролем" else "Подтвердить кодом из письма"), Modifier.fillMaxWidth()) { mail = !mail }
+            if (!step && w.bool("password") && w.bool("mail")) Link(tr(if (mail) "Подтвердить паролем" else "Подтвердить кодом из письма"), Modifier.fillMaxWidth()) { mail = !mail }
         }
     }
 }

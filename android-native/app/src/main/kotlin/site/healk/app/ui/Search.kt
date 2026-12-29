@@ -52,7 +52,7 @@ fun JsonElement.specs() = (listOf(text("specialty")) + strings("specialtiesExtra
     Row(Modifier.padding(horizontal = 14.dp).padding(bottom = 9.dp).fillMaxWidth().heightIn(min = if (small) 82.dp else 100.dp).tap { Nav.go(Route.Person(d.text("id"))) }.glass(RoundedCornerShape(50.dp)).padding(10.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
         Avatar(d.title(), d.str("avatar"), if (small) 62.dp else 78.dp, true, d.bool("online"))
         Column(Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) { Txt(d.title(), 15.sp, weight = FontWeight.Bold, lines = 1, modifier = Modifier.weight(1f, false)); Badge(d.bool("verified"), d.text("plan"), d.bool("celebrity")); if (d.str("id") == Hk.me.str("id")) { Spacer(Modifier.width(8.dp)); Mark(tr("Это вы"), Blue) } }
+            Row(verticalAlignment = Alignment.CenterVertically) { Txt(d.title(), 15.sp, weight = FontWeight.Bold, lines = 1, modifier = Modifier.weight(1f, false)); Badge(d.ticked(), d.text("plan"), d.bool("celebrity")); if (d.str("id") == Hk.me.str("id")) { Spacer(Modifier.width(8.dp)); Mark(tr("Это вы"), Blue) } }
             if (!small) d.str("nick")?.let { Txt("@$it", 13.sp, Muted, lines = 1) }; Txt(about(d), 13.sp, Muted, lines = 1, modifier = Modifier.padding(vertical = 2.dp)); RateLine(d, 13f)
         }
         if (right != null) right() else Ic(R.drawable.ic_chev, 18.dp, White, modifier = Modifier.padding(end = 10.dp))
@@ -72,7 +72,7 @@ fun JsonElement.specs() = (listOf(text("specialty")) + strings("specialtiesExtra
         item { Row(Modifier.padding(horizontal = 14.dp).padding(bottom = 12.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { SearchField(q, tr("Врач, клиника, город или @ник"), Modifier.weight(1f)) { q = it } } }
         item { Chips(listOf("" to tr("Все"), "*" to tr("Клиники")) + listOf("*pharmacy" to tr("Аптеки"), "*lab" to tr("Лаборатории")).filter { (k, _) -> all.any { it.str("org") == k.drop(1) } } + specs.map { it to tr(it) }, spec) { spec = it } }
         item { if (found.isNotEmpty() && extra == null) Txt(tr("Найдено: {1}", found.size), 13.sp, Muted, modifier = Modifier.padding(20.dp, 14.dp, 20.dp, 10.dp)) }
-        extra?.let { h -> item { Gap(12.dp); val pro = h.bool("pro"); Row(Modifier.padding(horizontal = 14.dp).padding(bottom = 9.dp).fillMaxWidth().tap { Hk.act { Nav.go(Route.Room(Hk.chats.start(h.text("id")))) } }.glass(RoundedCornerShape(50.dp)).padding(10.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+        extra?.let { h -> item { Gap(12.dp); val pro = h.bool("pro"); Row(Modifier.padding(horizontal = 14.dp).padding(bottom = 9.dp).fillMaxWidth().tap { Access.gate { Hk.act { Nav.go(Route.Room(Hk.chats.start(h.text("id")))) } } }.glass(RoundedCornerShape(50.dp)).padding(10.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
             Avatar(if (pro) h.text("name") else h.text("nick"), h.str("avatar"), 78.dp, pro)
             Column(Modifier.weight(1f)) { Txt(if (pro) h.text("name") else "@" + h.text("nick"), 15.sp, weight = FontWeight.Bold, lines = 1); if (pro) Txt("@" + h.text("nick"), 13.sp, Muted, lines = 1); Txt(tr(when (h.str("role")) { "doctor" -> "Врач"; "clinic" -> orgName(h.str("org")); else -> "Пациент" }), 13.sp, Muted); Txt(tr("Написать"), 13.sp, Blue, FontWeight.SemiBold) }
             Ic(R.drawable.ic_chev, 18.dp, modifier = Modifier.padding(end = 10.dp)) } } }
@@ -104,7 +104,7 @@ fun JsonElement.specs() = (listOf(text("specialty")) + strings("specialtiesExtra
     val posts = load("feed") { Hk.api.get("/app/hk/feed?limit=20").items() }; val work = all.filter { it.str("kind") == "clinic" && id in it.strings("staff") }
     val own = id == Hk.me.str("id"); var off by remember { mutableStateOf(false) }
     val demo = d.bool("demo"); val canBook = !Hk.pro && !demo && if (d.lab()) d.bool("hasServices") else if (clinic) center && (d.strings("staff").isNotEmpty() || !d.bool("cabinet")) else work.isNotEmpty()
-    fun write(call: Boolean? = null) = Hk.act { val c = Hk.chats.start(id); if (call == null) Nav.go(Route.Room(c)) else { Hk.chats.open(c); Calls.start(c, id, d.title(), d.str("avatar"), call) } }
+    fun write(call: Boolean? = null) = Access.gate { Hk.act { val c = Hk.chats.start(id); if (call == null) Nav.go(Route.Room(c)) else { Hk.chats.open(c); Calls.start(c, id, d.title(), d.str("avatar"), call) } } }
     val mic = permission(android.Manifest.permission.RECORD_AUDIO) { ok -> if (ok) write(false) else Hk.say(tr("Нет доступа к микрофону")) }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 40.dp)) {
         item { Row(Modifier.fillMaxWidth().statusBarsPadding().padding(14.dp, 10.dp), Arrangement.spacedBy(8.dp)) {
@@ -115,13 +115,13 @@ fun JsonElement.specs() = (listOf(text("specialty")) + strings("specialtiesExtra
         } }
         item { Column(Modifier.fillMaxWidth().padding(horizontal = 23.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Box(Modifier.tap(d.str("avatar") != null) { Nav.go(Route.Photo(Hk.url(d.str("avatar")))) }) { Avatar(d.title(), d.str("avatar"), 167.dp, true, d.bool("online")) }; Gap(11.dp)
-            Row(Modifier.padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) { Txt(d.text("name"), 21.sp, weight = FontWeight.Bold, align = TextAlign.Center, modifier = Modifier.weight(1f, false)); Badge(d.bool("verified"), d.text("plan"), d.bool("celebrity"), 27.dp) }
+            Row(Modifier.padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) { Txt(d.text("name"), 21.sp, weight = FontWeight.Bold, align = TextAlign.Center, modifier = Modifier.weight(1f, false)); Badge(d.ticked(), d.text("plan"), d.bool("celebrity"), 27.dp) }
             d.str("nick")?.let { Txt("@$it", 14.sp, Color(0x99FFFFFF), modifier = Modifier.padding(top = 4.dp, bottom = 6.dp)) }
             Txt(if (clinic) tr(orgName(d.str("org"))) + d.text("city").let { if (it.isEmpty()) "" else ", " + tr("г. {1}", tr(it)) } else (d.specs().ifEmpty { listOf("Врач") }).map { tr(it) }.joinToString(", ") + (d.int("experience")?.takeIf { it > 0 }?.let { ", " + plural(it, "стаж {1} год", "стаж {1} года", "стаж {1} лет") } ?: ""), 16.5.sp, Color(0xFFF0F0F0), FontWeight.Medium, align = TextAlign.Center)
             Gap(6.dp); RateLine(d, 15f, "Рейтинга пока нет"); Gap(20.dp)
             if (!own && !demo) { Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(11.dp), Alignment.CenterVertically) {
-                if (canBook) { Btn(tr(if (d.lab()) "Запись на анализы" else "Запись на приём"), Modifier.weight(1f), height = 45.dp) { book = true }; IconBtn(R.drawable.ic_phone, tr("Позвонить"), 45.dp) { mic() }; IconBtn(R.drawable.ic_chat, tr("Написать"), 45.dp) { write() } }
-                else { Btn(tr("Позвонить"), Modifier.weight(1f), Kind.GLASS, icon = R.drawable.ic_phone, height = 50.dp) { mic() }; Btn(tr("Написать"), Modifier.weight(1f), Kind.GLASS, icon = R.drawable.ic_chat, height = 50.dp) { write() } }
+                if (canBook) { Btn(tr(if (d.lab()) "Запись на анализы" else "Запись на приём"), Modifier.weight(1f), height = 45.dp) { Access.gate(true) { book = true } }; IconBtn(R.drawable.ic_phone, tr("Позвонить"), 45.dp) { Access.gate { mic() } }; IconBtn(R.drawable.ic_chat, tr("Написать"), 45.dp) { write() } }
+                else { Btn(tr("Позвонить"), Modifier.weight(1f), Kind.GLASS, icon = R.drawable.ic_phone, height = 50.dp) { Access.gate { mic() } }; Btn(tr("Написать"), Modifier.weight(1f), Kind.GLASS, icon = R.drawable.ic_chat, height = 50.dp) { write() } }
             }; Gap(11.dp) }
             Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).glass(Pill).padding(23.dp, 12.dp), Arrangement.spacedBy(13.dp), Alignment.CenterVertically) { Ic(R.drawable.ic_shield, 23.dp, if (d.bool("verified")) Green else Muted); Txt(tr(if (demo) "Демо аккаунт. Запись, переписка и звонки отключены" else if (!d.bool("verified")) "Документы ещё не проверены HealKap" else if (clinic) "Лицензия проверена!" else "Документы проверены!"), 15.sp, if (d.bool("verified")) Green else Muted, FontWeight.Medium) }
             Gap(11.dp)
@@ -133,7 +133,7 @@ fun JsonElement.specs() = (listOf(text("specialty")) + strings("specialtiesExtra
                 Row(Modifier.fillMaxWidth().padding(18.dp, 12.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) { Txt(x.text("name"), 15.sp, weight = FontWeight.Medium); if (x.text("note").isNotEmpty()) Txt(x.text("note"), 13.sp, Muted); TestHints(x) }
                     x.num("price")?.let { v -> Txt(if (v == 0.0) tr("Бесплатно") else if (x.bool("from")) tr("Цена от {1}", money(v, x.text("cur"))) else money(v, x.text("cur")), 15.sp, Blue, FontWeight.Medium) }
-                }; if (i < l.lastIndex) Line() }; if (canBook) { Small(tr("Записаться"), Modifier.align(Alignment.CenterHorizontally).padding(top = 6.dp, bottom = 16.dp).width(140.dp)) { book = true } } } } } }
+                }; if (i < l.lastIndex) Line() }; if (canBook) { Small(tr("Записаться"), Modifier.align(Alignment.CenterHorizontally).padding(top = 6.dp, bottom = 16.dp).width(140.dp)) { Access.gate(true) { book = true } } } } } } }
             "gallery" -> page.Show { p -> Column(Modifier.padding(top = 16.dp), Arrangement.spacedBy(8.dp)) { p.strings("gallery").chunked(3).forEach { r -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { r.forEach { u -> AsyncImage(Hk.url(u), tr("Фото"), Modifier.weight(1f).aspectRatio(1f).tap { Nav.go(Route.Photo(Hk.url(u))) }.clip(RoundedCornerShape(18.dp)), contentScale = ContentScale.Crop) }; repeat(3 - r.size) { Spacer(Modifier.weight(1f)) } } } } }
             "posts" -> {}
             else -> reviews.Show { l -> Column(Modifier.padding(top = 16.dp), Arrangement.spacedBy(12.dp)) {
@@ -230,7 +230,7 @@ private class Pick(val doctor: String, val clinic: String?, val name: String, va
     Sheet(onClose) {
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
             Avatar(d.title(), d.str("avatar"), 54.dp, true)
-            Column(Modifier.weight(1f)) { Row(verticalAlignment = Alignment.CenterVertically) { Txt(d.title(), 17.sp, weight = FontWeight.Bold, lines = 1, modifier = Modifier.weight(1f, false)); Badge(d.bool("verified"), d.text("plan"), d.bool("celebrity")) }
+            Column(Modifier.weight(1f)) { Row(verticalAlignment = Alignment.CenterVertically) { Txt(d.title(), 17.sp, weight = FontWeight.Bold, lines = 1, modifier = Modifier.weight(1f, false)); Badge(d.ticked(), d.text("plan"), d.bool("celebrity")) }
                 Txt(listOfNotNull(if (org || move != null || d.text("specialty").isEmpty()) tr("Консультация") else tr("Консультация") + ": " + tr(d.text("specialty")).replaceFirstChar { it.lowercase() }, data?.int("slot")?.let { tr("{1} мин", it) }, slot.str("place")).joinToString(" · "), 13.sp, Muted) }
             IconBtn(R.drawable.ic_close, tr("Закрыть")) { onClose() }
         }

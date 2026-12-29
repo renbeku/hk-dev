@@ -224,7 +224,7 @@ private enum class Step { WELCOME, MAIL, CODE, PASSWORD, TWOFA, SIGNUP, FORGOT, 
                 val r = Hk.api.post("/app/auth/register", obj("role" to if (doctor) "doctor" else "patient", "login" to login, "last" to l, "first" to f, "mid" to cleanName(mid).ifEmpty { null }, "birth" to b.toString(), "sex" to sex.ifEmpty { null }, "city" to cleanName(city),
                     "specialty" to spec.trim().ifEmpty { null }, "experience" to years.toIntOrNull(), "license" to license.trim().takeIf { doctor }, "about" to about.trim().takeIf { doctor },
                     "email" to mail.trim(), "signup" to ticket, "consent" to obj("version" to Legal.version, "lang" to I18n.lang)))
-                if (r.bool("pending")) onSent() else onDone(r.at("me") ?: r)
+                if (r.bool("pending") && r.at("me") == null) onSent() else onDone(r.at("me") ?: r)
             } catch (e: HkError) { error = errText(e) }
         }
     }
@@ -249,7 +249,7 @@ private enum class Step { WELCOME, MAIL, CODE, PASSWORD, TWOFA, SIGNUP, FORGOT, 
                 Line(); Field(tr("Номер лицензии"), license, { license = it.take(60) }, tr("Если есть")); Line(); Field(tr("О себе"), about, { about = it.take(1000) }, tr("Образование, опыт, услуги"), single = false, minLines = 3)
             }
         }
-        if (doctor) Txt(tr("Аккаунты врачей и медцентров проверяет HealKap. Войти можно будет после одобрения заявки."), 13.sp, Muted, modifier = Modifier.padding(6.dp, 12.dp, 6.dp, 0.dp))
+        if (doctor) Txt(tr("Аккаунты врачей проверяет HealKap. Полный доступ откроется после одобрения заявки."), 13.sp, Muted, modifier = Modifier.padding(6.dp, 12.dp, 6.dp, 0.dp))
         Gap(12.dp)
         Block { SwitchRow(null, tr("Я принимаю документы HealKap"), tr("Условия использования и Политику конфиденциальности"), agree, last = true) { agree = it } }
         Papers(onDoc)
@@ -265,7 +265,7 @@ private enum class Step { WELCOME, MAIL, CODE, PASSWORD, TWOFA, SIGNUP, FORGOT, 
 }
 
 /** Имя так, как его принимает сервер: между словами один пробел, дефис или апостроф, по краям только буквы. */
-private fun cleanName(s: String) = s.replace('’', '\'').replace(Regex("([ '-])[ '-]+"), "$1").trim(' ', '\'', '-')
+fun cleanName(s: String) = s.replace('’', '\'').replace(Regex("([ '-])[ '-]+"), "$1").trim(' ', '\'', '-')
 
 fun birthOf(digits: String): LocalDate? = if (digits.length != 8) null else runCatching { LocalDate.of(digits.substring(4).toInt(), digits.substring(2, 4).toInt(), digits.take(2).toInt()) }.getOrNull()?.takeIf { it.year > 1900 && it < LocalDate.now() }
 

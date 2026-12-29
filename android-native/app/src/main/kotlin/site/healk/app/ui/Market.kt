@@ -85,7 +85,7 @@ private fun JsonElement.photo(i: Int = 0) = (list("photos").getOrNull(i) as? Jso
         items(shown, { it.text("id") }) { p -> Column(Modifier.tap { Nav.go(Route.Product(p.text("id"))) }.glass(RoundedCornerShape(31.dp))) {
             val s = p.at("seller")
             Box { Photo(p, 0, Modifier.fillMaxWidth().aspectRatio(1f / 1.2f)); val old = p.num("oldPrice"); val pr = p.num("price") ?: 0.0; val by = who[s.str("uid")]
-                Row(Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0x99000000), Color.Transparent))).tap(by != null) { Nav.go(Route.Person(s.text("uid"))) }.padding(12.dp, 11.dp, 10.dp, 24.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) { Avatar(s.text("name"), s.str("avatar"), 26.dp, true); Txt(s.text("name"), 13.sp, weight = FontWeight.SemiBold, lines = 1, modifier = Modifier.weight(1f, false)); by?.let { Badge(it.bool("verified"), it.text("plan"), it.bool("celebrity"), 16.dp) } }
+                Row(Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0x99000000), Color.Transparent))).tap(by != null) { Nav.go(Route.Person(s.text("uid"))) }.padding(12.dp, 11.dp, 10.dp, 24.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) { Avatar(s.text("name"), s.str("avatar"), 26.dp, true); Txt(s.text("name"), 13.sp, weight = FontWeight.SemiBold, lines = 1, modifier = Modifier.weight(1f, false)); by?.let { Badge(it.ticked(), it.text("plan"), it.bool("celebrity"), 16.dp) } }
                 (if (old != null) "−${Math.round((1 - pr / old) * 100)}%" else if (p.str("kind") == "checkup") tr("Чекап") else null)?.let { Box(Modifier.align(Alignment.BottomStart).padding(10.dp).clip(Pill).background(if (old != null) RedBtn else Blue).padding(9.dp, 3.dp)) { Txt(it, 12.sp, weight = FontWeight.Bold) } } }
             Column(Modifier.padding(12.dp, 10.dp, 12.dp, 12.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) { Txt(money(p.num("price") ?: 0.0, p.text("currency")), 16.sp, weight = FontWeight.Bold); Old(p) }
@@ -122,7 +122,7 @@ private fun JsonElement.photo(i: Int = 0) = (list("photos").getOrNull(i) as? Jso
         Block {
             val known = dir.value?.any { it.str("id") == s.str("uid") } == true
             Row(Modifier.fillMaxWidth().tap(known) { Nav.go(Route.Person(s.text("uid"))) }.padding(14.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Avatar(s.text("name"), s.str("avatar"), 44.dp, true); Column(Modifier.weight(1f)) { Txt(tr(if (check) "Проводит" else "Продавец"), 12.5.sp, Muted); Txt(s.text("name"), 15.5.sp, weight = FontWeight.SemiBold, lines = 1) }; if (known) Ic(R.drawable.ic_chev, 18.dp, Muted) }; if (!demo) Line()
-            if (!demo) SetRow(R.drawable.ic_chat, tr("Написать продавцу"), last = true) { Hk.act { Nav.go(Route.Room(Hk.chats.start(s.text("uid")))) } }
+            if (!demo) SetRow(R.drawable.ic_chat, tr("Написать продавцу"), last = true) { Access.gate { Hk.act { Nav.go(Route.Room(Hk.chats.start(s.text("uid")))) } } }
         }; Gap(10.dp)
         if (!demo) Block {
             if (check) SetRow(R.drawable.ic_pin, tr("Проходится у продавца"), note = tr("время согласуете в чате")) else { if (p.bool("delivery")) SetRow(R.drawable.ic_truck, tr("Доставка"), note = tr("стоимость уточните в чате с продавцом")); if (p.bool("pickup")) SetRow(R.drawable.ic_pin, tr("Самовывоз у продавца"), note = tr("бесплатно")) }
@@ -143,12 +143,15 @@ private fun JsonElement.photo(i: Int = 0) = (list("photos").getOrNull(i) as? Jso
     fun q(p: JsonElement) = Cart.qty[p.text("id")] ?: 0
     val total = ok.groupBy { it.text("currency") }.map { (c, l) -> money(l.sumOf { (it.num("price") ?: 0.0) * q(it) }, c) }.joinToString(" + "); val count = ok.sumOf { q(it) }; val orders = ok.map { it.at("seller").text("uid") + it.text("currency") }.distinct().size
     val can = { k: String -> ok.isNotEmpty() && ok.all { it.bool(k) } }; if (!can(ship)) ship = if (can("delivery")) "delivery" else "pickup"
+    // Самовывоз: у продавца с несколькими филиалами покупатель выбирает, где заберёт заказ. Один филиал сервер ставит без вопроса.
+    var place by remember { mutableStateOf<Map<String, String>>(emptyMap()) }; val sellers = ok.map { it.at("seller") }.distinctBy { it.text("uid") }; val from = sellers.map { it to m.value.at("places").list(it.text("uid")) }.filter { it.second.size > 1 }
+    val choose = ship == "pickup" && from.any { (s, l) -> l.none { it.str("id") == place[s.text("uid")] } }
     done?.let { l -> Page(tr("Заказ оформлен")) {
         Empty(tr(if (l.size > 1) "Заказы оформлены" else "Заказ оформлен") + " " + l.joinToString(", ") { "HK-" + it.text("no") }, tr("Продавец получил уведомление. Детали доставки и оплаты обсудите в чате."))
         Btn(tr("Мои заказы"), Modifier.fillMaxWidth()) { Nav.back(); Nav.go(Route.Orders) }; Gap(9.dp); Btn(tr("Вернуться к покупкам"), Modifier.fillMaxWidth(), Kind.GLASS) { Nav.back() } }; return }
     androidx.activity.compose.BackHandler(pay) { pay = false }
     if (ok.isEmpty() && off.isEmpty() && gone.isEmpty()) { Page(tr("Корзина")) { if (m.value == null) m.Show { } else Empty(tr("В корзине пока пусто"), tr("Добавьте товары в HealMarket"), action = tr("Перейти к товарам")) { Nav.tab(2) } }; return }
-    if (!pay) Page(tr("Корзина") + if (count > 0) " · $count" else "", bottom = if (ok.isEmpty()) null else ({ if (orders > 1) Txt(tr("Отдельных заказов: {1}. Товары от разных продавцов или в разных валютах.", orders), 13.sp, Muted, modifier = Modifier.padding(4.dp, 0.dp, 4.dp, 10.dp)); Btn(tr("Оформить заказ") + " · " + total, Modifier.fillMaxWidth()) { pay = true } })) {
+    if (!pay) Page(tr("Корзина") + if (count > 0) " · $count" else "", bottom = if (ok.isEmpty()) null else ({ if (orders > 1) Txt(tr("Отдельных заказов: {1}. Товары от разных продавцов или в разных валютах.", orders), 13.sp, Muted, modifier = Modifier.padding(4.dp, 0.dp, 4.dp, 10.dp)); Btn(tr("Оформить заказ") + " · " + total, Modifier.fillMaxWidth()) { Access.gate { pay = true } } })) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             (ok + off).forEach { p -> val stock = p.bool("inStock"); Row(Modifier.fillMaxWidth().alpha(if (stock) 1f else .6f).glass().padding(10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Photo(p, 0, Modifier.size(84.dp).clip(RoundedCornerShape(18.dp)).tap { Nav.go(Route.Product(p.text("id"))) })
                 Column(Modifier.weight(1f)) { Txt(p.text("title"), 14.5.sp, weight = FontWeight.Medium, lines = 2); Txt(p.at("seller").text("name"), 12.5.sp, Muted, lines = 1); Gap(6.dp)
@@ -156,15 +159,17 @@ private fun JsonElement.photo(i: Int = 0) = (list("photos").getOrNull(i) as? Jso
             if (gone.isNotEmpty()) Row(Modifier.fillMaxWidth().glass().padding(16.dp, 10.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) { Txt(tr("Больше не продаётся: {1}", gone.size), 14.5.sp); IconBtn(R.drawable.ic_trash, tr("Убрать из корзины")) { gone.forEach { Cart.drop(it) } } }
         }
     } else Page(tr("Оформление"), bottom = { val need = ship == "delivery" && addr.trim().length < 5
-        Btn(tr(if (need) "Укажите адрес доставки" else "Подтвердить заказ"), Modifier.fillMaxWidth(), busy = busy, enabled = !need) { busy = true; Hk.scope.launch0({ busy = false }) {
-            try { val r = Hk.api.post("/app/orders", obj("items" to ok.map { obj("id" to it.text("id"), "qty" to q(it), "price" to it.num("price"), "currency" to it.str("currency")) }, "ship" to ship, "addr" to addr.trim().takeIf { ship == "delivery" }, "comment" to note.trim()))
+        Btn(tr(if (need) "Укажите адрес доставки" else if (choose) "Выберите филиал" else "Подтвердить заказ"), Modifier.fillMaxWidth(), busy = busy, enabled = !need && !choose) { busy = true; Hk.scope.launch0({ busy = false }) {
+            try { val r = Hk.api.post("/app/orders", obj("items" to ok.map { obj("id" to it.text("id"), "qty" to q(it), "price" to it.num("price"), "currency" to it.str("currency")) }, "ship" to ship, "addr" to addr.trim().takeIf { ship == "delivery" }, "places" to from.map { (s, _) -> obj("seller" to s.text("uid"), "branch" to place[s.text("uid")]) }.takeIf { ship == "pickup" && it.isNotEmpty() }, "comment" to note.trim()))
                 done = r.list("orders"); Cache.drop("orders"); Cart.refresh() } catch (e: HkError) { m.reload(); if (e.code in listOf("price_changed", "product_unavailable", "out_of_stock")) pay = false; throw e } } }
         Link(tr("Назад в корзину"), Modifier.fillMaxWidth(), Muted) { pay = false }
     }) {
         Title(tr("Получение")); Block {
             listOf(Triple("delivery", R.drawable.ic_truck, "Доставка"), Triple("pickup", R.drawable.ic_pin, "Самовывоз у продавца")).forEach { (k, ic, t) -> SetRow(ic, tr(t), note = if (can(k)) "" else tr("недоступно для товаров в корзине"), color = if (can(k)) White else Muted, right = { if (ship == k) Ic(R.drawable.ic_check1, 18.dp, Blue) }, onClick = if (can(k)) ({ ship = k }) else null) }
             if (ship == "delivery") { Field(tr("Адрес"), addr, { addr = it.take(300) }, tr("Город, улица, дом, квартира")); Line() }
-            Txt(tr(if (ship == "delivery") "Стоимость и срок доставки продавец сообщит в чате" else "Адрес и время получения продавец сообщит в чате"), 13.5.sp, Muted, modifier = Modifier.padding(18.dp, 12.dp))
+            else from.forEach { (s, l) -> val uid = s.text("uid"); SetRow(R.drawable.ic_pinf, tr("Выберите филиал"), note = if (sellers.size > 1) s.text("name") else "")
+                l.forEach { b -> SetRow(null, tr(b.text("name")), note = b.text("address"), right = { if (place[uid] == b.str("id")) Ic(R.drawable.ic_check1, 18.dp, Blue) }) { place = place + (uid to b.text("id")) } } }
+            Txt(tr(if (ship == "delivery") "Стоимость и срок доставки продавец сообщит в чате" else if (from.size == sellers.size) "Время получения продавец сообщит в чате" else "Адрес и время получения продавец сообщит в чате"), 13.5.sp, Muted, modifier = Modifier.padding(18.dp, 12.dp))
         }
         Title(tr("Комментарий продавцу")); Block { Field("", note, { note = it.take(500) }, tr("Например, удобное время"), single = false) }
         Title(tr("Оплата")); Block { SetRow(R.drawable.ic_wallet, tr("При получении наличными или картой продавцу"), last = true) }
@@ -183,13 +188,13 @@ private val ORDER = mapOf("new" to ("Ждёт продавца" to Muted), "acce
             Row(Modifier.padding(vertical = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { its.take(4).forEach { x -> val p = m.value.list("products").find { it.str("id") == x.str("id") }; if (p != null) Photo(p, 0, Modifier.size(50.dp).clip(RoundedCornerShape(14.dp))) else Box(Modifier.size(50.dp).glass(RoundedCornerShape(14.dp)), Alignment.Center) { Ic(R.drawable.ic_bag, 20.dp, Muted) } }; Spacer(Modifier.weight(1f)); Column(horizontalAlignment = Alignment.End) { Txt(plural(n, "{1} товар", "{1} товара", "{1} товаров"), 12.5.sp, Muted); Txt(money(o.num("total") ?: 0.0, cur), 16.sp, weight = FontWeight.Bold) } }
             if (more) Column(Modifier.padding(bottom = 12.dp), Arrangement.spacedBy(6.dp)) {
                 its.forEach { x -> val k = x.int("qty") ?: 1; Row { Txt(x.text("title") + if (k > 1) " × $k" else "", 14.sp, modifier = Modifier.weight(1f)); Txt(money((x.num("price") ?: 0.0) * k, cur), 14.sp) } }
-                Txt(if (o.str("ship") == "pickup") tr("Самовывоз у продавца") else tr("Доставка") + ": " + o.text("addr"), 13.5.sp, Muted); Txt(tr("Оплата при получении"), 13.5.sp, Muted); if (o.text("comment").isNotEmpty()) Txt(o.text("comment"), 13.5.sp, Muted)
+                Txt(if (o.str("ship") == "pickup") o.at("place").let { p -> listOf(tr("Самовывоз у продавца"), if (p.bool("only")) "" else tr(p.text("name")), p.text("address")).filter { it.isNotEmpty() }.joinToString("\n") } else tr("Доставка") + ": " + o.text("addr"), 13.5.sp, Muted); Txt(tr("Оплата при получении"), 13.5.sp, Muted); if (o.text("comment").isNotEmpty()) Txt(o.text("comment"), 13.5.sp, Muted)
                 if (o.str("status") == "cancelled") Txt(if (o.str("cancelledBy") == "buyer") tr("Вы отменили заказ") else tr("Отменён продавцом") + (o.str("cancelReason")?.let { ": $it" } ?: ""), 13.5.sp, Muted)
             }
             val rv = o.at("review"); if (rv != null) Row(Modifier.padding(bottom = 10.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { Txt(tr(if (rv.str("status") == "pending") "На проверке" else "Ваша оценка"), 13.sp, Muted); Stars(rv.int("rating") ?: 0, 14.dp) }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Btn(tr(if (more) "Свернуть" else "Подробнее"), Modifier.weight(1f), Kind.GLASS, height = 42.dp) { open = if (more) "" else o.text("id") }
                 if (o.str("status") == "new") Btn(tr("Отменить"), Modifier.weight(1f), Kind.RED, height = 42.dp) { cancel = o } else if (o.str("status") == "done" && rv == null && peer != null) Btn(tr("Оставить отзыв"), Modifier.weight(1f), height = 42.dp) { Nav.go(Route.Review("order", o.text("id"), peer.text("name"))) }
-                if (peer != null) IconBtn(R.drawable.ic_chat, tr("Написать продавцу")) { Hk.act { Nav.go(Route.Room(Hk.chats.start(peer.text("uid")))) } } }
+                if (peer != null) IconBtn(R.drawable.ic_chat, tr("Написать продавцу")) { Access.gate { Hk.act { Nav.go(Route.Room(Hk.chats.start(peer.text("uid")))) } } } }
         } } } } } }
     cancel?.let { o -> Ask(tr("Точно отменить?"), tr("Заказ {1}", "HK-" + o.text("no")), tr("Отменить заказ"), true, tr("Назад"), { cancel = null }) { Hk.act { Hk.api.post("/app/orders/${o.text("id")}/cancel"); box.reload(); Hk.say(tr("Заказ отменён")) } } }
 }

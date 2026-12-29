@@ -6,6 +6,7 @@ import { ORG } from '../org.js';
 import { notify } from '../notify.js';
 import { withRatio } from '../image-ratio.js';
 import { DEMO, pubName } from '../names.js';
+import { demoLike, demoOnly, demoPost, demoViews } from '../demo-content.js';
 
 const uuid = { type: 'string', format: 'uuid' };
 const idParams = { schema: { params: { type: 'object', properties: { id: uuid } } } };
@@ -93,7 +94,8 @@ export default async function (app) {
 
   // ---- Приложение ----
   app.post('/app/hk/posts/:id/like', { preHandler: auth(), config: { rateLimit: { max: 60, timeWindow: '1 minute' } }, schema: { ...idParams.schema, body: { type: 'object', required: ['on'], properties: { on: { type: 'boolean' } } } } }, async (req) => {
-    const uid = req.auth.user.id;
+    const uid = req.auth.user.id, own = await demoLike(db, req.params.id, uid, req.body.on);
+    if (own) return own;
     if (!(await visible(db, req.params.id, uid))) throw new HttpError(404, 'not_found');
     if (req.body.on) {
       if ((await db.query('INSERT INTO hk_post_likes(post_id, user_id) VALUES($1,$2) ON CONFLICT DO NOTHING', [req.params.id, uid])).rowCount) await likeNotice(req.params.id, uid, nameOf(req.auth.user));
@@ -106,16 +108,19 @@ export default async function (app) {
   app.post('/app/hk/posts/views', { preHandler: auth(), config: { rateLimit: { max: 60, timeWindow: '1 minute' } }, schema: { body: { type: 'object', required: ['ids'], properties: { ids: { type: 'array', maxItems: 50, uniqueItems: true, items: uuid } } } } }, async (req) => {
     const uid = req.auth.user.id;
     await db.query(`INSERT INTO hk_post_views(post_id, user_id) SELECT p.id, $2 FROM hk_posts p WHERE p.id = ANY($1::uuid[]) AND ${VISIBLE('p', '$2')} ON CONFLICT DO NOTHING`, [req.body.ids, uid]);
+    await demoViews(db, req.body.ids, uid);
     return { ok: true };
   });
   app.get('/app/hk/posts/:id/comments', { preHandler: auth(), ...idParams }, async (req) => {
     const uid = req.auth.user.id;
+    if (await demoPost(db, req.params.id, uid)) return [];
     if (!(await visible(db, req.params.id, uid))) throw new HttpError(404, 'not_found');
     return commentsOf(db, req.params.id, uid);
   });
   app.post('/app/hk/posts/:id/comments', { preHandler: auth(), config: { rateLimit: { max: 10, timeWindow: '1 minute' } }, schema: { ...idParams.schema, body: { type: 'object', required: ['body'], properties: { body: { type: 'string', minLength: 1, maxLength: 1000 }, replyTo: { ...uuid, nullable: true } } } } }, async (req) => {
     const uid = req.auth.user.id, body = req.body.body.replace(/\u0000/g, '').trim();
     if (!body) throw new HttpError(400, 'empty_comment');
+    demoOnly(req.params.id);
     if (!(await visible(db, req.params.id, uid))) throw new HttpError(404, 'not_found');
     const replyTo = await replyTarget(db, req.params.id, req.body.replyTo);
     const r = await tx(db, async (q) => {

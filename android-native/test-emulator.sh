@@ -21,8 +21,10 @@ for s in window_animation_scale transition_animation_scale animator_duration_sca
 adb install -r "$APK"; adb install -r "$TEST"
 adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS   # окно Android закрыло бы экран посреди проверки
 timeout 600 adb shell am instrument -w $PKG.test/androidx.test.runner.AndroidJUnitRunner | tee shots/result.txt || true
-adb pull "/sdcard/Android/data/$PKG/files/screens/." shots/ || true
-grep -q '^OK (' shots/result.txt || { adb logcat -d -s ComposeInternal:E AndroidRuntime:E TestRunner:E | grep -vE "^-" | cut -c1-300 | head -60; echo "Путь пациента не пройден, см. shots/"; exit 1; }
+# Связь с эмулятором иногда пропадает посреди пути. Ждём её минуту, а не до конца времени всей сборки.
+timeout 60 adb wait-for-device || { echo "Связь с эмулятором потеряна, это сбой сборки, а не приложения: запустите её ещё раз"; exit 1; }
+timeout 60 adb pull "/sdcard/Android/data/$PKG/files/screens/." shots/ || true
+grep -q '^OK (' shots/result.txt || { timeout 60 adb logcat -d -s ComposeInternal:E AndroidRuntime:E TestRunner:E | grep -vE "^-" | cut -c1-300 | head -60; echo "Путь пациента не пройден, см. shots/"; exit 1; }
 echo "Путь пациента пройден"
 
 # ---- Обновление по кнопке ----
