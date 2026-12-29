@@ -130,6 +130,16 @@ const T = {
   person: async ({ role = 'patient', pro = false }) => { const login = 't' + randomBytes(5).toString('hex'); ID[login] = await person(login, role === 'patient' ? 'Test Patient' : 'Test Doctor', role, role === 'patient' ? {} : { spec: 'Терапевт', exp: pro ? 8 : undefined, verified: pro });
     if (pro) { await db.query("INSERT INTO subscriptions(user_id, plan_id, effective_at) VALUES($1,'pro', now() - interval '1 day')", [ID[login]]); await db.query('INSERT INTO doctor_schedules(user_id, rules) VALUES($1,$2)', [ID[login], JSON.stringify({ slot: 30, week, breaks: [['13:00', '14:00']], horizon: 30, notice: 2, maxPerDay: 0 })]); }
     return { login, id: ID[login], token: (await as(ID[login])).jar.hk_app }; },
+  /** Демо группа из панели вместе с постами и товарами: показать или скрыть. */
+  demo: async ({ on }) => {
+    const { BATCH, addContent } = await import('../../server/src/demo-content.js');
+    if (on && !(await db.query('SELECT 1 FROM hk_demo_group')).rowCount) {
+      await db.query('INSERT INTO hk_demo_group(batch) VALUES($1)', [BATCH]);
+      await db.query(`INSERT INTO hk_demo_profiles(batch,id,role,name,city,specialty,bio,hours,years,clinic,img) SELECT $1,d.* FROM jsonb_to_recordset($2::jsonb) d(id uuid,role text,name text,city text,specialty text,bio text,hours text,years int,clinic uuid,img text)`, [BATCH, readFileSync(path.join(ROOT, 'server/src/demo776.json'), 'utf8')]);
+      await addContent(db);
+    }
+    await db.query('UPDATE hk_demo_group SET visible = $1', [!!on]); return { ok: true };
+  },
   mail: async ({ to }) => {
     for (let i = 0; i < 60; i++) {
       const m = mails.filter((x) => x.includes(`To: ${to}\n`)).at(-1), t = m && Buffer.from(m.split('\n\n').slice(1).join('').replace(/\s/g, ''), 'base64').toString(), code = t && /\b(\d{6})\b/.exec(t)?.[1];

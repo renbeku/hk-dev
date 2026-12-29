@@ -122,12 +122,12 @@ private val viewed = java.util.Collections.synchronizedSet(HashSet<String>())
 private fun JsonElement.with(vararg f: Pair<String, Any?>) = JsonObject((this as JsonObject) + f.associate { it.first to toJson(it.second) })
 
 @Composable fun PostCard(p: JsonElement, dir: List<JsonElement>, full: Boolean = false, onChange: (JsonElement) -> Unit, onOpen: () -> Unit) {
-    val a = p.at("author"); val who = dir.find { it.str("id") == a.str("id") }; val media = p.list("media").filter { it.str("kind") in listOf("image", "video") }; val body = p.text("body"); var menu by remember { mutableStateOf(false) }
+    val a = p.at("author"); val who = dir.find { it.str("id") == a.str("id") }; val media = p.list("media").filter { it.str("kind") in listOf("image", "video") }; val demo = p.bool("demo"); val body = p.inLang().text("body"); var menu by remember { mutableStateOf(false) }
     fun like() = Access.gate {
         val on = !p.bool("liked"); onChange(p.with("liked" to on, "likes" to (p.int("likes") ?: 0) + if (on) 1 else -1))
         Hk.scope.launch0({}) { try { Hk.api.post("/app/hk/posts/${p.text("id")}/like", obj("on" to on)) } catch (e: Exception) { onChange(p); throw e } }
     }
-    val name = if (a == null) "HealKap" else who?.title() ?: a.text("name")
+    val name = if (a == null) "HealKap" + if (demo) DEMO else "" else who?.title() ?: a.text("name")
     val head: @Composable () -> Unit = {
         Row(Modifier.fillMaxWidth().tap(enabled = who != null) { Nav.go(Route.Person(a.text("id"))) }.padding(12.dp), Arrangement.spacedBy(11.dp), Alignment.CenterVertically) {
             if (a == null) AsyncImage(R.drawable.heart, null, Modifier.size(45.dp).clip(CircleShape)) else Avatar(name, a.str("avatar"), 45.dp, true)
@@ -147,15 +147,15 @@ private fun JsonElement.with(vararg f: Pair<String, Any?>) = JsonObject((this as
         Row(Modifier.padding(start = 9.dp, top = 6.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
             val liked = p.bool("liked")
             Act(if (liked) R.drawable.ic_heartf else R.drawable.ic_heart, "${p.int("likes") ?: 0}", tr("Нравится"), if (liked) Red else White) { like() }
-            Act(R.drawable.ic_comment, p.text("comments"), tr("Комментарии"), White, onOpen)
+            if (!demo) Act(R.drawable.ic_comment, p.text("comments"), tr("Комментарии"), White, onOpen)
             Act(R.drawable.ic_share, "", tr("Поделиться"), White) { if (who == null) share("https://healk.site/") else sharePage(who) }
         }
         if (media.isNotEmpty() && body.isNotEmpty()) Caption(name, body, full)
         Row(Modifier.fillMaxWidth().padding(18.dp, 9.dp, 18.dp, 18.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) { Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) { Ic(R.drawable.ic_eye, 18.dp, Muted); Txt(p.text("views"), 12.sp, Muted, FontWeight.Medium) }; Txt(instant(p.str("created_at"))?.let { dayName(it.day()).replaceFirstChar { c -> c.lowercase() } }.orEmpty(), 12.sp, Muted, FontWeight.Medium) }
     }
     if (menu) Sheet({ menu = false }) { Block {
-        if (body.isNotEmpty()) SetRow(R.drawable.ic_copy, tr("Скопировать текст"), right = {}) { menu = false; copy(body, tr("Текст скопирован")) }
-        SetRow(R.drawable.ic_shield, tr("Пожаловаться"), last = true, right = {}) { menu = false; Hk.act { Hk.api.post("/app/complaints", obj("targetType" to "content", "targetId" to p.text("id"))); Hk.say(tr("Жалоба отправлена, спасибо")) } }
+        if (body.isNotEmpty()) SetRow(R.drawable.ic_copy, tr("Скопировать текст"), last = demo, right = {}) { menu = false; copy(body, tr("Текст скопирован")) }
+        if (!demo) SetRow(R.drawable.ic_shield, tr("Пожаловаться"), last = true, right = {}) { menu = false; Hk.act { Hk.api.post("/app/complaints", obj("targetType" to "content", "targetId" to p.text("id"))); Hk.say(tr("Жалоба отправлена, спасибо")) } }
     } }
 }
 
@@ -220,15 +220,16 @@ fun sharePage(d: JsonElement) { if (d.text("nick").isNotEmpty() && d.bool("page"
     val dir = load("dir") { directory() }; val post = load("post$id") { Hk.api.get("/app/hk/posts/$id") }; val com = load("com$id") { Hk.api.get("/app/hk/posts/$id/comments").items() }
     var changed by remember { mutableStateOf<JsonElement?>(null) }; var text by remember { mutableStateOf("") }; var reply by remember { mutableStateOf<JsonElement?>(null) }; var busy by remember { mutableStateOf(false) }
     fun send() = Access.gate { if (text.isBlank() || busy) return@gate; busy = true; Hk.act({ busy = false }) { Hk.api.post("/app/hk/posts/$id/comments", obj("body" to text.trim(), "replyTo" to reply.str("id"))); text = ""; reply = null; com.reload(); post.reload(); changed = null } }
+    val talk = post.value != null && !post.value.bool("demo")   // под демо постом комментариев нет
     Column(Modifier.fillMaxSize().imePadding()) {
         Top(tr("Публикация"))
         LazyColumn(Modifier.weight(1f)) {
             item { post.Show { p -> PostCard(changed ?: p, dir.value.orEmpty(), true, { changed = it }) {} } }
-            item { Title(tr("Комментарии")) }
-            item { com.Show { l -> if (l.isEmpty()) Empty(tr("Комментариев пока нет"), tr("Напишите первым")) else Column { l.forEach { c -> Comment(c, { reply = c }) { com.reload() } } } } }
+            if (talk) item { Title(tr("Комментарии")) }
+            if (talk) item { com.Show { l -> if (l.isEmpty()) Empty(tr("Комментариев пока нет"), tr("Напишите первым")) else Column { l.forEach { c -> Comment(c, { reply = c }) { com.reload() } } } } }
         }
         if (reply != null) Row(Modifier.fillMaxWidth().padding(20.dp, 4.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) { Txt(tr("Ответ для") + " " + reply.at("author").text("name"), 13.sp, Muted); Box(Modifier.size(32.dp).tap(label = tr("Отменить ответ")) { reply = null }, Alignment.Center) { Ic(R.drawable.ic_close, 16.dp, Muted) } }
-        Row(Modifier.navigationBarsPadding().padding(12.dp, 8.dp), Arrangement.spacedBy(8.dp), Alignment.Bottom) {
+        if (talk) Row(Modifier.navigationBarsPadding().padding(12.dp, 8.dp), Arrangement.spacedBy(8.dp), Alignment.Bottom) {
             Box(Modifier.weight(1f).glass()) { Field("", text, { text = it.take(1000) }, tr("Добавить комментарий…"), single = false) }
             IconBtn(R.drawable.ic_sendup, tr("Отправить"), 46.dp, fill = Blue, enabled = text.isNotBlank() && !busy, onClick = { send() })
         }
