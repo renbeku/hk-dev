@@ -43,7 +43,7 @@ const CONTACT_RE = [
 const hasContacts = (...t) => t.some((s) => s && CONTACT_RE.some((re) => re.test(s)));
 
 /** SQL-условие: товар p (продавец u) виден в витрине. */
-export const LIVE = (p = 'p', u = 'u') => `${p}.status = 'published' AND NOT ${p}.hidden AND ${u}.status = 'active' AND ${u}.role IN ('doctor','clinic')
+export const LIVE = (p = 'p', u = 'u') => `${p}.status = 'published' AND NOT ${p}.hidden AND ${u}.status = 'active' AND ${u}.is_open AND ${u}.role IN ('doctor','clinic')
   AND hk_feature(${p}.seller_id, 'marketplace.publish') = 'true'::jsonb
   AND (SELECT count(*) FROM products p2 WHERE p2.seller_id = ${p}.seller_id AND p2.status = 'published' AND NOT p2.hidden
         AND (p2.published_at, p2.id) < (${p}.published_at, ${p}.id))

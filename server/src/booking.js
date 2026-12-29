@@ -103,12 +103,12 @@ export const bookingOn = async (q, uid) => (await q.query(`SELECT hk_feature($1,
 export const near = (from, days) => [addDays(from, -1), addDays(from, days + 1)];
 /** Куда записывают: врач и медцентр, через который к нему идут. Медцентр без кабинета можно выбрать и без врача, если врачи к нему подключены. */
 export async function target(q, id, clinicId) {
-  const u = (await q.query(`SELECT u.id, u.role FROM users u JOIN profiles p ON p.user_id = u.id WHERE u.id = $1 AND u.status = 'active' AND u.role IN ('doctor','clinic')`, [id])).rows[0];
+  const u = (await q.query(`SELECT u.id, u.role FROM users u JOIN profiles p ON p.user_id = u.id WHERE u.id = $1 AND u.status = 'active' AND u.is_open AND u.role IN ('doctor','clinic')`, [id])).rows[0];
   if (!u) throw new HttpError(404, 'not_found');
   await notDemo(q, id, clinicId);
   if (u.role === 'clinic') {
     if ((await q.query('SELECT 1 FROM clinics WHERE user_id = $1', [id])).rowCount) throw new HttpError(409, 'choose_doctor');
-    if (!(await q.query(`SELECT 1 FROM clinic_staff s JOIN users d ON d.id = s.doctor_id AND d.status = 'active' WHERE s.clinic_id = $1`, [id])).rowCount) throw new HttpError(409, 'not_connected');
+    if (!(await q.query(`SELECT 1 FROM clinic_staff s JOIN users d ON d.id = s.doctor_id AND d.status = 'active' AND d.is_open WHERE s.clinic_id = $1`, [id])).rowCount) throw new HttpError(409, 'not_connected');
     return { id, place: null };
   }
   const places = await placesOf(q, id), place = clinicId ? places.find((x) => x.id === clinicId) : places[0];
@@ -154,7 +154,7 @@ export async function createAppt(q, app, { patient, doctorId, clinicId, at, serv
   // Пока ждали замок, врача могли заблокировать или убрать из медцентра, а пациент мог удалить аккаунт.
   t = await target(q, doctorId, t.place?.id);
   if ((t.place?.cabinet ? t.place.id : null) !== clinic) throw new HttpError(409, 'slot_unavailable');
-  if (!(await q.query(`SELECT 1 FROM users WHERE id = $1 AND status = 'active' FOR KEY SHARE`, [patient.id])).rowCount) throw new HttpError(400, 'bad_participants');
+  if (!(await q.query(`SELECT 1 FROM users WHERE id = $1 AND status = 'active' AND is_open FOR KEY SHARE`, [patient.id])).rowCount) throw new HttpError(400, 'bad_participants');
   // Через медцентр пациент записывается на консультацию, и запись ждёт подтверждения. HealKap может записать и на другое.
   const service = clinic && own ? CONSULT.service : text.trim() || (clinic ? CONSULT.service : ''), status = 'new';
   const { minutes, sh, room } = await freeAt(q, t, at), tz = sh?.tz || (await zoneOf(q, doctorId)), who = patient.name || 'Пациент';

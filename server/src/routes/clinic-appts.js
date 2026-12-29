@@ -83,7 +83,7 @@ export default async function (app) {
   }
   /** Аккаунт по точному имени в HealKap. Демо и тех, кто закрыл аккаунт от сообщений или заблокировал медцентр, не находим. */
   async function account(q, req, nick) {
-    const u = (await q.query(`SELECT u.id FROM users u WHERE u.login = $1 AND u.role = 'patient' AND u.status = 'active' AND NOT u.demo AND u.dm_policy = 'all'
+    const u = (await q.query(`SELECT u.id FROM users u WHERE u.login = $1 AND u.role = 'patient' AND u.status = 'active' AND u.is_open AND NOT u.demo AND u.dm_policy = 'all'
       AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE (b.blocker_id = $2 AND b.blocked_id = u.id) OR (b.blocker_id = u.id AND b.blocked_id = $2))`, [nick.trim().replace(/^@/, '').toLowerCase(), cid(req)])).rows[0];
     if (!u) throw new HttpError(404, 'user_not_found');
     const s = patientScope(req, 3), known = (await q.query(`SELECT ${s.sql} AS mine, p.closed_at FROM clinic_patients p WHERE p.clinic_id = $1 AND p.user_id = $2`, [cid(req), u.id, ...s.args])).rows[0];
@@ -107,7 +107,7 @@ export default async function (app) {
     return id;
   }
   const patientOf = async (q, req, id, booking = false) => {
-    const s = patientScope(req, 3), p = (await q.query(`SELECT p.*, p.number::int AS number, u.login, u.id AS account, ${ACCOUNT}, ${homes(7)} FROM clinic_patients p LEFT JOIN users u ON u.id = p.user_id AND u.status = 'active' WHERE p.id = $1 AND p.clinic_id = $2 AND p.closed_at IS NULL AND ($6 OR ${s.sql})`, [id, cid(req), ...s.args, booking && booksAny(req), scope(req)])).rows[0];
+    const s = patientScope(req, 3), p = (await q.query(`SELECT p.*, p.number::int AS number, u.login, u.id AS account, u.is_open AS account_open, ${ACCOUNT}, ${homes(7)} FROM clinic_patients p LEFT JOIN users u ON u.id = p.user_id AND u.status = 'active' WHERE p.id = $1 AND p.clinic_id = $2 AND p.closed_at IS NULL AND ($6 OR ${s.sql})`, [id, cid(req), ...s.args, booking && booksAny(req), scope(req)])).rows[0];
     if (!p) throw new HttpError(404, 'patient_not_found');
     return p;
   };
@@ -332,7 +332,7 @@ export default async function (app) {
     await free(q, req, p, b.minutes); await inHours(q, p, b.minutes);
     const patient = await patientOf(q, req, b.patientId || (await addPatient(q, req, b.patient, b.branchId)), true);
     const id = (await q.query(`INSERT INTO appointments(doctor_id, patient_id, starts_at, minutes, kind, status, service, clinic_id, clinic_patient_id, branch_id, room_id, source, clinic_price, clinic_discount, member_id, service_id)
-      VALUES($1,$2,$3,$4,'offline',$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING id`, [b.doctorId, patient.account, p.at, b.minutes, b.status || 'new', (b.service || '').trim(), cid(req), patient.id, p.branch, p.room, b.source || 'other', price, discount, req.auth.member.id, await serviceOf(q, req, b.serviceId)])).rows[0].id;
+      VALUES($1,$2,$3,$4,'offline',$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING id`, [b.doctorId, patient.account_open ? patient.account : null, p.at, b.minutes, b.status || 'new', (b.service || '').trim(), cid(req), patient.id, p.branch, p.room, b.source || 'other', price, discount, req.auth.member.id, await serviceOf(q, req, b.serviceId)])).rows[0].id;
     if (b.comment?.trim()) await q.query('UPDATE appointments SET comment_enc = $2 WHERE id = $1', [id, box.seal(b.comment.trim(), `appt_comment|${id}`)]);
     const a = await apptOf(q, req, id);
     await apptLog(q, cfg, id, { who: req.auth.member.full_name, action: 'create', after: { status: a.status, at: a.starts_at } });

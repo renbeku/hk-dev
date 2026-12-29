@@ -8,6 +8,7 @@ import { entitlements } from './billing.js';
 import { AVATAR_URL } from './app-avatar.js';
 import { careName, pubName } from '../names.js';
 import { notDemo } from '../demo.js';
+import { openPeer } from '../read-only.js';
 
 const uuid = { type: 'string', format: 'uuid' };
 const APP_ROLES = ['patient', 'doctor', 'clinic'];
@@ -33,6 +34,7 @@ export const blockedBetween = async (q, a, b) => !!(await q.query(
 export async function peerGate(q, c, me, what) {
   const peerId = c.starter_id === me ? c.pro_id : c.starter_id;
   if (await blockedBetween(q, me, peerId)) throw new HttpError(403, 'blocked');
+  await openPeer(q, peerId);   // собеседник только читает: ему не пишут и не звонят
   if (c.kind !== 'peer' || c.accepted_at) return false;
   if (c.pro_id === me) {
     if (what === 'call') throw new HttpError(403, 'request_pending');
@@ -114,7 +116,7 @@ export default async function (app) {
     await markDelivered(me);
     const rows = (await db.query(
       `SELECT c.id, c.last_at, c.pro_id = $1 AS i_am_pro, c.kind, c.accepted_at IS NOT NULL AS accepted, ${HIDDEN} AS hidden, u.id AS peer_id,
-              CASE WHEN ${HIDDEN} THEN NULL ELSE hk_care_name(u.display_name, u.role) END AS peer_name, u.role AS peer_role, u.status AS peer_status,
+              CASE WHEN ${HIDDEN} THEN NULL ELSE hk_care_name(u.display_name, u.role) END AS peer_name, u.role AS peer_role, u.status = 'active' AND u.is_open AS peer_active,
               coalesce(p.nick, u.login) AS peer_nick, ${HIDDEN} = false AND ${ONLINE('u')} AS peer_online, CASE WHEN ${HIDDEN} THEN NULL ELSE u.last_seen_at END AS peer_seen,
               EXISTS (SELECT 1 FROM user_blocks b WHERE b.blocker_id = $1 AND b.blocked_id = u.id) AS i_blocked,
               ${AVATAR_URL('u')} AS peer_avatar,
@@ -130,7 +132,7 @@ export default async function (app) {
       id: r.id, last_at: r.last_at, unread: r.unread, iAmPro: r.i_am_pro && r.kind !== 'peer', kind: r.kind,
       // Запрос на переписку: request — мне написали и ждут ответа, pending — я написал(а), собеседник ещё не принял.
       request: r.hidden && r.i_am_pro, pending: r.hidden && !r.i_am_pro, blocked: r.i_blocked,
-      peer: { id: r.peer_id, name: r.peer_name || (r.hidden && r.peer_nick ? '@' + r.peer_nick : 'Пользователь'), hidden: r.hidden, role: r.peer_role, nick: r.peer_nick || null, active: r.peer_status === 'active',
+      peer: { id: r.peer_id, name: r.peer_name || (r.hidden && r.peer_nick ? '@' + r.peer_nick : 'Пользователь'), hidden: r.hidden, role: r.peer_role, nick: r.peer_nick || null, active: r.peer_active,
         avatar: r.peer_avatar || null, online: !!r.peer_online, lastSeen: r.peer_seen || null },
       last: { id: r.last_id, me: r.last_sender === me, type: r.last_type, body: r.last_body.slice(0, 200), enc: r.last_enc || null, created_at: r.last_created, read_at: r.last_read, delivered_at: r.last_delivered || r.last_read || null },
     }));
@@ -149,7 +151,7 @@ export default async function (app) {
     const u = (await db.query(`SELECT u.id, u.login, u.role, ${AVATAR_URL('u')} AS avatar, hk_care_name(u.display_name, u.role) AS name,
         (u.role IN ('doctor','clinic') AND EXISTS (SELECT 1 FROM profiles p WHERE p.user_id = u.id)) AS pro
       FROM users u
-      WHERE u.login = $1 AND u.id <> $2 AND u.role = ANY($3) AND u.status = 'active' AND NOT u.demo
+      WHERE u.login = $1 AND u.id <> $2 AND u.role = ANY($3) AND u.status = 'active' AND u.is_open AND NOT u.demo
         AND (u.dm_policy = 'all' OR (u.role IN ('doctor','clinic') AND EXISTS (SELECT 1 FROM profiles p WHERE p.user_id = u.id)))
         AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE (b.blocker_id = $2 AND b.blocked_id = u.id) OR (b.blocker_id = u.id AND b.blocked_id = $2))`, [nick, me.id, APP_ROLES])).rows[0];
     if (!u) throw new HttpError(404, 'user_not_found');
@@ -180,7 +182,7 @@ export default async function (app) {
       if (ex) return { id: ex.id };
       if (await blockedBetween(q, me, to)) throw new HttpError(404, 'recipient_not_found');
       await notDemo(q, to);
-      const t = (await q.query(`SELECT u.role, u.dm_policy, EXISTS (SELECT 1 FROM profiles p WHERE p.user_id = u.id) AS has_page FROM users u WHERE u.id = $1 AND u.status = 'active'`, [to])).rows[0];
+      const t = (await q.query(`SELECT u.role, u.dm_policy, EXISTS (SELECT 1 FROM profiles p WHERE p.user_id = u.id) AS has_page FROM users u WHERE u.id = $1 AND u.status = 'active' AND u.is_open`, [to])).rows[0];
       const pro = t && ['doctor', 'clinic'].includes(t.role) && t.has_page;
       const peer = !pro && t && APP_ROLES.includes(t.role) && APP_ROLES.includes(req.auth.user.role) && t.dm_policy === 'all';
       if (!pro && !peer) throw new HttpError(404, 'recipient_not_found');
@@ -264,7 +266,7 @@ export default async function (app) {
     if (hidden) { st.online = false; st.last_seen = null; }
     const iBlocked = !!(await db.query('SELECT 1 FROM user_blocks WHERE blocker_id = $1 AND blocked_id = $2', [me, peerId])).rows[0];
     // canCall — мне можно звонить собеседнику; callsFromPeer — я принимаю звонки от него (выключатель «Звонки» в меню переписки).
-    const canCall = !hidden && !(await callsOff(db, c, me)) && !(await blockedBetween(db, me, peerId));
+    const canCall = !hidden && !(await callsOff(db, c, me)) && !(await blockedBetween(db, me, peerId)) && (await db.query('SELECT 1 FROM users WHERE id = $1 AND is_open', [peerId])).rowCount > 0;
     const callsFromPeer = !(await db.query('SELECT 1 FROM call_mutes WHERE user_id = $1 AND muted_id = $2', [me, peerId])).rows[0];
     return { id: c.id, peerId, canCall, callsFromPeer, iAmPro: c.pro_id === me && c.kind !== 'peer', kind: c.kind, request: hidden && c.pro_id === me, pending: hidden && c.starter_id === me, blocked: iBlocked, peerReadAt: st.rd, peerDeliveredAt: st.dl || st.rd, peerOnline: !!st.online, peerLastSeen: st.last_seen, peerTyping: isTyping(c.id, peerId), peerTypingKind: typingKind(c.id, peerId), listened: await listened(c.id, me), messages: rows.map((m) => msgOut(m, me)), hearts: await hearts(db, c.id, me) };
   });

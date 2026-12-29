@@ -2,6 +2,8 @@
 import { audit, tx, HttpError, validateReason } from '../lib.js';
 import { hmac, safeEqual } from '../crypto.js';
 import { requireConfirm } from '../guards.js';
+import { mailEnabled } from '../mail.js';
+import { readOnlyOn } from '../read-only.js';
 
 const BG = /^(#[0-9a-fA-F]{3,8}|(linear|radial)-gradient\([#0-9a-zA-Z%.,() -]{1,200}\))$/;
 const bgSchema = {
@@ -39,6 +41,7 @@ export default async function (app) {
   const putSetting = (q, k, v, by) => q.query(
     `INSERT INTO platform_settings(key, value, updated_by) VALUES($1,$2,$3) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value, updated_by=EXCLUDED.updated_by, updated_at=now()`, [k, JSON.stringify(v), by]);
 
+  const WAITING = `role = 'patient' AND status = 'active' AND opened_at IS NULL`;
   app.get('/', { preHandler: owner() }, async () => ({
     maintenance: await getSetting(db, 'maintenance'),
     maintenanceAllow: (await db.query(`SELECT u.id, u.display_name AS name, u.login, u.role FROM users u
@@ -46,6 +49,7 @@ export default async function (app) {
     platform: (await getSetting(db, 'platform')) ?? { enabled: true, message: '' },
     disabledFeatures: await getSetting(db, 'disabled_features'),
     authMethods: (await getSetting(db, 'auth_methods')) ?? { phoneRegistration: true },
+    readOnly: { enabled: await readOnlyOn(db), mail: mailEnabled(cfg), waiting: (await db.query(`SELECT count(*)::int n FROM users WHERE ${WAITING}`)).rows[0].n },
     theme: await getSetting(db, 'theme'),
     blur: Number((await getSetting(db, 'blur'))?.px) || 0,
     dim: (await getSetting(db, 'dim'))?.pct ?? 58,
@@ -248,6 +252,19 @@ export default async function (app) {
   });
 
   // Способ регистрации: по номеру телефона или только через Apple. Вход существующих пользователей по телефону не затрагивается.
+  // Режим чтения для новых аккаунтов (read-only.js). Без писем почту не подтвердить, поэтому без них он не включается.
+  // Выключили: пациенты, которые ещё не прошли шаги, открываются. Кому доступ закрыл HealKap, те остаются закрыты.
+  app.put('/read-only', { preHandler: owner({ stepup: true, noCooldown: true }), schema: { body: { type: 'object', required: ['enabled', 'reason'], additionalProperties: false, properties: { enabled: { type: 'boolean' }, reason: { type: 'string' } } } } }, async (req) => {
+    const reason = validateReason(req.body.reason), after = { enabled: req.body.enabled };
+    if (after.enabled && !mailEnabled(cfg)) throw new HttpError(409, 'mail_off');
+    return tx(db, async (q) => {
+      const before = { enabled: await readOnlyOn(q) };
+      await putSetting(q, 'read_only', after, req.auth.user.id);
+      const opened = after.enabled ? 0 : (await q.query(`UPDATE users SET opened_at = now() WHERE ${WAITING}`)).rowCount;
+      await audit(q, { req, action: 'settings.read_only', targetType: 'setting', targetId: 'read_only', before, after: { ...after, ...(opened ? { opened } : {}) }, reason });
+      return { ...after, opened };
+    });
+  });
   app.put('/auth-methods', { preHandler: owner({ stepup: true, noCooldown: true }), schema: { body: { type: 'object', required: ['phoneRegistration', 'reason'], additionalProperties: false, properties: { phoneRegistration: { type: 'boolean' }, reason: { type: 'string' } } } } }, async (req) => {
     const reason = validateReason(req.body.reason);
     return tx(db, async (q) => {

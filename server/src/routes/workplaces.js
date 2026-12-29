@@ -37,7 +37,7 @@ export default async function (app) {
     const role = pro(req), want = role === 'doctor' ? 'clinic' : 'doctor', q = String(req.query.q || '').trim();
     if (q.length < 2) return { items: [] };
     return { items: (await db.query(`SELECT u.id, hk_pub_name(u.display_name, u.role) AS name, u.city, p.specialty, ${AVATAR_URL('u')} AS avatar FROM users u JOIN profiles p ON p.user_id = u.id
-      WHERE u.role = $1 AND u.status = 'active' AND NOT u.demo AND u.id <> $2 AND (${nameHas('u.display_name', '$4')} OR p.nick ILIKE $3 || '%' OR u.login ILIKE $3 || '%')
+      WHERE u.role = $1 AND u.status = 'active' AND u.is_open AND NOT u.demo AND u.id <> $2 AND (${nameHas('u.display_name', '$4')} OR p.nick ILIKE $3 || '%' OR u.login ILIKE $3 || '%')
       ORDER BY u.display_name LIMIT 20`, [want, req.auth.user.id, q.replace(/^@/, '').replace(/[%_\\]/g, ''), nameWords(q)])).rows };
   });
 
@@ -45,7 +45,7 @@ export default async function (app) {
   app.post('/app/workplaces', { preHandler: auth(), config: { rateLimit: { max: 20, timeWindow: '1 minute' } }, schema: { body: { type: 'object', required: ['peerId'], additionalProperties: false, properties: { peerId: uuid } } } }, async (req) => {
     const role = pro(req), me = req.auth.user.id, peer = req.body.peerId;
     return tx(db, async (q) => {
-      const p = (await q.query(`SELECT u.role FROM users u JOIN profiles p ON p.user_id = u.id WHERE u.id = $1 AND u.status = 'active'`, [peer])).rows[0];
+      const p = (await q.query(`SELECT u.role FROM users u JOIN profiles p ON p.user_id = u.id WHERE u.id = $1 AND u.status = 'active' AND u.is_open`, [peer])).rows[0];
       if (!p || p.role === role || !['doctor', 'clinic'].includes(p.role)) throw new HttpError(400, 'bad_peer');
       await notDemo(q, peer);
       const clinic = role === 'clinic' ? me : peer, doctor = role === 'doctor' ? me : peer;

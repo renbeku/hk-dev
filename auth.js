@@ -28,7 +28,7 @@
   // Профиль с сервера → локальная копия аккаунта (email и телефон сервер не возвращает: они у него зашифрованы).
   const fromMe = (me, extra = {}) => {
     const key = '@' + me.login, old = accts()[key] || {}, w = String(me.name || '').trim().split(/\s+/);
-    return { ...old, ...extra, role: me.role || old.role || 'patient', phone: key, last: w[0] || '', first: w[1] || '', mid: w.slice(2).join(' '), birth: me.birth || old.birth || '', sex: me.sex || old.sex || '', country: 'Армения', city: me.city || old.city || '', emailOk: true, server: true, uid: me.id || old.uid || null, photo: me.photo || null, phoneMask: me.phoneMask || null, emailMask: me.emailMask || null };
+    return { ...old, ...extra, role: me.role || old.role || 'patient', phone: key, last: w[0] || '', first: w[1] || '', mid: w.slice(2).join(' '), birth: me.birth || old.birth || '', sex: me.sex || old.sex || '', country: 'Армения', city: me.city || old.city || '', emailOk: true, server: true, uid: me.id || old.uid || null, photo: me.photo || null, access: me.access || null, phoneMask: me.phoneMask || null, emailMask: me.emailMask || null };
   };
   // Своё фото — на сервер (только для входа через сервер). blob — файл фото: запрос к адресу data: запрещён правилами сайта (CSP connect-src). Возвращает 'pending' (ушло на проверку), адрес фото или null.
   window.hkUploadAvatar = async blob => {
@@ -49,7 +49,7 @@
   const ageOk = dt => { const lim = new Date(); lim.setFullYear(lim.getFullYear() - 16); return dt <= lim; };
   // Личные данные (почта, телефон, дата рождения) на устройство не пишем: они только в памяти до перезапуска,
   // дату рождения сервер отдаёт в /app/me, почту и телефон показываем маской. В hk_accts — имя, город, роль, фото.
-  const PRIV = ['email', 'tel', 'birth'], MEM = {};
+  const PRIV = ['email', 'tel', 'birth', 'access'], MEM = {};
   const accts = () => { const all = LS.get('hk_accts', {}); for (const k in MEM) if (all[k]) Object.assign(all[k], MEM[k]); return all; };
   const saveAcct = a => {
     const all = LS.get('hk_accts', {}), pub = { ...a }, m = MEM[a.phone] = { ...(MEM[a.phone] || {}) };
@@ -80,6 +80,7 @@
     P.birth = a.birth; P.sex = a.sex; P.phone = telOf(a); P.email = a.email; P.city = a.city; P.photo = a.photo || null;
     P.login = String(a.phone || '').startsWith('@') ? String(a.phone).slice(1) : ''; P.phoneMask = a.phoneMask || ''; P.emailMask = a.emailMask || '';
     window.cabSync && window.cabSync();
+    if ('access' in a) window.dispatchEvent(new CustomEvent('hk-access', { detail: { uid: a.uid || null, access: a.access } }));   // режим чтения (readonly.js)
   }
   function saveFromPatient() {
     const ph = LS.get('hk_session'); if (!ph) return;
@@ -251,7 +252,7 @@
         <label class="pi-row"><span>Email</span><input name="email" type="email" inputmode="email" autocomplete="email" autocapitalize="off" placeholder="name@example.com"></label>
       </form>
       <p class="au-note" id="auRef" hidden>Вы регистрируетесь по приглашению</p>
-      <p class="au-note" id="auProNote" hidden>Аккаунты врачей и медцентров проверяет HealKap. Войти можно будет после одобрения заявки.</p>
+      <p class="au-note" id="auProNote" hidden>Аккаунты врачей проверяет HealKap. Полный доступ откроется после одобрения заявки.</p>
       <div class="pi frost au-cap">
         <div class="au-cap-row"><img id="auCapImg" alt="Символы для проверки" width="220" height="76"><button type="button" class="au-cap-new" id="auCapNew" aria-label="Другая картинка"><svg viewBox="0 0 24 24"><path d="M20 11.5A8 8 0 1 0 17.6 17M20 5v6.5h-6.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
         <label class="pi-row"><span>Символы с картинки</span><input id="auCap" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" maxlength="12" placeholder="Проверка, что вы не робот"></label>
@@ -515,14 +516,14 @@
   /* ---------- «Подтвердите, что это вы»: сервер просит подтвердить важное действие (fresh_required) ---------- */
   // Страница поверх всего: ключом, кодом из письма или паролем. После подтверждения действие повторяется само.
   const CF_ERR = { passkey_failed: 'Этот ключ не подходит', challenge_expired: 'Время вышло, попробуйте ещё раз', bad_password: 'Неверный пароль', bad_code: 'Неверный код', bad_2fa_code: 'Неверный код из приложения', ticket_expired: 'Код больше не действует. Запросите новый.', code_limit: 'Слишком много писем с кодами. Попробуйте через час.', code_wait: 'Код уже отправлен. Новый можно запросить через минуту.' };
-  function askConfirm(ways) {
+  function askConfirm(ways, step) {
     return new Promise(done => {
       const el = document.createElement('section'); el.className = 'au cf'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', 'Подтвердите, что это вы');
       const can = { passkey: ways.passkey && KEYS_OK, mail: ways.mail, password: ways.password }, list = Object.keys(can).filter(k => can[k]);
       const GO = { passkey: 'Подтвердить ключом', mail: 'Получить код', password: 'Подтвердить' }, SW = { passkey: 'Подтвердить ключом', mail: 'Подтвердить кодом из письма', password: 'Подтвердить паролем' };
       let way = list[0], ticket = null, busy = false;
       el.innerHTML = `<div class="au-step au-scroll on"><button class="au-back round glass" type="button" data-cf="x" aria-label="Закрыть"><svg><use href="#i-back"/></svg></button>
-        <div class="au-body"><h1>Подтвердите, что это вы</h1><p class="au-sub"></p>
+        <div class="au-body"><h1>${step ? 'Подтвердите почту' : 'Подтвердите, что это вы'}</h1><p class="au-sub"></p>
           <form class="pi frost au-form" novalidate>
             <label class="pi-row" data-f="password"><span>Пароль</span><input name="password" type="password" autocomplete="current-password" placeholder="Пароль от аккаунта"></label>
             <label class="pi-row" data-f="code"><span>Код из письма</span><input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000"></label>
@@ -533,7 +534,7 @@
       const paint = () => {
         const on = { password: way === 'password', code: way === 'mail' && !!ticket, totp: !!ways.twofa && (way === 'password' || (way === 'mail' && !!ticket)) };
         form.querySelectorAll('[data-f]').forEach(l => { l.hidden = !on[l.dataset.f]; }); form.hidden = !Object.values(on).some(Boolean);
-        q('.au-sub').textContent = !list.length ? 'Выйдите из аккаунта и войдите снова, тогда действие станет доступно.' : way === 'mail' && ticket ? 'Мы отправили 6 цифр на почту аккаунта. Нет письма? Проверьте папку «Спам».' : 'Это важное действие. Мы проверяем, что телефон в ваших руках.';
+        q('.au-sub').textContent = !list.length ? 'Выйдите из аккаунта и войдите снова, тогда действие станет доступно.' : way === 'mail' && ticket ? 'Мы отправили 6 цифр на почту аккаунта. Нет письма? Проверьте папку «Спам».' : step ? 'Пришлём 6 цифр на почту вашего аккаунта' : 'Это важное действие. Мы проверяем, что телефон в ваших руках.';
         go1.hidden = !list.length; go1.textContent = way === 'mail' && ticket ? 'Подтвердить' : GO[way] || ''; err.textContent = '';
         q('.cf-ways').innerHTML = list.filter(k => k !== way).map(k => `<button class="au-link" type="button" data-way="${k}">${SW[k]}</button>`).join('');
         const f = form.querySelector('[data-f]:not([hidden]) input'); if (f) setTimeout(() => f.focus({ preventScroll: true }), 60);
@@ -569,6 +570,8 @@
       document.getElementById('phone').appendChild(el); paint(); requestAnimationFrame(() => el.classList.add('open'));
     });
   }
+  // Шаг «Подтвердите почту» (режим чтения): тот же код из письма, без ключа и пароля.
+  window.hkMailStep = async () => { const w = await api('GET', '/app/me/confirm'); if (w.status !== 200) { toast(apiErr(w)); return false; } return askConfirm({ mail: true, twofa: (w.json.ways || {}).twofa }, true); };
   async function fresh(run) { const r = await run(); return r.status === 403 && r.json.error === 'fresh_required' ? (await askConfirm(r.json.ways || {}) ? run() : { status: 0, json: {}, cancel: true }) : r; }
   // Общий запрос приложения: то же подтверждение и повтор. Человек передумал: приходит прежний отказ сервера.
   if (window.hkJson) {
@@ -720,9 +723,11 @@
   F.querySelectorAll('[data-sex]').forEach(b => b.addEventListener('click', () => { sex = b.dataset.sex; F.querySelectorAll('[data-sex]').forEach(x => x.classList.toggle('on', x === b)); }));
   /* Тип аккаунта: пациент входит сразу, врач — после проверки модератором. */
   let role = '', specsLoaded = false;
+  const specList = async () => { const r = await api('GET', '/public/catalog'), L = lang(); return (r.json.specialties || []).map(x => { const n = x.names || {}, ru = n.ru || Object.values(n)[0] || x.slug; return [ru, n[L] || ru]; }).filter(x => x[0]); };
+  window.hkRegKit = { cities: CITIES, name: NAME_RE, specs: specList };   // анкета врача после отказа (readonly.js)
   async function loadSpecs() {
     if (specsLoaded) return; specsLoaded = true;
-    const r = await api('GET', '/public/catalog'), L = lang(), list = (r.json.specialties || []).map(x => { const n = x.names || {}, ru = n.ru || Object.values(n)[0] || x.slug; return [ru, n[L] || ru]; }).filter(x => x[0]);
+    const list = await specList();
     const sel = F.elements.specialty, txt = F.elements.specialtyText;
     if (!list.length) { sel.hidden = true; txt.hidden = false; return; }
     list.forEach(([ru, n]) => { const o = document.createElement('option'); o.value = ru; o.textContent = n; sel.append(o); });   // в анкету идёт название из справочника, на свой язык его переводит каждый экран
@@ -846,7 +851,7 @@
     try { r = await api('POST', '/app/auth/register', body); }
     finally { regBusy = false; $('auReg').disabled = false; }
     if (r.status === 200) { keepRef(''); $('auRef').hidden = true; }   // код нужен один раз
-    if (r.status === 200 && r.json.pending) {
+    if (r.status === 200 && r.json.pending && !r.json.me) {   // в режиме чтения врач входит сразу
       F.elements.pw.value = F.elements.pw2.value = ''; if (!signup) newCaptcha();
       keepCode(null);
       $('auWaitSub').textContent = signup ? 'Заявка врача передана в HealKap. После проверки вы сможете войти по коду из письма.' : 'Заявка врача передана в HealKap. После проверки вы сможете войти с логином «' + body.login + '» и своим паролем.';

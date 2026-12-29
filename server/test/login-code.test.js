@@ -54,6 +54,7 @@ test('вход по почте и по логину; код один раз и �
   const b = at(), other = good(await ask(b, 'coded')); const code2 = await codeFor('coded@example.com', 1);
   if (code !== code2) bad(await enter(b, other.ticket, code), 401, 'bad_code');
   const me = good(await enter(c, a.ticket, code)).me; assert.equal(me.login, 'coded'); assert.equal(good(await c.get('/api/app/me')).login, 'coded');
+  assert.ok((await db.query(`SELECT email_verified_at FROM users WHERE login = 'coded'`)).rows[0].email_verified_at, 'код из письма подтверждает почту');
   bad(await enter(at(), a.ticket, code), 401, 'ticket_expired');
   assert.equal(good(await enter(b, other.ticket, code2)).me.login, 'coded', 'чужой запрос кода прежний билет не гасит');
   assert.equal((await db.query(`SELECT count(*)::int n FROM audit_log WHERE action = 'app.login' AND after->>'method' = 'mail_code'`)).rows[0].n, 2);
