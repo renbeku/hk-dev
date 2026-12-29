@@ -14,8 +14,11 @@ export const ACTIVE_SQL = `('${ACTIVE.join("','")}')`;
 /** Запись, которую создал сам пациент (или HealKap), а медцентр ещё не подтвердил. Время она держит, но врачу её пока не показываем. a: строка appointments. */
 export const unconfirmed = (a) => !!a.clinic_id && !a.member_id && ['new', 'pending'].includes(a.status);
 
-/** Статусы аккаунта врача, при которых записать к нему нельзя. */
-export const AWAY_SQL = `('suspended','deleted','revoked')`;
+/** SQL: врач (аккаунт u) недоступен: аккаунт не работает или HealKap закрыл ему доступ. Записать к нему и поставить ему смену нельзя, его записи переносят или отменяют. */
+export const AWAY = (u) => `(${u}.status IN ('suspended','deleted','revoked') OR NOT ${u}.is_open)`;
+export async function notAway(q, doctorId) {
+  if ((await q.query(`SELECT 1 FROM users u WHERE u.id = $1 AND ${AWAY('u')}`, [doctorId])).rowCount) throw new HttpError(409, 'doctor_away');
+}
 
 const seal = (cfg, s, aad) => { if (!s) return null; if (!cfg.fileKey) throw new HttpError(503, 'file_key_missing'); return sealStr(cfg.fileKey, s, aad); };
 const open = (cfg, s, aad) => { if (!s || !cfg.fileKey) return ''; try { return openStr(cfg.fileKey, s, aad); } catch { return ''; } };
