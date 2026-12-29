@@ -12,7 +12,7 @@
   /* ---------- пациент ---------- */
   const PATIENT = { name: '', birth: '', sex: '', phone: '', email: '', city: '', photo: null }; // заполняется из аккаунта при входе
   const patIni = () => PATIENT.name.trim().split(/\s+/).slice(0, 2).map(w => w[0]).reverse().join('').toUpperCase();
-  const patAva = () => PATIENT.photo ? `<img src="${PATIENT.photo}" alt="${safe(PATIENT.name)}">` : `<span class="ini" style="--h:330">${safe(patIni())}</span>`;
+  const patAva = () => (i => (PATIENT.photo ? phAva(PATIENT.photo, ` alt="${safe(PATIENT.name)}"`, i) : i))(`<span class="ini" style="--h:330">${safe(patIni())}</span>`);
   window.PATIENT = PATIENT; window.patAva = patAva;
   const plural = (n, a, b, c) => n % 10 === 1 && n % 100 !== 11 ? a : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? b : c;
 
@@ -423,7 +423,7 @@
   pv('pvBack').addEventListener('click', hideOv);
   const bar = html => { pv('pvBar').innerHTML = html; };
   function showView() {
-    pv('pvStage').innerHTML = PATIENT.photo ? `<img src="${PATIENT.photo}" alt="">` : `<div class="pv-ini">${safe(patIni())}</div>`;
+    pv('pvStage').innerHTML = (i => (PATIENT.photo ? phAva(PATIENT.photo, ' alt=""', i) : i))(`<div class="pv-ini">${safe(patIni())}</div>`);
     bar('<button class="au-cta" type="button" id="pvChange">Изменить фото</button>');
     ov.hidden = false;
     pv('pvChange').onclick = () => $('piFile').click();
@@ -739,7 +739,7 @@
     if (!rvCur) { gate.hidden = true; document.documentElement.classList.remove('rvg-on'); return; }
     if (busyElsewhere()) { setTimeout(rvShow, 4000); return; }
     const d = typeof DOCS !== 'undefined' ? DOCS.find(x => x.uid === rvCur.profileId) : null;
-    $('rvgAva').innerHTML = d && typeof avaHTML === 'function' ? avaHTML(d) : rvCur.avatar ? `<img src="${safe(rvCur.avatar)}" alt="">` : `<i>${safe((rvCur.name || '?').trim()[0] || '?')}</i>`;
+    $('rvgAva').innerHTML = d && typeof avaHTML === 'function' ? avaHTML(d) : (i => (rvCur.avatar ? phAva(safe(rvCur.avatar), ' alt=""', i) : i))(`<i>${safe((rvCur.name || '?').trim()[0] || '?')}</i>`);
     const when = new Date(rvCur.at);
     if (rvCur.type === 'order') {
       $('rvgT').textContent = 'Оцените заказ';

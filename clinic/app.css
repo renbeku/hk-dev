@@ -338,3 +338,6 @@ body:has(>#upd>*) .login{align-items:flex-start;padding:76px 0 16px}body:has(>#u
 .head>.tools:has([data-closed]){flex-wrap:wrap;justify-content:flex-end}
 #dlg .actions.actions.erase{position:static;margin:24px 0 0;padding:0 0 20px;background:none}.erase .btn{color:var(--err)}
 @media (max-width:360px){.actions.wrap .btn{flex:1 1 auto;max-width:100%;padding:8px 12px;white-space:normal;line-height:1.2}}   /* длинные армянские подписи переносятся, а не выходят за край */
+/* Фото ещё грузится: видна буква рядом; уже загруженное показывается сразу. */
+[data-ph="wait"]{position:absolute!important;width:1px!important;height:1px!important;opacity:0!important;pointer-events:none}
+[data-ph="ok"]+*{display:none!important}
