@@ -344,3 +344,6 @@ body:has(>#upd>*) .login{align-items:flex-start;padding:76px 0 16px}body:has(>#u
 /* Статистика: таблицы внутри карточки, без своей рамки. */
 .stat-table{overflow-x:auto;margin-bottom:18px}.stat-table tr:last-child td{border-bottom:0}.stat>.bar{align-items:center}.stat>.bar h2{margin:0}
 @media (max-width:640px){.page-stats>.bar>.chips{flex:1 1 100%;flex-wrap:nowrap}.page-stats>.bar>.chips .chip{flex:1 1 auto;padding:0 6px;white-space:nowrap}.stat-table th,.stat-table td{padding:8px 4px}.stat-table th{font-size:12px}}
+/* Запись на анализы: список с поиском внутри окна. */
+.tests{border:0;margin:0 0 6px}.tests legend{color:var(--muted);font-size:13px;margin-bottom:6px}.tests .picks{max-height:230px;overflow:auto;padding:2px 2px 6px}.tests .check[hidden]{display:none}.tests .check small{display:block;color:var(--muted)}
+.plain{list-style:none;margin:0;padding:0}.plain li+li{margin-top:6px}.plain small{display:block}

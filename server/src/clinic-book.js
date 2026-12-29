@@ -2,6 +2,7 @@
 import { HttpError } from './lib.js';
 import { sealStr, openStr } from './filekey.js';
 import { openShifts } from './clinic-hours.js';
+import { labFull } from './lab-book.js';
 import { localDay, localTime, momentOf, toMin } from './zone.js';
 
 /** Пациент через медцентр записывается только на консультацию, и она всегда длится полчаса. Услугу и длительность дальше меняет медцентр. */
@@ -58,6 +59,7 @@ const closedAt = async (q, room, at, minutes) => (await q.query('SELECT starts_a
 /** Почему это время занять нельзя: врач не работает, занят, занят или закрыт кабинет. null, если можно. */
 export async function blocked(q, { clinic, doctor, branch, tz, day, room, at, minutes, except = null }) {
   const a = +at, b = a + minutes * 60000;
+  if (doctor === clinic) return (await labFull(q, { branch, at, minutes, except })) ? 'lab_full' : room && (await closedAt(q, room, at, minutes)) ? 'room_busy' : null;   // лаборатория: врача нет, считаем места
   if (!(await working(q, { clinic, doctor, branch, tz, day })).some(([x, y]) => x <= a && b <= y)) return 'out_of_shift';
   // Учитываются все записи врача, в том числе из приложения и из других медцентров: чья это запись, не раскрываем.
   const hit = (await q.query(`SELECT bool_or(doctor_id = $1) AS doctor FROM appointments

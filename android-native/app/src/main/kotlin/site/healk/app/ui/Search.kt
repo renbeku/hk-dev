@@ -36,10 +36,11 @@ object Favs {
 }
 
 fun JsonElement.title() = docName(text("kind"), text("name"))
-/** Вид учреждения: роль у всех одна, clinic. В аптеке и лаборатории нет врачей, записи и отзывов о приёме. */
+/** Вид учреждения: роль у всех одна, clinic. В аптеке и лаборатории нет врачей, записаться можно только на анализы (Lab.kt). */
 fun orgName(org: String?) = when (org) { "pharmacy" -> "Аптека"; "lab" -> "Лаборатория"; else -> "Медцентр" }
+fun JsonElement.lab() = str("org") == "lab"
 fun JsonElement.center() = str("kind") == "clinic" && (str("org") ?: "clinic") == "clinic"
-private fun JsonElement.strings(k: String) = list(k).map { (it as JsonPrimitive).content }
+fun JsonElement.strings(k: String) = list(k).map { (it as JsonPrimitive).content }
 fun JsonElement.specs() = (listOf(text("specialty")) + strings("specialtiesExtra")).filter { it.isNotEmpty() }
 @Composable fun rate(d: JsonElement): String { val n = d.int("reviews") ?: 0; return if (n == 0) tr("Отзывов пока нет") else plural(n, "{1} отзыв", "{1} отзыва", "{1} отзывов") }
 /** Звезда, оценка и число отзывов одной строкой. */
@@ -102,7 +103,7 @@ fun JsonElement.specs() = (listOf(text("specialty")) + strings("specialtiesExtra
     val page = load("page$id") { Hk.api.get("/app/profiles/$id/page") }; val reviews = load("rev$id") { Hk.api.get("/public/profiles/$id/reviews").items() }
     val posts = load("feed") { Hk.api.get("/app/hk/feed?limit=20").items() }; val work = all.filter { it.str("kind") == "clinic" && id in it.strings("staff") }
     val own = id == Hk.me.str("id"); var off by remember { mutableStateOf(false) }
-    val demo = d.bool("demo"); val canBook = !Hk.pro && !demo && if (clinic) center && (d.strings("staff").isNotEmpty() || !d.bool("cabinet")) else work.isNotEmpty()
+    val demo = d.bool("demo"); val canBook = !Hk.pro && !demo && if (d.lab()) d.bool("hasServices") else if (clinic) center && (d.strings("staff").isNotEmpty() || !d.bool("cabinet")) else work.isNotEmpty()
     fun write(call: Boolean? = null) = Hk.act { val c = Hk.chats.start(id); if (call == null) Nav.go(Route.Room(c)) else { Hk.chats.open(c); Calls.start(c, id, d.title(), d.str("avatar"), call) } }
     val mic = permission(android.Manifest.permission.RECORD_AUDIO) { ok -> if (ok) write(false) else Hk.say(tr("Нет доступа к микрофону")) }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 40.dp)) {
@@ -119,7 +120,7 @@ fun JsonElement.specs() = (listOf(text("specialty")) + strings("specialtiesExtra
             Txt(if (clinic) tr(orgName(d.str("org"))) + d.text("city").let { if (it.isEmpty()) "" else ", " + tr("г. {1}", tr(it)) } else (d.specs().ifEmpty { listOf("Врач") }).map { tr(it) }.joinToString(", ") + (d.int("experience")?.takeIf { it > 0 }?.let { ", " + plural(it, "стаж {1} год", "стаж {1} года", "стаж {1} лет") } ?: ""), 16.5.sp, Color(0xFFF0F0F0), FontWeight.Medium, align = TextAlign.Center)
             Gap(6.dp); RateLine(d, 15f, "Рейтинга пока нет"); Gap(20.dp)
             if (!own && !demo) { Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(11.dp), Alignment.CenterVertically) {
-                if (canBook) { Btn(tr("Запись на приём"), Modifier.weight(1f), height = 45.dp) { book = true }; IconBtn(R.drawable.ic_phone, tr("Позвонить"), 45.dp) { mic() }; IconBtn(R.drawable.ic_chat, tr("Написать"), 45.dp) { write() } }
+                if (canBook) { Btn(tr(if (d.lab()) "Запись на анализы" else "Запись на приём"), Modifier.weight(1f), height = 45.dp) { book = true }; IconBtn(R.drawable.ic_phone, tr("Позвонить"), 45.dp) { mic() }; IconBtn(R.drawable.ic_chat, tr("Написать"), 45.dp) { write() } }
                 else { Btn(tr("Позвонить"), Modifier.weight(1f), Kind.GLASS, icon = R.drawable.ic_phone, height = 50.dp) { mic() }; Btn(tr("Написать"), Modifier.weight(1f), Kind.GLASS, icon = R.drawable.ic_chat, height = 50.dp) { write() } }
             }; Gap(11.dp) }
             Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).glass(Pill).padding(23.dp, 12.dp), Arrangement.spacedBy(13.dp), Alignment.CenterVertically) { Ic(R.drawable.ic_shield, 23.dp, if (d.bool("verified")) Green else Muted); Txt(tr(if (demo) "Демо аккаунт. Запись, переписка и звонки отключены" else if (!d.bool("verified")) "Документы ещё не проверены HealKap" else if (clinic) "Лицензия проверена!" else "Документы проверены!"), 15.sp, if (d.bool("verified")) Green else Muted, FontWeight.Medium) }
@@ -128,24 +129,24 @@ fun JsonElement.specs() = (listOf(text("specialty")) + strings("specialtiesExtra
         } }
         item { Column(Modifier.padding(horizontal = 23.dp)) { when (tab) {
             "about" -> if (clinic && !center) { if (d.text("bio").isNotEmpty()) { Title(tr("О нас")); Block { Txt(d.text("bio"), 15.sp, Color(0xDBFFFFFF), modifier = Modifier.padding(18.dp, 14.dp)) } }; page.Show { p -> Column { Places(p.list("branches")) } } } else About(d, all, work)
-            "services" -> page.Show { p -> Column { p.list("services").forEach { s -> Gap(16.dp); Block { Txt(tr(s.text("title")), 18.sp, weight = FontWeight.Bold, modifier = Modifier.padding(20.dp, 16.dp, 20.dp, 4.dp)); val l = s.list("items"); l.forEachIndexed { i, x ->
+            "services" -> page.Show { p -> Column { p.list("services").forEach { s -> Gap(16.dp); Block { Txt(s.text("title").let { if (d.lab()) it else tr(it) }, 18.sp, weight = FontWeight.Bold, modifier = Modifier.padding(20.dp, 16.dp, 20.dp, 4.dp)); val l = s.list("items"); l.forEachIndexed { i, x ->
                 Row(Modifier.fillMaxWidth().padding(18.dp, 12.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) { Txt(x.text("name"), 15.sp, weight = FontWeight.Medium); if (x.text("note").isNotEmpty()) Txt(x.text("note"), 13.sp, Muted) }
+                    Column(Modifier.weight(1f)) { Txt(x.text("name"), 15.sp, weight = FontWeight.Medium); if (x.text("note").isNotEmpty()) Txt(x.text("note"), 13.sp, Muted); TestHints(x) }
                     x.num("price")?.let { v -> Txt(if (v == 0.0) tr("Бесплатно") else if (x.bool("from")) tr("Цена от {1}", money(v, x.text("cur"))) else money(v, x.text("cur")), 15.sp, Blue, FontWeight.Medium) }
                 }; if (i < l.lastIndex) Line() }; if (canBook) { Small(tr("Записаться"), Modifier.align(Alignment.CenterHorizontally).padding(top = 6.dp, bottom = 16.dp).width(140.dp)) { book = true } } } } } }
             "gallery" -> page.Show { p -> Column(Modifier.padding(top = 16.dp), Arrangement.spacedBy(8.dp)) { p.strings("gallery").chunked(3).forEach { r -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { r.forEach { u -> AsyncImage(Hk.url(u), tr("Фото"), Modifier.weight(1f).aspectRatio(1f).tap { Nav.go(Route.Photo(Hk.url(u))) }.clip(RoundedCornerShape(18.dp)), contentScale = ContentScale.Crop) }; repeat(3 - r.size) { Spacer(Modifier.weight(1f)) } } } } }
             "posts" -> {}
             else -> reviews.Show { l -> Column(Modifier.padding(top = 16.dp), Arrangement.spacedBy(12.dp)) {
-                Row(Modifier.fillMaxWidth().glass().padding(16.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) { Box(Modifier.size(45.dp).glass(CircleShape), Alignment.Center) { Ic(R.drawable.ic_star, 21.dp) }; Column { val n = d.int("reviews") ?: 0; Txt(if (n == 0) tr("Отзывов пока нет") else rate(d), 15.sp, weight = FontWeight.SemiBold); Txt(if (n == 0) tr(if (clinic && !center) "Отзыв можно оставить после заказа" else "Отзыв можно оставить после приёма или заказа") else tr("Средний рейтинг:") + " %.1f ★".format(java.util.Locale.US, d.num("rating") ?: 0.0), 13.sp, Muted) } }
+                Row(Modifier.fillMaxWidth().glass().padding(16.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) { Box(Modifier.size(45.dp).glass(CircleShape), Alignment.Center) { Ic(R.drawable.ic_star, 21.dp) }; Column { val n = d.int("reviews") ?: 0; Txt(if (n == 0) tr("Отзывов пока нет") else rate(d), 15.sp, weight = FontWeight.SemiBold); Txt(if (n == 0) tr(if (d.lab()) "Отзыв можно оставить после визита или заказа" else if (clinic && !center) "Отзыв можно оставить после заказа" else "Отзыв можно оставить после приёма или заказа") else tr("Средний рейтинг:") + " %.1f ★".format(java.util.Locale.US, d.num("rating") ?: 0.0), 13.sp, Muted) } }
                 if (!own && !demo && (!clinic || center)) Column(Modifier.fillMaxWidth().tap { off = true }.glass().padding(20.dp, 16.dp)) { Txt(tr("Были на приёме вне HealKap?"), 17.sp, weight = FontWeight.SemiBold); Txt(tr("Оставьте отзыв и приложите консультативный лист. После проверки он появится здесь"), 14.sp, Muted, modifier = Modifier.padding(top = 3.dp)) }
-                if (l.isEmpty()) Nothing(tr("Отзывов пока нет"), tr(if (clinic && !center) "Отзыв появится после заказа и проверки HealKap" else "Отзыв появится после приёма или заказа и проверки HealKap")) else l.forEach { r -> Block { Column(Modifier.padding(16.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) { Avatar(r.text("author"), r.str("photo"), 45.dp); Column(Modifier.weight(1f)) { Txt(r.text("author").ifEmpty { tr("Пациент") }, 15.sp, weight = FontWeight.SemiBold); Txt(tr(when (r.str("kind")) { "order" -> "Покупка в HealMarket"; "visit" -> "Приём подтверждён документом"; "appointment" -> if (clinic) "Визит в медцентр" else "Приём у врача"; else -> "Отзыв" }), 13.sp, Muted) } }
+                if (l.isEmpty()) Nothing(tr("Отзывов пока нет"), tr(if (d.lab()) "Отзыв появится после визита или заказа и проверки HealKap" else if (clinic && !center) "Отзыв появится после заказа и проверки HealKap" else "Отзыв появится после приёма или заказа и проверки HealKap")) else l.forEach { r -> Block { Column(Modifier.padding(16.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) { Avatar(r.text("author"), r.str("photo"), 45.dp); Column(Modifier.weight(1f)) { Txt(r.text("author").ifEmpty { tr("Пациент") }, 15.sp, weight = FontWeight.SemiBold); Txt(tr(when (r.str("kind")) { "order" -> "Покупка в HealMarket"; "visit" -> "Приём подтверждён документом"; "appointment" -> if (d.lab()) "Визит в лабораторию" else if (clinic) "Визит в медцентр" else "Приём у врача"; else -> "Отзыв" }), 13.sp, Muted) } }
                 Gap(10.dp); Txt(r.text("body"), 15.sp); Row(Modifier.fillMaxWidth().padding(top = 10.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) { Txt(instant(r.str("created_at"))?.let { dayName(it.day()) }.orEmpty(), 13.sp, Muted); Stars(r.int("rating") ?: 0, 14.dp) } } } } } }
         } } }
         if (tab == "posts") { val mine = posts.value.orEmpty().filter { it.at("author").str("id") == id }; item { Gap(16.dp); if (mine.isEmpty()) Empty(tr("Публикаций пока нет")) }
             items(mine, { it.text("id") }) { p -> var x by remember { mutableStateOf(p) }; PostCard(x, all, onChange = { x = it }) { Nav.go(Route.Post(p.text("id"))) } } }
     }
-    if (book) BookSheet(d, all) { book = false }
+    if (book) { if (d.lab()) LabSheet(d) { book = false } else BookSheet(d, all) { book = false } }
     if (off) OfflineReview(d) { off = false }
 }
 
@@ -241,13 +242,8 @@ private class Pick(val doctor: String, val clinic: String?, val name: String, va
                 if (to == null) Empty(tr("Выберите врача")) else if (err != null) Empty(tr("Не удалось загрузить"), err!!, action = tr("Повторить")) { n++ } else if (data == null) Box(Modifier.fillMaxWidth().padding(40.dp), Alignment.Center) { Spin() }
                 else if (booked) Empty(tr("У вас уже есть запись к этому врачу. Сначала отмените её")) else if (data.str("booking") == "false") Empty(tr("Запись онлайн сейчас недоступна")) else if (days.isEmpty()) Empty(tr("Свободного времени для записи пока нет"), reason.orEmpty())
                 else {
-                    Title(tr("День")); var mon = YearMonth.now()
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { days.forEachIndexed { i, x -> val dt = LocalDate.parse(x.text("day")); val ym = YearMonth.from(dt); if (ym != mon) { mon = ym; item { Txt(DateTimeFormatter.ofPattern("LLLL", I18n.locale).format(dt), 13.sp, Muted, FontWeight.Medium, Modifier.padding(horizontal = 6.dp)) } }
-                        item { Column(Modifier.size(56.dp, 66.dp).tap { day = i; at = null }.pick(i == day, RoundedCornerShape(22.dp)), Arrangement.Center, Alignment.CenterHorizontally) { Txt(weekday(dt), 12.sp, Muted); Txt("${dt.dayOfMonth}", 18.sp, weight = FontWeight.Bold) } } } }
-                    Title(tr("Время")); if (day == 0 && reason != null) Txt(reason, 13.sp, Muted, modifier = Modifier.padding(4.dp, 0.dp, 4.dp, 10.dp))
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { days[day].list("slots").chunked(4).forEach { r -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { r.forEach { s -> val free = s.bool("free"); Box(Modifier.weight(1f).height(46.dp).alpha(if (free) 1f else .35f).tap(free) { at = s.str("at") }.pick(at == s.str("at"), Pill), Alignment.Center) { Txt(s.text("t"), 15.sp, weight = FontWeight.SemiBold) } }; repeat(4 - r.size) { Spacer(Modifier.weight(1f)) } } } }
-                    val sh = data?.at("share")
-                    if (move == null && sh != null) { Gap(16.dp); Block { SwitchRow(null, tr("Разрешаю медцентру «{1}» видеть мои дату рождения, пол и город из аккаунта HealKap", sh.text("name")), tr("Нужно для учёта пациентов. Записаться можно и без этого. Отозвать можно в настройках."), consent, last = true) { consent = it } }; Link(tr("Политика конфиденциальности"), size = 13.sp) { onClose(); Nav.go(Route.Legal("privacy")) } }
+                    DayTime(days, day, at, reason, { day = it; at = null }) { at = it }
+                    data?.at("share")?.takeIf { move == null }?.let { ShareBlock(it, "Разрешаю медцентру «{1}» видеть мои дату рождения, пол и город из аккаунта HealKap", consent, onClose) { x -> consent = x } }
                 }
             }
         }
@@ -262,4 +258,18 @@ private class Pick(val doctor: String, val clinic: String?, val name: String, va
             }
         }
     }
+}
+
+/** Дни и время, общие для записи к врачу и на анализы. */
+@Composable fun DayTime(days: List<JsonElement>, day: Int, at: String?, reason: String?, onDay: (Int) -> Unit, onTime: (String?) -> Unit) {
+    Title(tr("День")); var mon = YearMonth.now()
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { days.forEachIndexed { i, x -> val dt = LocalDate.parse(x.text("day")); val ym = YearMonth.from(dt); if (ym != mon) { mon = ym; item { Txt(DateTimeFormatter.ofPattern("LLLL", I18n.locale).format(dt), 13.sp, Muted, FontWeight.Medium, Modifier.padding(horizontal = 6.dp)) } }
+        item { Column(Modifier.size(56.dp, 66.dp).tap { onDay(i) }.pick(i == day, RoundedCornerShape(22.dp)), Arrangement.Center, Alignment.CenterHorizontally) { Txt(weekday(dt), 12.sp, Muted); Txt("${dt.dayOfMonth}", 18.sp, weight = FontWeight.Bold) } } } }
+    Title(tr("Время")); if (day == 0 && reason != null) Txt(reason, 13.sp, Muted, modifier = Modifier.padding(4.dp, 0.dp, 4.dp, 10.dp))
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { days[day].list("slots").chunked(4).forEach { r -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { r.forEach { s -> val free = s.bool("free"); Box(Modifier.weight(1f).height(46.dp).alpha(if (free) 1f else .35f).tap(free) { onTime(s.str("at")) }.pick(at == s.str("at"), Pill), Alignment.Center) { Txt(s.text("t"), 15.sp, weight = FontWeight.SemiBold) } }; repeat(4 - r.size) { Spacer(Modifier.weight(1f)) } } } }
+}
+/** Разрешение видеть дату рождения, пол и город. Изначально снято, на запись не влияет. */
+@Composable fun ShareBlock(to: JsonElement, title: String, on: Boolean, onClose: () -> Unit, onChange: (Boolean) -> Unit) {
+    Gap(16.dp); Block { SwitchRow(null, tr(title, to.text("name")), tr("Нужно для учёта пациентов. Записаться можно и без этого. Отозвать можно в настройках."), on, last = true) { onChange(it) } }
+    Link(tr("Политика конфиденциальности"), size = 13.sp) { onClose(); Nav.go(Route.Legal("privacy")) }
 }

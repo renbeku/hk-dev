@@ -65,7 +65,7 @@ function weekText(week) {
 }
 
 function render(d) {
-  const org = d.kind === 'clinic', other = { pharmacy: 'Аптека', lab: 'Лаборатория' }[d.org];   // у аптеки и лаборатории нет врачей и записи
+  const org = d.kind === 'clinic', other = { pharmacy: 'Аптека', lab: 'Лаборатория' }[d.org];   // у аптеки и лаборатории нет врачей, у аптеки ещё и записи
   const [plan] = PLAN_UI[d.plan] || PLAN_UI.free;
   document.title = `${d.name} · HealKap`;
   const sub = org ? [other || d.specialty, d.city && 'г. ' + d.city].filter(Boolean).join(', ')
@@ -106,8 +106,8 @@ function render(d) {
 
   const services = d.services.map((c) => `
     <section class="svc frost"><h3>${esc(c.title)}</h3>
-      ${c.items.map((i) => `<div class="svc-item"><span><b>${esc(i.name)}</b>${i.note ? `<small>${esc(i.note)}</small>` : ''}</span>${i.price != null ? `<em>${i.old ? `<s>${rub(i.old, esc(i.cur))}</s> ` : ''}${i.price === 0 ? "Бесплатно" : (i.from ? 'Цена от ' : '') + rub(i.price, esc(i.cur))}</em>` : ''}</div>`).join('')}
-      ${d.demo || other ? '' : `<a class="svc-book glass" href="${APP}">Записаться</a>`}
+      ${c.items.map((i) => `<div class="svc-item"><span><b>${esc(i.name)}</b>${i.note ? `<small>${esc(i.note)}</small>` : ''}${[i.prep && 'Подготовка: ' + esc(i.prep), i.ready != null && (i.ready ? `Результат через ${Number(i.ready)} дн.` : 'Результат в тот же день'), i.walkIn && 'Можно прийти без записи'].filter(Boolean).map((x) => `<small>${x}</small>`).join('')}</span>${i.price != null ? `<em>${i.old ? `<s>${rub(i.old, esc(i.cur))}</s> ` : ''}${i.price === 0 ? "Бесплатно" : (i.from ? 'Цена от ' : '') + rub(i.price, esc(i.cur))}</em>` : ''}</div>`).join('')}
+      ${d.demo || (other && d.org !== 'lab') ? '' : `<a class="svc-book glass" href="${APP}">Записаться</a>`}
     </section>`).join('') || '<div class="empty glass"><b>Услуги пока не добавлены</b></div>';
 
   const reviews = d.reviews.length ? d.reviews.map((r) => `
@@ -126,7 +126,7 @@ function render(d) {
       <p class="profile-sub">${esc(sub)}, ${d.rating != null ? `рейтинг <em class="rate">${d.rating} ${icon('star')}</em>` : '<em class="rate none">рейтинга пока нет</em>'}</p>
     </div>
     ${d.demo ? '' : `<div class="actions">
-      ${other ? '' : `<a class="pill glass primary" data-action="book" href="${APP}">Запись на приём</a>`}
+      ${other && !(d.org === 'lab' && d.services.length) ? '' : `<a class="pill glass primary" data-action="book" href="${APP}">${other ? 'Запись на анализы' : 'Запись на приём'}</a>`}
       ${d.phone ? `<a class="round glass" data-action="call-profile" href="tel:${esc(d.phone.replace(/[^\d+]/g, ''))}" aria-label="Позвонить">${icon('phone')}</a>` : ''}
       <a class="round glass" data-action="chat-profile" href="${APP}" aria-label="Написать в приложении">${icon('chat')}</a>
     </div>`}

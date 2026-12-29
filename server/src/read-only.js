@@ -11,6 +11,7 @@ export const ALLOWED = list(`
   POST auth/logout me/lang me/password me/2fa/setup me/2fa/enable me/2fa/backup me/2fa/disable me/sessions/:id/revoke me/sessions/revoke-others
   POST me/confirm/options me/confirm/code me/confirm me/passkeys/options me/passkeys me/no-key me/avatar me/avatar/delete me/registration
   DELETE me/passkeys/:id me/diplomas/:id me/documents/:id me/clinic-access/:id
+  POST labs/:id/slots
   POST me/profile-change me/profile-change/cancel me/diplomas me/documents me/deletion-request complaints
   PUT me/documents/:id me/greetings/:id me/calls-policy me/dm-policy chats/:id/calls push/prefs
   POST push/subscribe push/unsubscribe notifications/read notifications/delete hk/inbox/:id/read hk/posts/views chats/delivered chats/:id/read
@@ -25,7 +26,7 @@ export const ALLOWED = list(`
 /** Только для открытых. Новый адрес на запись без решения закрыт и так, но test/read-only.test.js попросит внести его в один из списков. */
 export const OPEN_ONLY = list(`
   POST chats chats/:id/accept chats/:id/messages chats/:id/messages/:mid/forward chats/:id/messages/:mid/heart chats/:id/media chats/:id/typing chats/:id/calls calls/:id/answer
-  POST appointments appointments/:id/move appointments/:id/ask-move schedule/days/:day/reset schedule/blocks
+  POST appointments appointments/:id/move appointments/:id/ask-move schedule/days/:day/reset schedule/blocks labs/:id/appointments
   PUT schedule/rules schedule/days/:day posts/:id market/products/:id
   POST posts posts/photos hk/posts/:id/like hk/posts/:id/comments hk/comments/:id/like reviews reviews/docs
   POST orders market/photos market/products market/products/:id/hide

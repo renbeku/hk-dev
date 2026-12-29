@@ -14,5 +14,16 @@ export function moment(day, m, tz) {
   for (let i = 0; i < 2; i++) { const l = local(t, tz); t += want - (Date.parse(l.day + 'T00:00:00Z') + l.min * 60000); }
   return new Date(t).toISOString();
 }
+/** Записи, которые идут одновременно, встают рядом. list: [{ a, b }] одного столбца. Ответ: запись → часть стиля с местом. */
+export function lanes(list, key = (x) => x.id) {
+  const out = new Map(), all = [...list].sort((x, y) => x.a - y.a || x.b - y.b); let group = [], end = -1;
+  const flush = () => { const n = Math.max(0, ...group.map((g) => g.lane)) + 1; if (n > 1) for (const g of group) out.set(key(g.x), `;left:calc(${(g.lane * 100) / n}% + 4px);right:auto;width:calc(${100 / n}% - 6px)`); group = []; };
+  for (const x of all) {
+    if (x.a >= end) flush();
+    let lane = 0; while (group.some((g) => g.lane === lane && g.x.b > x.a)) lane++;
+    group.push({ x, lane }); end = Math.max(end, x.b);
+  }
+  flush(); return out;
+}
 /** Размеры из data-css: атрибут style запрещён политикой страницы, правка из кода разрешена. */
 export const place = (el) => { for (const n of $$('[data-css]', el)) n.style.cssText = n.dataset.css; };

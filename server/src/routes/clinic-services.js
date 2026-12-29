@@ -19,9 +19,10 @@ const LIMIT = 1000;
 
 const FIELDS = { category: text(120, 1), subcategory: text(120), name: text(120, 1), descr: text(200), minutes: { type: 'integer', minimum: 5, maximum: 240 }, price: money, sale: orNull(money),
   doctors: ids(300), branches: ids(100), parts: ids(30), public: { type: 'boolean' }, online: { type: 'boolean' }, confirm: { type: 'boolean' },
+  prep: text(300), readyDays: orNull({ type: 'integer', minimum: 0, maximum: 60 }), walkIn: { type: 'boolean' },   // только у анализов лаборатории
   prices: { type: 'array', maxItems: 200, items: obj({ doctorId: orNull(uuid), branchId: orNull(uuid), price: money }, ['price']) } };
 const shape = (s) => ({ id: s.id, category: s.category, subcategory: s.subcategory, name: s.name, descr: s.descr, minutes: s.minutes, price: Number(s.price), sale: s.sale == null ? null : Number(s.sale),
-  doctors: s.doctors, branches: s.branches, parts: s.parts, public: s.public, online: s.online, confirm: s.confirm, noDoctors: s.lost, archived: !!s.archived_at, prices: s.prices });
+  doctors: s.doctors, branches: s.branches, parts: s.parts, public: s.public, online: s.online, confirm: s.confirm, prep: s.prep, readyDays: s.ready_days, walkIn: s.walk_in, noDoctors: s.lost, archived: !!s.archived_at, prices: s.prices });
 /** Список своих цен в одном порядке: иначе та же цена выглядела бы как изменение. */
 const canon = (c) => JSON.stringify([c.price, c.sale, c.prices.map((p) => [p.doctorId || '', p.branchId || '', p.price].join('|')).sort()]);
 
@@ -126,11 +127,11 @@ export default async function (app) {
     // Врачи услуги ушли, новых не отметили: она остаётся скрытой, а не становится услугой всех врачей.
     if (keep) b = { ...b, doctors: old.doctors };
     await check(q, clinic, keep ? { ...b, doctors: [] } : b, id);
-    const v = [clinic, b.category.trim(), (b.subcategory || '').trim(), b.name.trim(), (b.descr || '').trim(), b.minutes, b.price, b.sale ?? null, b.doctors || [], b.branches || [], b.parts || [], b.public !== false, b.online !== false, b.confirm !== false];
+    const v = [clinic, b.category.trim(), (b.subcategory || '').trim(), b.name.trim(), (b.descr || '').trim(), b.minutes, b.price, b.sale ?? null, b.doctors || [], b.branches || [], b.parts || [], b.public !== false, b.online !== false, b.confirm !== false, (b.prep || '').trim(), b.readyDays ?? null, !!b.walkIn];
     if (!v[1] || !v[3]) throw new HttpError(400, 'bad_request');
     if (single && (!old || (!old.archived_at && keyOf(old) !== keyOf(b)))) await unique(q, clinic, b, id);   // прежние одинаковые услуги править можно
-    if (id) await q.query(`UPDATE clinic_services SET category=$2, subcategory=$3, name=$4, descr=$5, minutes=$6, price=$7, sale=$8, doctors=$9, branches=$10, parts=$11, public=$12, online=$13, confirm=$14, updated_at=now() WHERE id=$15 AND clinic_id=$1`, [...v, id]);
-    else id = (await q.query(`INSERT INTO clinic_services(clinic_id, category, subcategory, name, descr, minutes, price, sale, doctors, branches, parts, public, online, confirm) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING id`, v)).rows[0].id;
+    if (id) await q.query(`UPDATE clinic_services SET category=$2, subcategory=$3, name=$4, descr=$5, minutes=$6, price=$7, sale=$8, doctors=$9, branches=$10, parts=$11, public=$12, online=$13, confirm=$14, prep=$15, ready_days=$16, walk_in=$17, updated_at=now() WHERE id=$18 AND clinic_id=$1`, [...v, id]);
+    else id = (await q.query(`INSERT INTO clinic_services(clinic_id, category, subcategory, name, descr, minutes, price, sale, doctors, branches, parts, public, online, confirm, prep, ready_days, walk_in) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17) RETURNING id`, v)).rows[0].id;
     await q.query('DELETE FROM clinic_service_prices WHERE service_id = $1', [id]);
     for (const p of b.prices || []) await q.query('INSERT INTO clinic_service_prices(service_id, doctor_id, branch_id, price) VALUES($1,$2,$3,$4)', [id, p.doctorId || null, p.branchId || null, p.price]);
     const now = costOf(await one(q, clinic, id)), was = old && costOf(old);
@@ -167,7 +168,7 @@ export default async function (app) {
 
   // Строки из файла Excel. Услуга узнаётся по категории, подкатегории и названию: известная обновляется, новая добавляется.
   // Чего в файле нет (врачи, филиалы, свои цены, состав комплекса), то остаётся как было. Всё или ничего.
-  const fileRow = obj(Object.fromEntries(['category', 'subcategory', 'name', 'descr', 'minutes', 'price', 'sale', 'public'].map((k) => [k, FIELDS[k]])), ['category', 'name', 'price']);
+  const fileRow = obj(Object.fromEntries(['category', 'subcategory', 'name', 'descr', 'minutes', 'price', 'sale', 'public', 'prep', 'readyDays'].map((k) => [k, FIELDS[k]])), ['category', 'name', 'price']);
   app.post('/services/import', staff({ bodyLimit: 2 * 1024 * 1024, schema: { body: obj({ items: { type: 'array', minItems: 1, maxItems: LIMIT, items: fileRow } }, ['items']) } }), (req) => tx(db, async (q) => {
     const c = cid(req), key = keyOf; await lock(q, c);
     const known = new Map((await services(q, 's.clinic_id = $1 AND s.archived_at IS NULL', [c])).map((s) => [key(s), shape(s)])), seen = new Set();

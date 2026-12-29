@@ -1,7 +1,7 @@
 // Каталог услуг и цен. Рабочие цены меняются сразу, на странице медцентра они появляются после проверки модератором.
 import { $, $$, confirmDialog, dayShort, dialog, draw, empty, get, getBranches, html, icon, loading, place, post, putJson, run, toast, when } from '../core.mjs';
 import { money } from '../appts.mjs';
-import { center, tr } from '../i18n.mjs';
+import { LAB, center, tr } from '../i18n.mjs';
 import { readXlsx, writeXlsx } from '../xlsx.mjs';
 
 const U = '/app/clinic/services';
@@ -9,7 +9,7 @@ const major = (v) => (v == null ? '' : v / 100), minor = (v) => Math.round(v * 1
 const field = (f, n) => f.elements[n].value.trim();
 
 // Столбцы файла Excel. Заголовки узнаются на любом из трёх языков кабинета.
-const COLS = [['category', tr('Категория'), 24], ['subcategory', tr('Подкатегория'), 20], ['name', tr('Название'), 40], ['descr', tr('Описание'), 40], ['minutes', tr('Длительность, минут'), 14], ['price', tr('Цена'), 12], ['sale', tr('Цена со скидкой'), 16], ['public', tr('Показывать на странице медцентра'), 20]];
+const COLS = [['category', tr('Категория'), 24], ['subcategory', tr('Подкатегория'), 20], ['name', tr('Название'), 40], ['descr', tr('Описание'), 40], ['minutes', tr('Длительность, минут'), 14], ['price', tr('Цена'), 12], ['sale', tr('Цена со скидкой'), 16], ['public', tr('Показывать на странице медцентра'), 20], ...(LAB ? [['prep', tr('Подготовка'), 40], ['readyDays', tr('Результат, дней'), 14]] : [])];
 /** Число из ячейки: в Excel его часто пишут текстом, с пробелами и запятой. */
 const num = (v) => (typeof v === 'number' ? v : v.trim() === '' ? null : Number(v.replace(/[\s\u00a0\u202f]/g, '').replace(',', '.')));
 /** Строки файла → услуги и список ошибок. Ничего не угадываем: непонятную строку называем по номеру. */
@@ -24,12 +24,13 @@ async function parseFile(file) {
   rows.slice(1).forEach((r, i) => {
     if (!r.some((v) => String(v).trim())) return;
     const fail = (t) => bad.push(tr`Строка ${i + 2}: ${t}`), v = Object.fromEntries(head.map((k, c) => [k, r[c] ?? '']).filter(([k]) => k)), it = {};
-    for (const [k, max] of [['category', 120], ['subcategory', 120], ['name', 120], ['descr', 200]]) if (k in v) { it[k] = String(v[k]).trim().replace(/\s+/g, ' '); if (it[k].length > max) return fail(tr('слишком длинный текст')); if (/[<>{}[\]\\]/.test(it[k])) return fail(tr('уберите скобки и косую черту')); }
+    for (const [k, max] of [['category', 120], ['subcategory', 120], ['name', 120], ['descr', 200], ['prep', 300]]) if (k in v) { it[k] = String(v[k]).trim().replace(/\s+/g, ' '); if (it[k].length > max) return fail(tr('слишком длинный текст')); if (/[<>{}[\]\\]/.test(it[k])) return fail(tr('уберите скобки и косую черту')); }
     if (!it.category || !it.name) return fail(tr('нет категории или названия'));
     const price = num(v.price); if (price == null || !(price >= 0 && price <= 1e8)) return fail(tr('проверьте цену'));
     it.price = minor(price);
     if ('sale' in v) { const s = num(v.sale); if (s != null && !(s >= 0 && s < price)) return fail(tr('цена со скидкой должна быть меньше обычной')); it.sale = s == null ? null : minor(s); }
     if ('minutes' in v) { const m = num(v.minutes); if (m != null) { if (!(Number.isInteger(m) && m >= 5 && m <= 240)) return fail(tr('длительность от 5 до 240 минут')); it.minutes = m; } }
+    if ('readyDays' in v) { const n = num(v.readyDays); if (n != null && !(Number.isInteger(n) && n >= 0 && n <= 60)) return fail(tr('результат: от 0 до 60 дней')); it.readyDays = n; }
     if ('public' in v && String(v.public).trim()) it.public = !no.includes(same(v.public));
     const key = same([it.category, it.subcategory || '', it.name].join('\n')); if (seen.has(key)) return fail(tr('такая услуга уже есть выше')); seen.add(key);
     items.push({ ...it, key });
@@ -60,10 +61,10 @@ export default async function (el, { alive }) {
   function rows() {
     const list = found(); if (!list.length) return empty(q ? tr('Ничего не найдено') : old ? tr('В архиве пусто') : tr('Добавьте первую услугу'));
     const groups = [...new Set(list.map((s) => [s.category, s.subcategory].filter(Boolean).join(': ')))];
-    return groups.map((g) => html`<section class="card"><h2>${g}</h2><ul class="rows">${list.filter((s) => [s.category, s.subcategory].filter(Boolean).join(': ') === g).map((s) => html`<li><button type="button" data-open="${s.id}"><div><b>${s.name}</b><small>${[tr`${s.minutes} мин`, s.parts.length && tr('Комплекс'), ownAt(s) ? tr('Своя цена филиала') : s.prices.length && tr('Есть свои цены'), s.noDoctors ? tr('Скрыта: нет врача') : !s.public && tr('Не на странице')].filter(Boolean).join(', ')}</small></div><span class="cost">${ownAt(s) ? html`<b>${cur(ownAt(s).price)}</b>` : html`${s.sale != null && html`<s class="muted">${cur(s.price)}</s> `}<b>${cur(s.sale ?? s.price)}</b>`}</span></button></li>`)}</ul></section>`);
+    return groups.map((g) => html`<section class="card"><h2>${g}</h2><ul class="rows">${list.filter((s) => [s.category, s.subcategory].filter(Boolean).join(': ') === g).map((s) => html`<li><button type="button" data-open="${s.id}"><div><b>${s.name}</b><small>${[tr`${s.minutes} мин`, s.parts.length && tr('Комплекс'), LAB && s.walkIn && tr('Можно без записи'), LAB && s.public && !s.online && tr('Запись только у вас'), ownAt(s) ? tr('Своя цена филиала') : s.prices.length && tr('Есть свои цены'), s.noDoctors ? tr('Скрыта: нет врача') : !s.public && tr('Не на странице')].filter(Boolean).join(', ')}</small></div><span class="cost">${ownAt(s) ? html`<b>${cur(ownAt(s).price)}</b>` : html`${s.sale != null && html`<s class="muted">${cur(s.price)}</s> `}<b>${cur(s.sale ?? s.price)}</b>`}</span></button></li>`)}</ul></section>`);
   }
   function render() {
-    draw(el, html`<header class="head"><div><h1>Услуги и цены</h1><p class="muted">${at() ? tr`${at().name}. Где своя цена не указана, действует общая` : center ? tr('Из каталога услуга выбирается в записи к врачу') : tr('Анализы и цены видят на вашей странице')}</p></div><div class="tools"><button class="btn" data-excel>Excel</button>${live().length > 0 && html`<button class="btn" data-mass>Изменить цены</button>`}<button class="btn primary" data-new>Добавить услугу</button></div></header>
+    draw(el, html`<header class="head"><div><h1>Услуги и цены</h1><p class="muted">${at() ? tr`${at().name}. Где своя цена не указана, действует общая` : center ? tr('Из каталога услуга выбирается в записи к врачу') : tr('Анализы и цены видят на вашей странице, на них записываются в приложении')}</p></div><div class="tools"><button class="btn" data-excel>Excel</button>${live().length > 0 && html`<button class="btn" data-mass>Изменить цены</button>`}<button class="btn primary" data-new>Добавить услугу</button></div></header>
       ${state()}${d.plans.map((p) => html`<div class="card banner"><span>${tr`${dayShort(p.day)}: ${ruleText(p.rule)}, услуг: ${p.rule.ids.length}. Назначил ${p.who}`}</span><button class="btn small" data-unplan="${p.id}">Отменить</button></div>`)}
       <div class="tools svc-tools"><input class="search" type="search" maxlength="80" placeholder="Название или категория" aria-label="Поиск услуги" value="${q}"><button class="chip ${old ? 'on' : ''}" data-old aria-pressed="${old}">${tr`Архив ${d.items.length - live().length}`}</button></div><div id="svcs">${rows()}</div>`);
     $('.search', el).oninput = (e) => { q = e.target.value.trim().toLowerCase(); draw($('#svcs', el), rows()); };
@@ -81,13 +82,17 @@ export default async function (el, { alive }) {
       <div class="two"><label>${tr`Цена, ${d.currency}`}<input name="price" type="number" min="0" step="0.01" value="${major(v.price)}" required></label><label>Цена со скидкой<input name="sale" type="number" min="0" step="0.01" value="${major(v.sale)}"></label></div>
       ${here && html`<label>${tr`Своя цена, ${here.name}, ${d.currency}`}<input name="here" type="number" min="0" step="0.01" value="${major(v.prices.find((p) => isOwn(p, here))?.price)}" placeholder="${tr('Как общая')}"></label>`}
       <label>Длительность, минут<input type="number" name="minutes" min="5" max="240" step="5" value="${v.minutes}" required></label>
+      ${LAB && html`<label>Подготовка к анализу<textarea name="prep" rows="2" maxlength="300" placeholder="Например: натощак, 8 часов без еды">${v.prep || ''}</textarea></label>
+      <label>Результат готов через, дней<input type="number" name="readyDays" min="0" max="60" value="${v.readyDays ?? ''}" placeholder="0: в тот же день"></label>
+      <label class="check"><input type="checkbox" name="walkIn" ${v.walkIn ? 'checked' : ''}><span>Можно прийти без записи</span></label>
+      <label class="check"><input type="checkbox" name="online" ${v.online !== false ? 'checked' : ''}><span>Можно выбрать при записи в приложении</span></label>`}
       <details class="log" ${rest.length ? 'open' : ''} ${center || branches.length > 1 ? '' : 'hidden'}><summary>${center ? tr('Свои цены врачей и филиалов') : tr('Свои цены филиалов')}</summary><div id="own">${rest.map(own)}</div><button type="button" class="btn small" data-k="own">Добавить цену</button></details>
       ${s?.noDoctors && html`<p class="note">Врачи, которые оказывали эту услугу, больше не работают в медцентре. Пока не отмечены другие, она скрыта от пациентов и из записи</p>`}
       ${d.doctors.length > 0 && html`<details class="log" ${s?.noDoctors ? 'open' : ''}><summary>Кто оказывает</summary>${!s?.noDoctors && html`<p class="muted small">Если никто не отмечен, услугу оказывают все врачи</p>`}${pick('doctors', d.doctors, v.doctors)}</details>`}
       ${branches.length > 1 && html`<details class="log"><summary>Где оказывают</summary><p class="muted small">Если ничего не отмечено, услуга есть во всех филиалах</p>${pick('branches', branches, v.branches)}</details>`}
       ${simple.length > 0 && html`<details class="log" ${v.parts.length ? 'open' : ''}><summary>Комплексная услуга</summary><p class="muted small">Отметьте, что в неё входит. Цена комплекса своя</p>${pick('parts', simple, v.parts)}</details>`}
       <label class="check"><input type="checkbox" name="public" ${v.public ? 'checked' : ''}><span>Показывать на странице медцентра</span></label>
-      <p class="muted small">${center ? tr('На странице услуга появляется после проверки. Пациент записывается на консультацию, услугу в запись ставит медцентр') : tr('На странице услуга появляется после проверки.')}</p>
+      <p class="muted small">${center ? tr('На странице услуга появляется после проверки. Пациент записывается на консультацию, услугу в запись ставит медцентр') : tr('На странице анализ, его цена и подготовка появляются после проверки. До неё пациент записаться на него не может.')}</p>
       <div class="actions wrap">${s && html`<button type="button" class="btn" data-k="history">История цены</button><button type="button" class="btn" data-k="arch">${s.archived ? tr('Вернуть из архива') : tr('В архив')}</button>`}<button type="button" class="btn primary" data-k="save">Сохранить</button></div>`, {
       onClick: (b, close, dl) => {
         const k = b.dataset.k, f = $('form', dl);
@@ -102,7 +107,7 @@ export default async function (el, { alive }) {
           if (prices.some((p) => p.price == null || (!p.doctorId && !p.branchId))) return toast(center ? tr('В своей цене выберите врача или филиал и укажите сумму') : tr('В своей цене выберите филиал и укажите сумму'));
           if (here && field(f, 'here') !== '') prices.push({ doctorId: null, branchId: here.id, price: minor(field(f, 'here')) });
           const body = { name: field(f, 'name'), category: field(f, 'category'), subcategory: field(f, 'subcategory'), descr: field(f, 'descr'), minutes: +field(f, 'minutes'), price: minor(field(f, 'price')), sale: field(f, 'sale') === '' ? null : minor(field(f, 'sale')),
-            doctors: on('doctors'), branches: on('branches'), parts: on('parts'), public: f.elements.public.checked, prices };
+            doctors: on('doctors'), branches: on('branches'), parts: on('parts'), public: f.elements.public.checked, prices, ...(LAB ? { prep: field(f, 'prep').replace(/\s+/g, ' '), readyDays: field(f, 'readyDays') === '' ? null : +field(f, 'readyDays'), walkIn: f.elements.walkIn.checked, online: f.elements.online.checked } : {}) };
           await (s ? putJson(`${U}/${s.id}`, body) : post(U, body)); close(); toast(tr('Сохранено')); await load();
         });
       } });
@@ -114,7 +119,7 @@ export default async function (el, { alive }) {
   }
   function save() {
     const list = live();
-    const rows = [COLS.map((c) => c[1]), ...list.map((s) => [s.category, s.subcategory, s.name, s.descr, s.minutes, s.price / 100, s.sale == null ? '' : s.sale / 100, s.public ? tr('Да') : tr('Нет')])];
+    const rows = [COLS.map((c) => c[1]), ...list.map((s) => [s.category, s.subcategory, s.name, s.descr, s.minutes, s.price / 100, s.sale == null ? '' : s.sale / 100, s.public ? tr('Да') : tr('Нет'), ...(LAB ? [s.prep, s.readyDays ?? ''] : [])])];
     const a = document.createElement('a'); a.href = URL.createObjectURL(writeXlsx(rows, { sheet: tr('Услуги и цены'), widths: COLS.map((c) => c[2]) })); a.download = 'healkap-services.xlsx'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60e3);
   }
   function excel() {

@@ -153,8 +153,8 @@ const ROUTES = new Map(Object.entries({
 }));
 // Чего нет в аптеке и лаборатории: адреса закрыты для всех, и для владельца тоже, даже если их зовёт старая программа.
 const CLOSED = [
-  ['doctors', /^\/app\/(workplaces(\/|$)|doctors\/|clinic\/(doctors|shifts|absences|departments|roles)(\/|$))/],
-  ['booking', /^\/app\/(appointments|schedule\/|clinic\/(appts|asks|waits|rooms|branches\/:id\/rooms)(\/|$))/],
+  ['doctors', /^\/app\/(workplaces(\/|$)|doctors\/|appointments|schedule\/|clinic\/(doctors|shifts|absences|departments|roles|asks|waits)(\/|$))/],
+  ['booking', /^\/app\/clinic\/(appts|rooms|branches\/:id\/rooms)(\/|$)/],
   ['patients', /^\/app\/clinic\/(patients|greetings)(\/|$)/],
   ['services', /^\/app\/clinic\/services(\/|$)/],
 ];

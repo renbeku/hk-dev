@@ -35,7 +35,7 @@
     srvAppts.forEach(a => {
       const i = DOCS.findIndex(d => d.uid === a.doctor.id); if (i < 0) return;
       APPTS.push({ id: a.id, srv: true, doc: i, when: new Date(a.at), day: a.day, t: a.t, service: a.service || (DOCS[i].org ? 'Приём' : 'Консультация'), status: a.status === 'cancelled' ? 'cancelled' : a.status === 'done' || (a.past && !a.wait) ? 'done' : 'upcoming',
-        rated: a.review ? a.review.rating : 0, rvWait: !!(a.review && a.review.status === 'pending'), finished: !!a.finished, clinic: a.clinic || '', address: a.address || '', wait: !!a.wait, movable: a.movable !== false });
+        rated: a.review ? a.review.rating : 0, rvWait: !!(a.review && a.review.status === 'pending'), finished: !!a.finished, clinic: a.clinic || '', address: a.address || '', wait: !!a.wait, movable: a.movable !== false, tests: a.lab ? a.tests || [] : null });
     });
     if (window.cabSync) window.cabSync();
   }
@@ -56,7 +56,7 @@
     if (a.status === 'upcoming') return `
       ${a.clinic || !a.movable ? '' : '<button class="appt-btn glass" data-appt-act="move">Перенести</button>'}
       <button class="appt-btn glass danger" data-appt-act="cancel">${confirmCancel === a.id ? 'Точно отменить?' : 'Отменить'}</button>
-      <button class="appt-ico glass" data-open-chat="${a.doc}" aria-label="Написать врачу">${icon('chat')}</button>`;
+      <button class="appt-ico glass" data-open-chat="${a.doc}" aria-label="${a.tests ? 'Написать' : 'Написать врачу'}">${icon('chat')}</button>`;
     const again = canBook(DOCS[a.doc]) ? `<button class="appt-btn glass" data-appt-act="again">Записаться снова</button>` : '';
     if (a.status === 'cancelled') return again;
     if (a.rated) return again + `<span class="appt-rated">${a.rvWait ? 'На проверке' : 'Ваша оценка'}: ${icon('star').repeat(a.rated)}${icon('star', 'off').repeat(5 - a.rated)}</span>`;
@@ -78,7 +78,7 @@
         <div class="appt-info">
           <span>${icon('calendar')}<b>${apptWhen(a)}</b></span>
           <span>${icon('pinf')}${apptPlace(a)}</span>
-          <span>${icon('docs')}${safe(a.service)}</span>
+          ${a.tests ? a.tests.map(t => `<div class="appt-test">${icon('docs')}<div><p data-no-i18n>${safe(t.name)}</p>${a.status === 'upcoming' ? testHints(t, safe) : ''}</div></div>`).join('') : `<span>${icon('docs')}${safe(a.service)}</span>`}
         </div>
         <div class="appt-acts">${apptActs(a)}</div>
       </article>`; }).join('')
@@ -110,15 +110,81 @@
   function renderShare() {
     const name = bk.srv && !bk.id && !bk.loading && !bk.booked && bk.days.length && bk.share ? bk.share.name : '';
     $('bkShare').hidden = !name;
-    if (name) $('bkShareT').textContent = `Разрешаю медцентру «${name}» видеть мои дату рождения, пол и город из аккаунта HealKap`;
+    if (name) $('bkShareT').textContent = `Разрешаю ${bk.lab ? 'лаборатории' : 'медцентру'} «${name}» видеть мои дату рождения, пол и город из аккаунта HealKap`;
+  }
+  /* ---------- запись на анализы: филиал и анализы, затем время. Врача в лаборатории нет ---------- */
+  const labTests = () => bk.lab.tests.filter(t => !t.branches.length || t.branches.includes(bk.lab.branch));
+  const labPicked = () => labTests().filter(t => bk.lab.on.has(t.id));
+  const labPrice = t => t.price == null ? '' : t.price === 0 ? 'Бесплатно' : t.from ? `Цена от ${rub(t.price, safe(t.cur))}` : rub(t.price, safe(t.cur));
+  function labSum(list) {
+    const by = {}; let from = false;
+    list.forEach(t => { if (t.price == null) return; by[t.cur] = (by[t.cur] || 0) + t.price; from = from || t.from; });
+    const s = Object.keys(by).filter(c => by[c]).map(c => rub(by[c], c)).join(' + ');
+    return s && (from ? `Итого от ${s}` : `Итого: ${s}`);
+  }
+  function labRows() {
+    const q = $('bkLabQ')?.value.trim().toLowerCase() || '', list = labTests().filter(t => !q || `${t.name} ${t.group}`.toLowerCase().includes(q));
+    let g = null;
+    return list.map(t => `${t.group === g ? '' : `<p class="bk-label" data-no-i18n>${safe(g = t.group)}</p>`}<label class="bk-test"><input type="checkbox" data-bk-test="${t.id}"${bk.lab.on.has(t.id) ? ' checked' : ''}><i></i><span><b data-no-i18n>${safe(t.name)}</b>${t.note ? `<small data-no-i18n>${safe(t.note)}</small>` : ''}${testHints(t, safe)}</span><em>${t.old ? `<s>${rub(t.old, safe(t.cur))}</s> ` : ''}${labPrice(t)}</em></label>`).join('') || '<p class="bk-empty">Ничего не нашлось</p>';
+  }
+  function labFoot() {
+    const list = labPicked(), ok = $('bkOk');
+    $('bkSub').textContent = list.length ? [`Выбрано: ${list.length}`, labSum(list)].filter(Boolean).join(', ') : 'Запись на анализы';
+    ok.disabled = !list.length; ok.textContent = list.length ? 'Выбрать время' : 'Выберите анализы';
+  }
+  /* true: сейчас выбирают анализы, дни и время ещё не нужны. */
+  function renderLab() {
+    const L = bk.lab, box = $('bkLab'), step = L && !L.time;
+    box.hidden = !L; ['bkDateL', 'bkDays', 'bkTimeL', 'bkTimes'].forEach(k => { $(k).hidden = !!step; });
+    if (!L) return false;
+    if (!step) {
+      const br = L.branches.length > 1 ? L.branches.find(b => b.id === L.branch).name : '', names = labPicked().map(t => t.name).join(', ');
+      box.innerHTML = `<button type="button" class="bk-back glass" data-bk-lab="back"><span><b data-no-i18n>${safe(names)}</b>${br ? `<small>${safe(br)}</small>` : ''}</span><em>Изменить</em></button>`;
+      return false;
+    }
+    $('bkShare').hidden = true; $('bkPick').hidden = true;
+    if (bk.loading || bk.off) { box.innerHTML = `<p class="bk-empty">${bk.loading ? 'Загружаем…' : 'Запись онлайн сейчас недоступна'}</p>`; $('bkOk').disabled = true; $('bkOk').textContent = 'Выберите анализы'; return true; }
+    const keep = $('bkLabList')?.scrollTop || 0;
+    box.innerHTML = (L.branches.length > 1 ? `<div class="bk-pick">${L.branches.map(b => `<button type="button" class="bk-who chip glass${b.id === L.branch ? ' on' : ''}" data-bk-branch="${b.id}" aria-pressed="${b.id === L.branch}"><span><b>${safe(b.name)}</b>${b.place ? `<small>${safe(b.place)}</small>` : ''}</span></button>`).join('')}</div>` : '')
+      + (labTests().length > 7 ? '<input class="bk-q" id="bkLabQ" type="search" placeholder="Найти анализ" aria-label="Найти анализ" autocomplete="off">' : '') + `<div class="bk-tests" id="bkLabList">${labRows()}</div>`;
+    $('bkLabList').scrollTop = keep; labFoot();
+    return true;
+  }
+  async function loadLab(names) {
+    const b = bk; let r = null;
+    try { const x = await fetch(`/api/app/labs/${b.doc.uid}`, { credentials: 'same-origin' }); if (x.ok) r = await x.json(); } catch { }
+    if (bk !== b) return;
+    if (!r) toast('Нет связи с сервером');
+    b.loading = false; b.off = !r || !r.booking;
+    if (!b.off) {
+      Object.assign(b.lab, { tests: r.tests, branches: r.branches, share: r.share || null });
+      const best = r.branches.map(x => [x.id, r.tests.filter(t => !t.branches.length || t.branches.includes(x.id)).length]).sort((x, y) => y[1] - x[1])[0];
+      b.lab.branch = best[0]; r.tests.forEach(t => { if (names.includes(t.name)) b.lab.on.add(t.id); });
+    }
+    renderSrvBooking();
+  }
+  async function loadLabSlots() {
+    const b = bk, turn = b.turn = (b.turn || 0) + 1; let r = null, gone = false;
+    try { const x = await window.hkJson('POST', `/app/labs/${b.doc.uid}/slots`, { branchId: b.lab.branch, tests: labPicked().map(t => t.id) }); if (x.ok) r = await x.json(); else gone = x.status === 409; } catch { }
+    if (bk !== b || b.turn !== turn) return;
+    if (gone) return labGone();
+    if (!r) toast('Нет связи с сервером');
+    b.loading = false; b.days = r ? r.days : []; b.slot = r && r.minutes; b.booked = !!(r && r.booked); b.share = b.lab.share; $('bkShareOn').checked = false; b.day = 0;
+    renderSrvBooking();
+  }
+  /* Лаборатория убрала анализ, пока человек выбирал: список грузим заново, остальной выбор остаётся. */
+  function labGone() {
+    toast('Лаборатория изменила список анализов. Выберите ещё раз');
+    const names = labPicked().map(t => t.name); bk.lab.time = false; bk.lab.on.clear(); bk.loading = true; bk.at = bk.time = null; renderSrvBooking(); loadLab(names);
   }
   function renderSrvBooking() {
     const ok = $('bkOk');
+    if (renderLab()) return;
     renderShare();
-    renderPick(); $('bkDays').previousElementSibling.hidden = !bk.to;
+    renderPick(); $('bkDateL').hidden = !bk.to;
     if (bk.loading || bk.booked || !bk.days.length) {
       $('bkDays').innerHTML = '';
-      $('bkTimes').innerHTML = bk.booked && !bk.loading ? '<p class="bk-empty">У вас уже есть запись к этому врачу. Сначала отмените её</p>' : bk.to && !bk.loading && !bk.off && bk.why ? whyText('Свободного времени для записи пока нет') : `<p class="bk-empty">${!bk.to ? 'Выберите врача' : bk.loading ? 'Загружаем свободное время…' : bk.off ? 'Запись онлайн сейчас недоступна' : 'Свободного времени для записи пока нет'}</p>`;
+      $('bkTimes').innerHTML = bk.booked && !bk.loading ? `<p class="bk-empty">${bk.lab ? 'У вас уже есть запись в эту лабораторию. Сначала отмените её' : 'У вас уже есть запись к этому врачу. Сначала отмените её'}</p>` : bk.to && !bk.loading && !bk.off && bk.why ? whyText('Свободного времени для записи пока нет') : `<p class="bk-empty">${!bk.to ? 'Выберите врача' : bk.loading ? 'Загружаем свободное время…' : bk.off ? 'Запись онлайн сейчас недоступна' : 'Свободного времени для записи пока нет'}</p>`;
       ok.disabled = true; ok.textContent = bk.to ? 'Выберите время' : 'Выберите врача'; return;
     }
     let mon = new Date().getMonth();
@@ -140,7 +206,7 @@
     return doc.cabinet ? list : [...list, { doc, ava: doc, name: 'Любой врач', sub: '' }];
   }
   function renderPick() {
-    $('bkPick').hidden = bk.pick.length < 2 && !bk.doc.org;
+    $('bkPick').hidden = !!bk.lab || (bk.pick.length < 2 && !bk.doc.org);
     if ($('bkPick').hidden) return;
     $('bkPickL').textContent = bk.doc.org ? 'Врач' : 'Медцентр';
     $('bkPickList').innerHTML = bk.pick.map((p, i) => `<button class="bk-who chip glass${bk.to === p ? ' on' : ''}" data-bk-pick="${i}" aria-pressed="${bk.to === p}"><span class="ava">${avaHTML(p.ava)}</span><span><b>${p.name}</b>${p.sub ? `<small>${p.sub}</small>` : ''}</span></button>`).join('');
@@ -173,8 +239,14 @@
   }
   // Аббревиатура в названии специальности остаётся заглавной: «отоларинголог (ЛОР)».
   const consult = d => { const s = String(d.spec || ''); return 'Консультация: ' + s.charAt(0).toLowerCase() + s.slice(1); };
-  function openBooking({ doc, service, id }) {
+  function openBooking({ doc, service, id, tests }) {
     if (proRole()) { toast('Врач и медцентр не записываются на приём к другим врачам'); return; }
+    if (isLab(doc) && doc.uid && srvOn()) {
+      bk = { doc, srv: true, pick: [], to: { doc }, loading: true, service: 'Запись на анализы', days: [], day: 0, time: null, at: null, lab: { tests: [], branches: [], branch: '', on: new Set(), time: false } };
+      $('bkAva').innerHTML = avaHTML(doc); $('bkName').innerHTML = `${doc.full} ${badgeOf(doc)}`; $('bkSub').textContent = bk.service;
+      renderSrvBooking(); sheet.classList.add('open'); backdrop.classList.add('open'); sheet.setAttribute('aria-hidden', 'false');
+      loadLab(tests || []); return;
+    }
     if (doc.uid && srvOn()) {
       const pick = pickList(doc, id);
       if (!pick.length) { toast('К этому врачу сейчас нельзя записаться: он не подключён к медцентру'); return; }
@@ -186,7 +258,7 @@
       sheet.classList.add('open'); backdrop.classList.add('open'); sheet.setAttribute('aria-hidden', 'false');
       loadSrvSlots(); return;
     }
-    $('bkShare').hidden = true; $('bkPick').hidden = true; $('bkDays').previousElementSibling.hidden = false;
+    $('bkShare').hidden = true; $('bkPick').hidden = true; $('bkLab').hidden = true; ['bkDateL', 'bkDays', 'bkTimeL', 'bkTimes'].forEach(k => { $(k).hidden = false; });
     const days = [];
     for (let i = 0; days.length < 10; i++) { const d = at(i, 0); if (d.getDay() !== 0) days.push(d); }
     bk = { doc, id, service: service || (doc.org ? 'Первичный приём' : consult(doc)), days, day: 0, time: null };
@@ -204,7 +276,17 @@
   window.openBooking = openBooking;
   backdrop.addEventListener('click', closeBooking);
   $('bkClose').addEventListener('click', closeBooking);
+  sheet.addEventListener('input', e => { if (e.target.id === 'bkLabQ') $('bkLabList').innerHTML = labRows(); });
+  sheet.addEventListener('change', e => {
+    const t = e.target.dataset.bkTest; if (!t || !bk.lab) return;
+    if (e.target.checked && labPicked().length >= 30) { e.target.checked = false; toast('За один раз можно выбрать до 30 анализов'); return; }
+    if (e.target.checked) bk.lab.on.add(t); else bk.lab.on.delete(t);
+    labFoot();
+  });
   sheet.addEventListener('click', e => {
+    const br = e.target.closest('[data-bk-branch]');
+    if (br) { const x = br.parentNode.scrollLeft; bk.lab.branch = br.dataset.bkBranch; renderSrvBooking(); $('bkLab').firstElementChild.scrollLeft = x; return; }
+    if (e.target.closest('[data-bk-lab]') && !bk.busy) { bk.lab.time = false; bk.at = bk.time = null; bk.days = []; bk.loading = false; bk.turn = (bk.turn || 0) + 1; renderSrvBooking(); return; }
     const p = e.target.closest('[data-bk-pick]');
     if (p && !bk.busy) {
       const x = $('bkPickList').scrollLeft; bk.to = bk.pick[+p.dataset.bkPick]; bk.at = bk.time = null; bk.days = []; bk.loading = true;
@@ -215,20 +297,25 @@
     const s2 = e.target.closest('[data-bk-at]'); if (s2 && !s2.disabled) { bk.at = s2.dataset.bkAt; bk.time = s2.dataset.t; renderBooking(); }
   });
   $('bkOk').addEventListener('click', async () => {
+    if (bk && bk.lab && !bk.lab.time) {
+      if (bk.loading || !labPicked().length) return;
+      bk.lab.on = new Set(labPicked().map(t => t.id)); bk.lab.time = true; bk.loading = true; bk.days = []; bk.at = bk.time = null; renderSrvBooking(); loadLabSlots(); return;
+    }
     if (bk && bk.srv) {
       if (!bk.at || bk.busy) return;
       bk.busy = true; $('bkOk').disabled = true;
       const day = bk.days[bk.day], label = `${fmtDay(DAYF(day.day)).toLowerCase()}, ${bk.time}`;
-      let r = null; try { r = bk.id ? await window.hkJson('POST', `/app/appointments/${bk.id}/move`, { at: bk.at }) : await window.hkJson('POST', '/app/appointments', { doctorId: bk.to.doc.uid, ...(bk.to.clinic ? { clinicId: bk.to.clinic } : {}), at: bk.at, service: bk.service, ...(!$('bkShare').hidden && $('bkShareOn').checked ? { share: { clinicId: bk.share.id, version: window.HK_LEGAL.version, lang: window.HK_LEGAL.lang() } } : {}) }); } catch { }
+      let r = null; try { r = bk.id ? await window.hkJson('POST', `/app/appointments/${bk.id}/move`, { at: bk.at }) : await window.hkJson('POST', bk.lab ? `/app/labs/${bk.doc.uid}/appointments` : '/app/appointments', { ...(bk.lab ? { branchId: bk.lab.branch, tests: labPicked().map(t => t.id) } : { doctorId: bk.to.doc.uid, ...(bk.to.clinic ? { clinicId: bk.to.clinic } : {}), service: bk.service }), at: bk.at, ...(!$('bkShare').hidden && $('bkShareOn').checked ? { share: { clinicId: bk.share.id, version: window.HK_LEGAL.version, lang: window.HK_LEGAL.lang() } } : {}) }); } catch { }
       bk.busy = false;
       if (!r) { toast('Нет связи с сервером'); renderSrvBooking(); return; }
       if (!r.ok) {
         const e2 = (await r.json().catch(() => ({}))).error;
-        toast(e2 === 'demo_account' ? 'Демо аккаунт. Запись, переписка и звонки отключены' : e2 === 'not_connected' ? 'К этому врачу сейчас нельзя записаться: он не подключён к медцентру' : e2 === 'booking_off' ? 'Запись онлайн сейчас недоступна' : e2 === 'slot_unavailable' ? 'Это время уже заняли. Выберите другое' : e2 === 'already_booked' ? 'У вас уже есть запись к этому врачу. Сначала отмените её' : e2 === 'patient_busy' ? 'На это время вы уже записаны к другому врачу' : e2 === 'pro_cannot_book' ? 'Врач и медцентр не записываются на приём к другим врачам' : 'Не удалось записаться');
-        bk.at = bk.time = null; bk.loading = true; renderSrvBooking(); loadSrvSlots(); return;
+        if (bk.lab && (e2 === 'test_gone' || e2 === 'test_elsewhere' || e2 === 'branch_not_found')) return labGone();
+        toast(bk.lab && e2 === 'already_booked' ? 'У вас уже есть запись в эту лабораторию. Сначала отмените её' : bk.lab && e2 === 'patient_busy' ? 'На это время у вас уже есть другая запись' : e2 === 'demo_account' ? 'Демо аккаунт. Запись, переписка и звонки отключены' : e2 === 'not_connected' ? 'К этому врачу сейчас нельзя записаться: он не подключён к медцентру' : e2 === 'booking_off' ? 'Запись онлайн сейчас недоступна' : e2 === 'slot_unavailable' ? 'Это время уже заняли. Выберите другое' : e2 === 'already_booked' ? 'У вас уже есть запись к этому врачу. Сначала отмените её' : e2 === 'patient_busy' ? 'На это время вы уже записаны к другому врачу' : e2 === 'pro_cannot_book' ? 'Врач и медцентр не записываются на приём к другим врачам' : 'Не удалось записаться');
+        bk.at = bk.time = null; bk.loading = true; renderSrvBooking(); if (bk.lab) loadLabSlots(); else loadSrvSlots(); return;
       }
       const sent = await r.json().catch(() => ({}));   // wait: запись ждёт подтверждения медцентра
-      toast(sent.wait ? `Заявка отправлена: ${label}. Медцентр её подтвердит` : bk.id ? `Запись перенесена: ${label}` : `Вы записаны: ${label}`);
+      toast(sent.wait && bk.lab ? `Заявка отправлена: ${label}. Лаборатория её подтвердит` : sent.wait ? `Заявка отправлена: ${label}. Медцентр её подтвердит` : bk.id ? `Запись перенесена: ${label}` : `Вы записаны: ${label}`);
       closeBooking(); seg = 'upcoming'; loadAppts(); return;
     }
     if (!bk || !bk.time) return;
@@ -682,7 +769,7 @@
     if (a && act) {
       const k = act.dataset.apptAct;
       if (k === 'move') openBooking({ doc: DOCS[a.doc], service: a.service, id: a.id });
-      if (k === 'again') openBooking({ doc: DOCS[a.doc], service: a.service });
+      if (k === 'again') openBooking({ doc: DOCS[a.doc], service: a.service, tests: a.tests && a.tests.map(t => t.name) });
       if (k === 'review') { if (window.hkReviewGate) window.hkReviewGate.check(a.id); }
       if (k === 'cancel') {
         if (confirmCancel === a.id && a.srv) {

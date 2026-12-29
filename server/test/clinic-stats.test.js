@@ -74,9 +74,9 @@ test('права: управляющий видит только свой фил
   good(await c.post(stand + '/end')); bad(await a.get(A + '/stats'), 403);
 });
 
-test('аптека и лаборатория: записей нет, пациенты только в лаборатории, у единственного филиала общее видно управляющему', async () => {
+test('аптека и лаборатория: записи и пациенты только в лаборатории, у единственного филиала общее видно управляющему', async () => {
   const ph = good(await X.pharmacy.c.get(A + '/stats')); assert.deepEqual(Object.keys(ph.total), ['orders', 'ordersDone', 'ordersCancelled', 'reviews', 'stars', 'chats']); assert.deepEqual(ph.branches, []); assert.equal(ph.total.orders, 3);
-  const lab = good(await X.lab.c.get(A + '/stats')); assert.ok('patients' in lab.total); assert.ok(!('appts' in lab.total));
+  const lab = good(await X.lab.c.get(A + '/stats')); assert.ok('patients' in lab.total); assert.ok('appts' in lab.total);
   const m = await hire(X.pharmacy, 'manager', [X.pharmacy.main]); assert.equal(good(await m.get(A + '/stats')).total.orders, 3);
   bad(await (await hire(X.pharmacy, 'admin', [X.pharmacy.main])).get(A + '/stats'), 403, 'missing_permission');
 });

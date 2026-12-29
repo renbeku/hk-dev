@@ -4,8 +4,8 @@
 (function () {
   'use strict';
   // Редакция документов: сервер хранит её вместе с согласием. Меняется вместе с DATE при каждой правке текстов.
-  const VERSION = '2027-01-05';
-  const DATE = { ru: 'Редакция от 5 января 2027 года', en: 'Version of 5 January 2027', hy: 'Խմբագրություն՝ 2027 թվականի հունվարի 5' };
+  const VERSION = '2027-01-06';
+  const DATE = { ru: 'Редакция от 6 января 2027 года', en: 'Version of 6 January 2027', hy: 'Խմբագրություն՝ 2027 թվականի հունվարի 6' };
 
   const TERMS = {
     ru: { t: 'Условия использования', s: [
@@ -25,12 +25,13 @@
         'До одобрения анкеты врачу может быть доступен только просмотр: принимать записи, писать и звонить нельзя. Если анкету отклонили, мы сообщим причину, анкету можно исправить и отправить снова.',
         'Врачи и медицинские центры отвечают за достоверность сведений о себе, об услугах и ценах.',
         'Медицинский центр может поздравлять своих пациентов с днём рождения и праздниками. Рекламы, цен и предложений в поздравлениях быть не должно. Пациент может отказаться от них в любой момент, и центр не вправе обходить отказ.',
-        'Аптека и лаборатория в HealKap такие же учреждения, как медицинский центр. Всё, что в этих документах сказано о медицинском центре, относится и к ним, кроме правил о врачах и записи на приём: их у аптек и лабораторий нет. Учёт пациентов ведёт только лаборатория, у аптеки его нет.']],
+        'Аптека и лаборатория в HealKap такие же учреждения, как медицинский центр. Всё, что в этих документах сказано о медицинском центре, относится и к ним, кроме правил о врачах: врачей у аптек и лабораторий нет. Записаться можно только в лабораторию, на анализы, в аптеку записи нет. Учёт пациентов ведёт только лаборатория, у аптеки его нет.']],
       ['4. Медицинская помощь', [
         'HealKap не оказывает медицинских услуг. Услуги оказывают врачи и медицинские центры, и они отвечают за их качество.',
         'Материалы в приложении не заменяют очной консультации врача. В экстренной ситуации сразу звоните в службу экстренной помощи.']],
       ['5. Записи и заказы', [
-        'Запись на приём оформляется между вами и врачом или медицинским центром, заказ в HealMarket между вами и медицинским центром, который продаёт товар. Врачи в HealMarket не продают. Перенос и отмена проходят по их правилам, указанным в приложении.']],
+        'Запись на приём оформляется между вами и врачом или медицинским центром, заказ в HealMarket между вами и медицинским центром, который продаёт товар. Врачи в HealMarket не продают. Перенос и отмена проходят по их правилам, указанным в приложении.',
+        'Запись на анализы оформляется между вами и лабораторией и действует после того, как лаборатория её подтвердит. Анализы, цены, подготовку и срок результата указывает лаборатория, она за них и отвечает. Подготовка к анализу на странице и в записи не заменяет совета врача.']],
       ['6. Подписка врача и медицинского центра', [
         'Врач и медицинский центр могут выбрать подписку в разделе «Настройки» → «Подписка». Что входит в каждую подписку и цены указаны там же. Пациенты пользуются HealKap без подписки.',
         'Бесплатный пробный период даётся один раз на аккаунт. Его срок указан в приложении перед началом, карта для него не нужна, и деньги за него не списываются. Закончить его можно раньше в том же разделе.',
@@ -65,12 +66,13 @@
         'Until the application is approved, a doctor may have view only access and cannot take appointments, write or call. If the application is rejected, we give the reason, and it can be corrected and sent again.',
         'Doctors and medical centers are responsible for the accuracy of information about themselves, their services and prices.',
         'A medical center may send its patients greetings on their birthday and on holidays. Greetings must not contain advertising, prices or offers. A patient can refuse them at any time, and the center may not get around the refusal.',
-        'A pharmacy and a laboratory are institutions in HealKap just like a medical center. Everything these documents say about a medical center applies to them too, except the rules about doctors and appointments: pharmacies and laboratories do not have them. Only a laboratory keeps patient records, a pharmacy does not.']],
+        'A pharmacy and a laboratory are institutions in HealKap just like a medical center. Everything these documents say about a medical center applies to them too, except the rules about doctors: pharmacies and laboratories have no doctors. You can book only with a laboratory, for tests; a pharmacy takes no bookings. Only a laboratory keeps patient records, a pharmacy does not.']],
       ['4. Medical care', [
         'HealKap does not provide medical services. Services are provided by doctors and medical centers, who are responsible for their quality.',
         'Content in the app does not replace an in person consultation with a doctor. In an emergency, call emergency services right away.']],
       ['5. Appointments and orders', [
-        'An appointment is made between you and the doctor or medical center, and a HealMarket order between you and the medical center selling the product. Doctors do not sell in HealMarket. Rescheduling and cancellation follow their rules shown in the app.']],
+        'An appointment is made between you and the doctor or medical center, and a HealMarket order between you and the medical center selling the product. Doctors do not sell in HealMarket. Rescheduling and cancellation follow their rules shown in the app.',
+        'A booking for tests is made between you and the laboratory and takes effect once the laboratory confirms it. The laboratory states the tests, prices, preparation and turnaround time and is responsible for them. The preparation shown on the page and in the booking does not replace a doctor’s advice.']],
       ['6. Doctor and medical center subscription', [
         'A doctor or medical center can choose a subscription in Settings → Subscription. What each subscription includes and its prices are shown there. Patients use HealKap without a subscription.',
         'The free trial is given once per account. Its length is shown in the app before it starts, no card is needed and no money is charged for it. You can end it early in the same section.',
@@ -105,12 +107,13 @@
         'Մինչև հարցաթերթի հաստատումը բժշկին կարող է հասանելի լինել միայն դիտումը․ գրանցումներ ընդունել, գրել և զանգահարել հնարավոր չէ։ Եթե հարցաթերթը մերժվել է, մենք կհայտնենք պատճառը, այն կարելի է ուղղել և նորից ուղարկել։',
         'Բժիշկները և բժշկական կենտրոնները պատասխանատու են իրենց, ծառայությունների և գների մասին տեղեկությունների հավաստիության համար։',
         'Բժշկական կենտրոնը կարող է շնորհավորել իր պացիենտներին ծննդյան օրվա և տոների առթիվ։ Շնորհավորանքներում չպետք է լինեն գովազդ, գներ և առաջարկներ։ Պացիենտը կարող է ցանկացած պահի հրաժարվել դրանցից, և կենտրոնն իրավունք չունի շրջանցելու հրաժարումը։',
-        'Դեղատունն ու լաբորատորիան HealKap-ում նույնպիսի հաստատություններ են, ինչպիսին բժշկական կենտրոնն է։ Այն ամենը, ինչ այս փաստաթղթերում ասված է բժշկական կենտրոնի մասին, վերաբերում է նաև նրանց, բացի բժիշկների և ընդունելության գրանցման կանոններից. դեղատներն ու լաբորատորիաները դրանք չունեն։ Պացիենտների հաշվառում վարում է միայն լաբորատորիան, դեղատունը՝ ոչ։']],
+        'Դեղատունն ու լաբորատորիան HealKap-ում նույնպիսի հաստատություններ են, ինչպիսին բժշկական կենտրոնն է։ Այն ամենը, ինչ այս փաստաթղթերում ասված է բժշկական կենտրոնի մասին, վերաբերում է նաև նրանց, բացի բժիշկների մասին կանոններից. դեղատներն ու լաբորատորիաները բժիշկներ չունեն։ Գրանցվել կարելի է միայն լաբորատորիայում՝ անալիզների համար, դեղատանը գրանցում չկա։ Պացիենտների հաշվառում վարում է միայն լաբորատորիան, դեղատունը՝ ոչ։']],
       ['4. Բժշկական օգնություն', [
         'HealKap-ը բժշկական ծառայություններ չի մատուցում։ Ծառայությունները մատուցում են բժիշկները և բժշկական կենտրոնները, և նրանք են պատասխանատու դրանց որակի համար։',
         'Հավելվածի նյութերը չեն փոխարինում բժշկի առկա խորհրդատվությանը։ Արտակարգ իրավիճակում անմիջապես զանգահարեք շտապ օգնության ծառայություն։']],
       ['5. Գրանցումներ և պատվերներ', [
-        'Ընդունելության գրանցումը ձևակերպվում է ձեր և բժշկի կամ բժշկական կենտրոնի միջև, իսկ HealMarket-ի պատվերը՝ ձեր և ապրանքը վաճառող բժշկական կենտրոնի միջև։ Բժիշկները HealMarket-ում չեն վաճառում։ Տեղափոխումը և չեղարկումը կատարվում են նրանց կանոններով, որոնք նշված են հավելվածում։']],
+        'Ընդունելության գրանցումը ձևակերպվում է ձեր և բժշկի կամ բժշկական կենտրոնի միջև, իսկ HealMarket-ի պատվերը՝ ձեր և ապրանքը վաճառող բժշկական կենտրոնի միջև։ Բժիշկները HealMarket-ում չեն վաճառում։ Տեղափոխումը և չեղարկումը կատարվում են նրանց կանոններով, որոնք նշված են հավելվածում։',
+        'Անալիզների գրանցումը ձևակերպվում է ձեր և լաբորատորիայի միջև և ուժի մեջ է մտնում, երբ լաբորատորիան այն հաստատում է։ Անալիզները, գները, նախապատրաստումը և արդյունքի ժամկետը նշում է լաբորատորիան և պատասխանատու է դրանց համար։ Էջում և գրանցման մեջ նշված նախապատրաստումը չի փոխարինում բժշկի խորհրդին։']],
       ['6. Բժշկի և բժշկական կենտրոնի բաժանորդագրություն', [
         'Բժիշկն ու բժշկական կենտրոնը կարող են ընտրել բաժանորդագրություն «Կարգավորումներ» → «Բաժանորդագրություն» բաժնում։ Այնտեղ նշված է, թե ինչ է ներառում յուրաքանչյուրը, և գները։ Պացիենտներն օգտվում են HealKap-ից առանց բաժանորդագրության։',
         'Անվճար փորձաշրջանը տրվում է մեկ անգամ մեկ հաշվի համար։ Դրա ժամկետը նշված է հավելվածում մինչև սկսելը, քարտ պետք չէ, և դրա համար գումար չի գանձվում։ Այն կարելի է ավելի շուտ ավարտել նույն բաժնում։',
@@ -157,6 +160,7 @@
       ['4. Кто видит ваши данные', [
         'Профили врачей и медицинских центров публичны. Почта пациентов и врачей не показывается в профиле и не публикуется. Полный адрес почты аккаунта видит владелец платформы, а почту из анкеты врача или медицинского центра и из заявки на изменение данных видят также администраторы, которые их проверяют.',
         'Врач или медицинский центр, к которому вы записались, видит сведения, нужные для приёма.',
+        'Когда вы записываетесь на анализы, лаборатория видит ваше имя и ник, выбранные анализы, филиал и время. Список анализов хранится вместе с записью. В письмах о такой записи названий анализов нет.',
         'Когда вы записываетесь к медицинскому центру, он видит ваше имя и ник. Дату рождения, пол и город из вашего аккаунта он видит, только если вы разрешили это при записи. Разрешение даётся каждому центру отдельно и для записи не обязательно, мы храним даты разрешения и отзыва, язык и редакцию этой политики. Отозвать его можно в настройках, в разделе «Конфиденциальность»: центр сразу перестанет видеть эти данные из аккаунта. То, что центр сам записал в своём учёте, остаётся у него. До 16 лет эти данные центру не передаются.',
         'Медицинский центр, к которому вы записывались, может поздравлять вас в приложении с днём рождения и праздниками. Отдельного разрешения мы для этого не спрашиваем. Для поздравления с днём рождения HealKap использует дату рождения из вашего аккаунта, а для поздравления с 8 Марта пол. Центр их при этом не видит, если вы не разрешили это при записи. Отказаться можно в любой момент кнопкой «Не получать» под поздравлением, тогда этот центр больше не сможет вас поздравлять. До 16 лет поздравления не приходят. Отказ хранится, пока вы его не отмените или пока аккаунт не стёрт. История отправленных поздравлений хранится без заранее заданного срока.',
         'Под постом в ленте все видят ваш комментарий, имя и фото, а у пациента показывается только имя без фамилии. Если вы поставили посту «Нравится», ваше имя увидит автор поста в уведомлении, остальные видят только число.',
@@ -196,6 +200,7 @@
       ['4. Who sees your data', [
         'Doctor and medical center profiles are public. The email of patients and doctors is not shown in the profile and is not published. The full account email is visible to the platform owner; the email in a doctor or medical center sign up form and in a request to change personal details is also visible to the administrators who review them.',
         'The doctor or medical center you book with sees the information needed for the appointment.',
+        'When you book tests, the laboratory sees your name and nickname, the tests you chose, the branch and the time. The list of tests is stored with the booking. Emails about such a booking do not name the tests.',
         'When you book with a medical center, it sees your name and nickname. It sees the date of birth, sex and city from your account only if you allowed this when booking. Permission is given to each center separately and is not required for booking, we store the dates of the permission and of its withdrawal, the language and the version of this policy. You can withdraw it in Settings, under Privacy: the center will immediately stop seeing this data from your account. What the center itself entered in its records stays with it. For people under 16 this data is not passed to the center.',
         'A medical center where you have booked can send you greetings in the app on your birthday and on holidays. We do not ask for separate permission for this. For a birthday greeting HealKap uses the date of birth from your account, and for a Women’s Day greeting your sex. The center does not see them unless you allowed this when booking. You can refuse at any time with the “Stop receiving” button under a greeting, and this center will no longer be able to send you greetings. Greetings are not sent to anyone under 16. Your refusal is kept until you withdraw it or your account is erased. The history of greetings sent is kept with no term set in advance.',
         'Under a post in the feed everyone sees your comment, name and photo; for a patient only the first name is shown. If you like a post, its author sees your name in a notification, and others see only the number of likes.',
@@ -235,6 +240,7 @@
       ['4. Ով է տեսնում ձեր տվյալները', [
         'Բժիշկների և բժշկական կենտրոնների պրոֆիլները հրապարակային են։ Պացիենտների և բժիշկների էլ. փոստը պրոֆիլում չի ցուցադրվում և չի հրապարակվում։ Հաշվի էլ. փոստի ամբողջական հասցեն տեսնում է հարթակի սեփականատերը, իսկ բժշկի կամ բժշկական կենտրոնի հարցաթերթում և տվյալների փոփոխման հայտում նշված էլ. փոստը տեսնում են նաև դրանք ստուգող ադմինիստրատորները։',
         'Բժիշկը կամ բժշկական կենտրոնը, որտեղ գրանցվել եք, տեսնում է ընդունելության համար անհրաժեշտ տեղեկությունները։',
+        'Երբ դուք գրանցվում եք անալիզների, լաբորատորիան տեսնում է ձեր անունը և մականունը, ընտրված անալիզները, մասնաճյուղը և ժամը։ Անալիզների ցանկը պահվում է գրանցման հետ։ Այդպիսի գրանցման մասին նամակներում անալիզների անվանումներ չկան։',
         'Երբ դուք գրանցվում եք բժշկական կենտրոնի ընդունելության, այն տեսնում է ձեր անունը և մականունը։ Ծննդյան ամսաթիվը, սեռը և քաղաքը ձեր հաշվից այն տեսնում է միայն այն դեպքում, եթե դուք դա թույլատրել եք ընդունելության գրանցվելիս։ Թույլտվությունը տրվում է յուրաքանչյուր կենտրոնին առանձին և ընդունելության գրանցվելու համար պարտադիր չէ, մենք պահում ենք թույլտվության և հետկանչի ամսաթվերը, լեզուն և այս քաղաքականության խմբագրությունը։ Այն կարելի է հետ կանչել կարգավորումներում՝ «Գաղտնիություն» բաժնում․ կենտրոնն անմիջապես կդադարի տեսնել այդ տվյալները ձեր հաշվից։ Այն, ինչ կենտրոնն ինքն է գրանցել իր հաշվառման մեջ, մնում է նրա մոտ։ Մինչև 16 տարեկանների այս տվյալները կենտրոնին չեն փոխանցվում։',
         'Բժշկական կենտրոնը, որտեղ դուք գրանցվել եք ընդունելության, կարող է հավելվածում շնորհավորել ձեզ ծննդյան օրվա և տոների առթիվ։ Դրա համար առանձին թույլտվություն չենք խնդրում։ Ծննդյան օրվա շնորհավորանքի համար HealKap-ն օգտագործում է ձեր հաշվի ծննդյան ամսաթիվը, իսկ մարտի 8-ի շնորհավորանքի համար՝ սեռը։ Կենտրոնը դրանք չի տեսնում, եթե դուք դա չեք թույլատրել ընդունելության գրանցվելիս։ Ցանկացած պահի կարող եք հրաժարվել շնորհավորանքի տակ գտնվող «Չստանալ» կոճակով, և այդ կենտրոնն այլևս չի կարողանա շնորհավորել ձեզ։ Մինչև 16 տարեկանները շնորհավորանքներ չեն ստանում։ Ձեր հրաժարումը պահվում է, մինչև դուք այն չեղարկեք կամ հաշիվը ջնջվի։ Ուղարկված շնորհավորանքների պատմությունը պահվում է առանց նախապես սահմանված ժամկետի։',
         'Լրահոսի գրառման տակ բոլորը տեսնում են ձեր մեկնաբանությունը, անունը և լուսանկարը, պացիենտի դեպքում ցուցադրվում է միայն անունը՝ առանց ազգանվան։ Եթե հավանել եք գրառումը, ձեր անունը ծանուցման մեջ կտեսնի գրառման հեղինակը, մյուսները տեսնում են միայն թիվը։',
