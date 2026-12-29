@@ -85,7 +85,7 @@ private fun JsonElement.photo(i: Int = 0) = (list("photos").getOrNull(i) as? Jso
         items(shown, { it.text("id") }) { p -> Column(Modifier.tap { Nav.go(Route.Product(p.text("id"))) }.glass(RoundedCornerShape(31.dp))) {
             val s = p.at("seller")
             Box { Photo(p, 0, Modifier.fillMaxWidth().aspectRatio(1f / 1.2f)); val old = p.num("oldPrice"); val pr = p.num("price") ?: 0.0; val by = who[s.str("uid")]
-                Row(Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0x99000000), Color.Transparent))).tap(by != null) { Nav.go(Route.Person(s.text("uid"))) }.padding(12.dp, 11.dp, 10.dp, 24.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) { Avatar(s.text("name"), s.str("avatar"), 26.dp, true); Txt(s.text("name"), 13.sp, weight = FontWeight.SemiBold, lines = 1, modifier = Modifier.weight(1f, false)); by?.let { Badge(it.bool("verified"), it.text("plan"), it.bool("celebrity"), 16.dp) } }
+                Row(Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0x99000000), Color.Transparent))).tap(by != null) { Nav.go(Route.Person(s.text("uid"))) }.padding(12.dp, 11.dp, 10.dp, 24.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) { Avatar(s.text("name"), s.str("avatar"), 26.dp, true); Txt(s.text("name"), 13.sp, weight = FontWeight.SemiBold, lines = 1, modifier = Modifier.weight(1f, false)); by?.let { Badge(it.ticked(), it.text("plan"), it.bool("celebrity"), 16.dp) } }
                 (if (old != null) "−${Math.round((1 - pr / old) * 100)}%" else if (p.str("kind") == "checkup") tr("Чекап") else null)?.let { Box(Modifier.align(Alignment.BottomStart).padding(10.dp).clip(Pill).background(if (old != null) RedBtn else Blue).padding(9.dp, 3.dp)) { Txt(it, 12.sp, weight = FontWeight.Bold) } } }
             Column(Modifier.padding(12.dp, 10.dp, 12.dp, 12.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) { Txt(money(p.num("price") ?: 0.0, p.text("currency")), 16.sp, weight = FontWeight.Bold); Old(p) }
@@ -122,7 +122,7 @@ private fun JsonElement.photo(i: Int = 0) = (list("photos").getOrNull(i) as? Jso
         Block {
             val known = dir.value?.any { it.str("id") == s.str("uid") } == true
             Row(Modifier.fillMaxWidth().tap(known) { Nav.go(Route.Person(s.text("uid"))) }.padding(14.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Avatar(s.text("name"), s.str("avatar"), 44.dp, true); Column(Modifier.weight(1f)) { Txt(tr(if (check) "Проводит" else "Продавец"), 12.5.sp, Muted); Txt(s.text("name"), 15.5.sp, weight = FontWeight.SemiBold, lines = 1) }; if (known) Ic(R.drawable.ic_chev, 18.dp, Muted) }; if (!demo) Line()
-            if (!demo) SetRow(R.drawable.ic_chat, tr("Написать продавцу"), last = true) { Hk.act { Nav.go(Route.Room(Hk.chats.start(s.text("uid")))) } }
+            if (!demo) SetRow(R.drawable.ic_chat, tr("Написать продавцу"), last = true) { Access.gate { Hk.act { Nav.go(Route.Room(Hk.chats.start(s.text("uid")))) } } }
         }; Gap(10.dp)
         if (!demo) Block {
             if (check) SetRow(R.drawable.ic_pin, tr("Проходится у продавца"), note = tr("время согласуете в чате")) else { if (p.bool("delivery")) SetRow(R.drawable.ic_truck, tr("Доставка"), note = tr("стоимость уточните в чате с продавцом")); if (p.bool("pickup")) SetRow(R.drawable.ic_pin, tr("Самовывоз у продавца"), note = tr("бесплатно")) }
@@ -148,7 +148,7 @@ private fun JsonElement.photo(i: Int = 0) = (list("photos").getOrNull(i) as? Jso
         Btn(tr("Мои заказы"), Modifier.fillMaxWidth()) { Nav.back(); Nav.go(Route.Orders) }; Gap(9.dp); Btn(tr("Вернуться к покупкам"), Modifier.fillMaxWidth(), Kind.GLASS) { Nav.back() } }; return }
     androidx.activity.compose.BackHandler(pay) { pay = false }
     if (ok.isEmpty() && off.isEmpty() && gone.isEmpty()) { Page(tr("Корзина")) { if (m.value == null) m.Show { } else Empty(tr("В корзине пока пусто"), tr("Добавьте товары в HealMarket"), action = tr("Перейти к товарам")) { Nav.tab(2) } }; return }
-    if (!pay) Page(tr("Корзина") + if (count > 0) " · $count" else "", bottom = if (ok.isEmpty()) null else ({ if (orders > 1) Txt(tr("Отдельных заказов: {1}. Товары от разных продавцов или в разных валютах.", orders), 13.sp, Muted, modifier = Modifier.padding(4.dp, 0.dp, 4.dp, 10.dp)); Btn(tr("Оформить заказ") + " · " + total, Modifier.fillMaxWidth()) { pay = true } })) {
+    if (!pay) Page(tr("Корзина") + if (count > 0) " · $count" else "", bottom = if (ok.isEmpty()) null else ({ if (orders > 1) Txt(tr("Отдельных заказов: {1}. Товары от разных продавцов или в разных валютах.", orders), 13.sp, Muted, modifier = Modifier.padding(4.dp, 0.dp, 4.dp, 10.dp)); Btn(tr("Оформить заказ") + " · " + total, Modifier.fillMaxWidth()) { Access.gate { pay = true } } })) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             (ok + off).forEach { p -> val stock = p.bool("inStock"); Row(Modifier.fillMaxWidth().alpha(if (stock) 1f else .6f).glass().padding(10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Photo(p, 0, Modifier.size(84.dp).clip(RoundedCornerShape(18.dp)).tap { Nav.go(Route.Product(p.text("id"))) })
                 Column(Modifier.weight(1f)) { Txt(p.text("title"), 14.5.sp, weight = FontWeight.Medium, lines = 2); Txt(p.at("seller").text("name"), 12.5.sp, Muted, lines = 1); Gap(6.dp)
@@ -189,7 +189,7 @@ private val ORDER = mapOf("new" to ("Ждёт продавца" to Muted), "acce
             val rv = o.at("review"); if (rv != null) Row(Modifier.padding(bottom = 10.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { Txt(tr(if (rv.str("status") == "pending") "На проверке" else "Ваша оценка"), 13.sp, Muted); Stars(rv.int("rating") ?: 0, 14.dp) }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Btn(tr(if (more) "Свернуть" else "Подробнее"), Modifier.weight(1f), Kind.GLASS, height = 42.dp) { open = if (more) "" else o.text("id") }
                 if (o.str("status") == "new") Btn(tr("Отменить"), Modifier.weight(1f), Kind.RED, height = 42.dp) { cancel = o } else if (o.str("status") == "done" && rv == null && peer != null) Btn(tr("Оставить отзыв"), Modifier.weight(1f), height = 42.dp) { Nav.go(Route.Review("order", o.text("id"), peer.text("name"))) }
-                if (peer != null) IconBtn(R.drawable.ic_chat, tr("Написать продавцу")) { Hk.act { Nav.go(Route.Room(Hk.chats.start(peer.text("uid")))) } } }
+                if (peer != null) IconBtn(R.drawable.ic_chat, tr("Написать продавцу")) { Access.gate { Hk.act { Nav.go(Route.Room(Hk.chats.start(peer.text("uid")))) } } } }
         } } } } } }
     cancel?.let { o -> Ask(tr("Точно отменить?"), tr("Заказ {1}", "HK-" + o.text("no")), tr("Отменить заказ"), true, tr("Назад"), { cancel = null }) { Hk.act { Hk.api.post("/app/orders/${o.text("id")}/cancel"); box.reload(); Hk.say(tr("Заказ отменён")) } } }
 }

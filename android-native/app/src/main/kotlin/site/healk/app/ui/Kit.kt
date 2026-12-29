@@ -89,6 +89,8 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import site.healk.core.bool
+import site.healk.core.str
 
 /* HealKap Glass: docs/BUTTONS.md и docs/RULES.md, раздел 9. Одна тёмная тема, контурное стекло, теней нет. */
 val Blue = Color(0xFF0D8AF7)
@@ -204,6 +206,8 @@ fun initials(name: String): String = name.removePrefix("Dr ").split(' ').map { w
     if (online) Box(Modifier.align(Alignment.BottomEnd).size(maxOf(11.dp, size * .2f)).clip(CircleShape).background(Color.Black).padding(2.dp).clip(CircleShape).background(Green))
 }
 
+/** Галочка у имени. У демо с Pro она только для вида: рядом всегда метка «Демо». */
+fun kotlinx.serialization.json.JsonElement.ticked() = bool("verified") || bool("demo") && str("plan") == "pro"
 @Composable fun Badge(verified: Boolean, plan: String, celebrity: Boolean, size: Dp = 18.dp) {
     val r = when { celebrity -> R.drawable.badge_media; !verified -> return; plan == "pro" -> R.drawable.badge_pro; plan == "light" -> R.drawable.badge_standard; else -> R.drawable.badge_free }
     Image(painterResource(r), tr("Подтверждённый специалист"), Modifier.padding(start = 5.dp).size(size))
