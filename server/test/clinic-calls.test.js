@@ -131,3 +131,25 @@ test('аптека и лаборатория: то же самое', async () =>
     const [e] = await log(o.c); assert.deepEqual([e.action, e.name], ['call.answered', 'Админ ' + k]);
   }
 });
+
+test('звонок пациенту из кабинета: кто звонил, видно только внутри; разговор одного не мешает другим', async () => {
+  const { anna, vera } = X, boris = X.boris, chat = P[0].chat.clinic, dial = (c, n = 0) => c.post(`${S}/chats/${P[n].chat.clinic}/calls`, { offer: OFFER });
+  await X.clinic.c.unlock(); await anna.unlock(); await switchOn(X.clinic, anna.id, true); await switchOn(X.clinic, vera.id, false); await silence();
+  bad(await dial(vera), 403, 'missing_permission'); await switchOn(X.clinic, boris.id, true); await boris.unlock(); await incoming(boris); await incoming(anna);
+  const id = good(await dial(anna)).id, k = good(await P[0].c.get('/api/app/calls/incoming')); assert.equal(k.id, id); assert.equal(k.from.name, 'Alfa'); assert.doesNotMatch(JSON.stringify(k), /Анна/);
+  bad(await dial(boris), 409, 'busy');   // пациенту уже звонят
+  const no = good(await boris.get(`${S}/chats/${chat}/messages`)).messages.at(-1); assert.deepEqual([no.call.result, no.calledBy], ['busy', 'Борис']);
+  const b = good(await dial(boris, 1)).id; assert.equal(good(await anna.get(`${S}/calls/${id}`)).status, 'ringing', 'звонок коллеги чужой вызов не сбрасывает');
+  assert.deepEqual(await incoming(anna), {}); bad(await call(2, 'clinic'), 409, 'busy');   // оба заняты своими вызовами
+  good(await end(boris, id)); assert.equal(good(await anna.get(`${S}/calls/${id}`)).status, 'ringing', 'коллега чужой вызов не обрывает');
+  good(await P[0].c.post(`/api/app/calls/${id}/answer`, { answer: ANSWER }));
+  assert.equal(good(await boris.get(`${S}/calls/${id}`)).answer, null); assert.equal(good(await anna.get(`${S}/calls/${id}`)).answer, ANSWER);
+  await db.query(`UPDATE chat_calls SET caller_seen = now() - interval '21 seconds' WHERE id = $1`, [b]); good(await boris.get(`${S}/calls/${id}`)); 
+  good(await end(anna, id)); assert.equal(good(await P[0].c.get('/api/app/calls/' + id)).status, 'ended');
+  const last = good(await boris.get(`${S}/chats/${chat}/messages`)).messages.filter((m) => m.call?.result === 'answered').at(-1); assert.deepEqual([last.me, last.calledBy], [true, 'Анна']);
+  assert.doesNotMatch(JSON.stringify((await P[0].c.get(`/api/app/chats/${chat}/messages`)).json), /Анна|calledBy/);
+  const c = good(await dial(anna, 1)).id; good(await P[1].c.post(`/api/app/calls/${c}/end`, { reason: 'declined' })); assert.equal(good(await anna.get(`${S}/calls/${c}`)).endReason, 'declined');
+  const out = (await log(X.clinic.c)).filter((e) => e.action === 'call.out'), one = out.find((e) => e.after.seconds !== undefined); assert.deepEqual([one.name, one.patient], ['Анна', 'Пациент 0']);
+  assert.deepEqual(out.filter((e) => e.after.why).map((e) => [e.name, e.after.why]).sort(), [['Анна', 'out_declined'], ['Борис', 'out_busy'], ['Борис', 'out_cancelled']]);
+  good(await anna.post(A + '/lock')); bad(await dial(anna), 423, 'locked'); await anna.unlock();
+});
