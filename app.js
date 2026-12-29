@@ -745,7 +745,7 @@ document.addEventListener('click', e => {
   }
 
   const chip = e.target.closest('.chip[data-spec]');
-  if (chip) { activeSpec = specs[+chip.dataset.spec] || 'Все'; renderChips(); renderDoctors(); }
+  if (chip) { activeSpec = specs[+chip.dataset.spec] || 'Все'; renderChips(); renderDoctors(); $id('searchScroll').scrollTop = 0; }
 
   const tab = e.target.closest('.tab');
   if (tab) setTab(tab.dataset.tab);
