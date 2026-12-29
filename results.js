@@ -63,7 +63,7 @@
   }
   function render() {
     const items = cur ? list(cur.appt) : D.items, a = cur && window.hkApptById ? window.hkApptById(cur.appt) : null, lab = items[0] && D.labs[items[0].lab], name = a ? a.name : lab ? E(lab.name) : '';
-    box.innerHTML = (cur && name ? `<article class="review appt frost"><div class="review-head"><span class="who"><b data-no-i18n>${name}</b><small>Лаборатория</small></span></div>${a ? `<div class="appt-info"><span>${icon('calendar')}<b>${a.time}</b></span><span>${icon('pinf')}${a.place}</span></div>` : ''}</article>` : '')
+    box.innerHTML = (cur && name ? `<article class="review appt frost"><div class="review-head"><span class="who"><b>${name}</b><small>Лаборатория</small></span></div>${a ? `<div class="appt-info"><span>${icon('calendar')}<b>${a.time}</b></span><span>${icon('pinf')}${a.place}</span></div>` : ''}</article>` : '')
       + (items.length ? items.map(fileCard).join('') : '<div class="empty glass"><b>Результатов пока нет</b><small>Когда лаборатория пришлёт файл, он появится здесь</small></div>')
       + waits(a, items)
       + (items.length ? `<p class="res-foot">Файл зашифрован HKS: его открываете только вы и лаборатория, она хранит свою копию 12 месяцев.<br>Результат не диагноз, обсудите его с врачом.</p>${code ? `<p class="res-foot"><span>Если лаборатория спросит код, назовите его:</span> <b data-no-i18n>${code}</b></p>` : ''}` : '');
