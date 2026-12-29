@@ -122,6 +122,7 @@ async function phone(login, slot = '1') {
   const p = { c, E: window.HKE2EE, state: await window.HKE2EE.init() }; phones.set(k, p); return p;
 }
 const chatOf = async (a, b) => (await (await as(ID[a])).post('/api/app/chats', { to: ID[b] })).json.id;
+const LABS = new Map(); let labVisits = 0;
 const T = {
   /** Войти без кода: кука сеанса. */
   session: async ({ login }) => ({ token: (await as(ID[login])).jar.hk_app, id: ID[login] }),
@@ -184,6 +185,33 @@ const T = {
   reset: async ({ login, slot }) => { const p = await phone(login, slot); await p.c.post('/api/app/me/confirm', { password: 'Secret12' }); await p.E.resetKey(); return { state: p.E.state() }; },
   revoke: async ({ login, slot, device }) => { const p = await phone(login, slot); await p.c.post('/api/app/me/confirm', { password: 'Secret12' }); await p.E.revokeDevice(device); return { ok: true }; },
   doc: async ({ login, slot }) => { const p = await phone(login, slot), out = []; for (const d of (await p.c.get('/api/app/me/documents')).json.items) { const raw = await p.c.get(d.url); out.push({ ...(await p.E.docMeta(d.enc)), data: Buffer.from(await (await p.E.openDoc(d.enc, new Uint8Array(raw.raw))).arrayBuffer()).toString('base64') }); } return out; },
+  /** Лаборатория присылает результат: настоящие e2ee.js и подписи, как в clinic/result-keys.mjs. { to, lab, appt, name, mime, text, prev } */
+  result: async ({ to, lab, tests = [['1', 'Глюкоза']], name = 'Анализ.pdf', mime = 'application/pdf', text = '%PDF-1.4', base64, prev = null, by, sign = true }) => {
+    const p = await phone(lab), R = p.E.RES, S = webcrypto.subtle, b64 = (x) => Buffer.from(x).toString('base64'), te = (x) => new TextEncoder().encode(x), sha = async (x) => b64(await S.digest('SHA-256', x)), rnd = (n) => webcrypto.getRandomValues(new Uint8Array(n));
+    const own = LABS.get(lab) || { n: 0, keys: [] };
+    if (!own.pair || by === 'fresh') {   // fresh: лаборатория потеряла ключ и начала список заново
+      own.pair = await S.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign']); own.n++; own.keys = [...(by === 'fresh' ? [] : own.keys), { n: own.n, sig: b64(await S.exportKey('raw', own.pair.publicKey)), copy: await sha(rnd(8)) }]; LABS.set(lab, own);
+    }
+    if (sign) { const st = await p.E.signResultKeys({ n: own.n, keys: own.keys, members: [] }); await db.query('INSERT INTO lab_result_keys(lab_id, n, st) VALUES($1,$2,$3) ON CONFLICT (lab_id) DO UPDATE SET n = $2, st = $3', [ID[lab], own.n, JSON.stringify(st)]); }
+    const sig = async (t) => b64(await S.sign({ name: 'ECDSA', hash: 'SHA-256' }, own.pair.privateKey, te(t))), me = (await db.query('SELECT enc_pub AS "encPub" FROM e2ee_keys WHERE user_id = $1', [ID[to]])).rows[0];
+    const id = webcrypto.randomUUID(), k = rnd(32), iv = rnd(12), miv = rnd(12), wiv = rnd(12), ck = await S.importKey('raw', k, 'AES-GCM', false, ['encrypt']), gcm = (key, v, data, ad) => S.encrypt({ name: 'AES-GCM', iv: v, ...(ad ? { additionalData: te(ad) } : {}) }, key, data);
+    const eph = await S.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']), e = new Uint8Array(await S.exportKey('raw', eph.publicKey)), bits = await S.deriveBits({ name: 'ECDH', public: await S.importKey('raw', Buffer.from(me.encPub, 'base64'), { name: 'ECDH', namedCurve: 'P-256' }, false, []) }, eph.privateKey, 256);
+    const wk = await S.deriveKey({ name: 'HKDF', hash: 'SHA-256', salt: e, info: te('hk-e2ee-wrap|' + ID[to]) }, await S.importKey('raw', bits, 'HKDF', false, ['deriveKey']), { name: 'AES-GCM', length: 256 }, false, ['encrypt']);
+    const data = base64 ? Buffer.from(base64, 'base64') : Buffer.from(text), ct = Buffer.from(await gcm(ck, iv, data, R.ad(id))), env = JSON.stringify({ v: 1, e: b64(e), w: b64(Buffer.concat([wiv, Buffer.from(await gcm(wk, wiv, k))])), iv: b64(iv), miv: b64(miv), m: b64(await gcm(ck, miv, te(JSON.stringify({ name, mime, size: data.length })), R.meta(id))) });
+    await db.query("INSERT INTO clinics(user_id, legal_name, status, kind, shared_login) VALUES($1,'Лаборатория','active','lab', false) ON CONFLICT DO NOTHING", [ID[lab]]);
+    await db.query("INSERT INTO clinic_patients(clinic_id, user_id, name, branch_id) SELECT $1,$2,'Пациент', id FROM clinic_branches WHERE clinic_id = $1 AND main ON CONFLICT DO NOTHING", [ID[lab], ID[to]]);
+    const card = (await db.query('SELECT id, branch_id FROM clinic_patients WHERE clinic_id = $1 AND user_id = $2', [ID[lab], ID[to]])).rows[0];
+    const appt = (await db.query(`INSERT INTO appointments(doctor_id, clinic_id, patient_id, clinic_patient_id, branch_id, starts_at, minutes, service, kind, status, tests) VALUES($1,$1,$2,$5,$6,now() - interval '1 day' - $3 * interval '1 minute',15,'Анализы','offline','done',$4) RETURNING id`, [ID[lab], ID[to], 20 * ++labVisits, JSON.stringify(tests.map(([i, n]) => ({ id: i, name: n }))), card.id, card.branch_id])).rows[0].id;
+    const r = { id, appt, v: 1, prev, n: own.n, at: new Date().toISOString(), tests, env, hash: await sha(ct) };
+    await db.query('INSERT INTO lab_results(id, lab_id, lab_name, patient_id, appt_id, tests, prev, n, at, env, hash, sig, size, data) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)', [id, ID[lab], 'Лаборатория', ID[to], appt, JSON.stringify(tests), prev, own.n, r.at, env, r.hash, await sig(await R.file(ID[lab], ID[to], r)), ct.length, ct]);
+    return { id, appt };
+  },
+  resultCode: async ({ login, slot, backup }) => { const p = await phone(login, slot); if (p.E.state() !== 'ready') await p.E.restoreWithCode(backup); return { code: await p.E.resultCode() }; },
+  stopResult: async ({ lab, id, bad }) => {
+    const own = LABS.get(lab), R = (await phone(lab)).E.RES, s = { reason: 'error', n: own.n, at: new Date().toISOString() }, S = webcrypto.subtle;
+    s.sig = Buffer.from(await S.sign({ name: 'ECDSA', hash: 'SHA-256' }, own.pair.privateKey, new TextEncoder().encode(R.stop(ID[lab], bad ? webcrypto.randomUUID() : id, s)))).toString('base64');
+    await db.query('UPDATE lab_results SET stop = $2, data = NULL, env = NULL WHERE id = $1', [id, JSON.stringify(s)]); return { ok: true };
+  },
   api: async ({ login, method, url, body }) => { const r = await (await as(ID[login])).req(method || 'GET', url, body); return { status: r.status, json: r.json }; },
   sql: async ({ q, args }) => (await db.query(q, args || [])).rows,
 };

@@ -680,7 +680,7 @@
     }
     const n = upcoming().length;
     $('cntAppt').textContent = n ? `${n} ${plural(n, 'предстоящая', 'предстоящие', 'предстоящих')}` : 'Нет предстоящих';
-    $('cntDocs').textContent = MYDOCS.length;
+    $('cntDocs').textContent = MYDOCS.length + (window.hkResults ? hkResults.count() : 0);
     $('cntFav').textContent = FAV.size;
     $('cntOrd').textContent = ORDERS.length ? `${ORDERS.length} ${plural(ORDERS.length, 'заказ', 'заказа', 'заказов')}` : 'Пока нет';
   }

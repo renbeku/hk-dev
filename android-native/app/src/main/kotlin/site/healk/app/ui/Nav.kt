@@ -16,6 +16,7 @@ sealed interface Route {
     data class Legal(val kind: String) : Route
     data class Review(val type: String, val id: String, val name: String) : Route
     data class Photo(val url: String?, val bytes: ByteArray? = null) : Route
+    data class Results(val appt: String? = null) : Route
     data class PostForm(val post: JsonElement? = null) : Route
     data object Hk : Route
     data object MyPage : Route
