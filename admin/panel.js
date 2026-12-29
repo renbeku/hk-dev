@@ -684,22 +684,16 @@ window.addEventListener('popstate', (e) => { if (!state.me) return; depth = Math
   }, { passive: true });
 })();
 
-// Шапка закреплена сверху (panel.css): при прокрутке вниз плавно прячется, при прокрутке вверх или у самого верха — появляется.
-// Небольшие движения пальца не считаются (порог 6 px), иначе шапка мигала бы.
+// Шапка закреплена сверху и при листании не меняется (panel.css): под неё подкладывается фон страницы, обрезанный по размеру шапки.
+const topUnder = () => {
+  const top = document.querySelector('header.top'); if (!top) return;
+  const on = window.scrollY > 0; top.classList.toggle('hk-under', on); if (!on) return;
+  const r = top.getBoundingClientRect(), W = document.documentElement.clientWidth;
+  for (const [k, v] of [['h', r.bottom], ['l', Math.max(0, r.left - 12)], ['r', Math.max(0, W - r.right - 12)]]) top.style.setProperty('--top-' + k, v + 'px');
+};
 (() => {
-  let lastY = window.scrollY, raf = 0;
-  const upd = () => {
-    raf = 0; const y = Math.max(0, window.scrollY), dy = y - lastY, top = document.querySelector('header.top');
-    if (!top) { lastY = y; return; }
-    // Подложка (hk-stuck) включается только когда шапка возвращается поверх прокрученной страницы, и гаснет у верха.
-    // Пока шапка уходит, подложку не трогаем: иначе на долю секунды было видно тёмную полосу.
-    if (y < 40) top.classList.remove('hk-away', 'hk-stuck');
-    else if (dy > 6) top.classList.add('hk-away');
-    else if (dy < -6) top.classList.remove('hk-away'), top.classList.add('hk-stuck');
-    else return;   // движение меньше порога — ждём, пока наберётся
-    lastY = y;
-  };
-  window.addEventListener('scroll', () => { if (!raf) raf = requestAnimationFrame(upd); }, { passive: true });
+  let raf = 0; const go = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; topUnder(); }); };
+  window.addEventListener('scroll', go, { passive: true }); window.addEventListener('resize', go);
 })();
 
 async function render() {
@@ -708,7 +702,7 @@ async function render() {
   const groups = GROUPS.filter((g) => !g.top && g.pages.some(visible));
   const cur = groupOf(state.page) || { id: null, pages: [state.page] };   // HealKap и «Мониторинг» вне меню: открываются из шапки
   const tabs = h('nav', { class: 'tabs' + (groups.length > 5 ? ' many' : '') }, groups.map((g) => { const label = g.id === 'system' && !own(state.me) ? 'Профиль' : g.label; return h('button', { class: cur.id === g.id ? 'on' : '', 'aria-label': label, title: label, onclick: () => go(g.pages.find(visible)) }, icon(g.id === 'system' && !own(state.me) ? 'lock' : g.icon, 22), h('span', {}, (TAB_SHORT[window.HK_PANEL_LANG] || {})[label] || label)); }));
-  requestAnimationFrame(() => { if ((window.HK_PANEL_LANG || 'ru') !== 'ru') fitTabs(tabs); fitTitle(); });
+  requestAnimationFrame(() => { if ((window.HK_PANEL_LANG || 'ru') !== 'ru') fitTabs(tabs); fitTitle(); topUnder(); });
   const title = state.page === 'home' ? (own(state.me) ? 'Супер админ' : state.me.head ? 'Главный админ' : 'Админ') : PAGE_DEFS[state.page].title;
   const seg = cur.pages.filter(visible);
   $app.replaceChildren(h('div', { class: 'shell' }, h('aside', { class: 'side' }, h('div', { class: 'brand' }, logo()), tabs, sideActions(groups.length > 5)),
@@ -810,9 +804,9 @@ async function pgDemo776(el) {
   };
   el.append(block('Показ в приложении', {
     aside: pill(!active ? 'Не созданы' : d.visible ? 'Видны' : 'Скрыты', d.visible ? 'green' : 'gray'),
-    desc: 'Вымышленные 16 медцентров, 160 врачей и 600 пациентов. В «Поиске» медцентры и врачи выглядят как настоящие, но с меткой «Демо»: записаться, написать и позвонить им нельзя. Пациенты видны только здесь. В статистику никто из них не входит.',
+    desc: 'Вымышленные 16 медцентров, 8 лабораторий, 160 врачей и 600 пациентов. В «Поиске» медцентры, лаборатории и врачи выглядят как настоящие, но с меткой «Демо»: записаться, написать и позвонить им нельзя. Пациенты видны только здесь. В статистику никто из них не входит.',
     actions: !active ? [btnP('Создать', run('create', 'Создать', 'Группа будет скрыта до включения показа.'))] : [
-      d.visible ? btnP('Скрыть', run('hide', 'Скрыть', 'Все демо аккаунты останутся в панели.')) : btnP('Показать', run('show', 'Показать', 'Пользователи приложения увидят 176 демо аккаунтов.')),
+      d.visible ? btnP('Скрыть', run('hide', 'Скрыть', 'Все демо аккаунты останутся в панели.')) : btnP('Показать', run('show', 'Показать', 'Пользователи приложения увидят 184 демо аккаунта.')),
       d.content.addedAt ? null : btnP('Добавить посты и товары', run('content', 'Добавить посты и товары', 'Аккаунты останутся как есть. Посты и товары видны, пока включён показ группы.')),
       btnD('Удалить', run('remove', 'Удалить', 'Будут удалены только демо аккаунты, их посты и товары. Настоящие останутся.'))].filter(Boolean),
   }));
@@ -821,10 +815,10 @@ async function pgDemo776(el) {
     aside: pill(!d.content.addedAt ? 'Не добавлены' : d.visible ? 'Видны' : 'Скрыты', d.content.addedAt && d.visible ? 'green' : 'gray'),
     desc: 'В ленте посты от HealKap, медцентров и врачей, в HealMarket товары медцентров. Все с меткой «Демо» и идут после настоящих. Комментировать, жаловаться и покупать нельзя. Настоящие просмотры и лайки прибавляются к начальным, в статистику ничего не входит.',
   }, h('div', { class: 'pv-info' }, [['Постов', d.content.posts], ['Товаров', d.content.goods], d.content.addedAt && ['Добавлены', fmt(d.content.addedAt)]].filter(Boolean).map(([k, v]) => h('div', { class: 'pv-row' }, h('small', {}, k), h('span', {}, String(v)))))));
-  const KINDS = [['', 'Все'], ['clinic', 'Медцентры'], ['doctor', 'Врачи'], ['patient', 'Пациенты']], PER = 20;
+  const KINDS = [['', 'Все'], ['clinic', 'Медцентры'], ['lab', 'Лаборатории'], ['doctor', 'Врачи'], ['patient', 'Пациенты']], PER = 20, people = d.labs.concat(d.profiles);
   const f = { kind: '', q: '' }, out = h('div');
   const photo = (p, cls) => accAvatar(`/demo776/${p.id}/avatar`, p.name, cls);
-  const sub = (p) => [p.specialty || ROLE_RU[p.role], p.city].filter(Boolean).join(' · ');
+  const sub = (p) => [p.specialty || (p.role === 'lab' ? 'Лаборатория' : ROLE_RU[p.role]), p.city].filter(Boolean).join(' · ');
   const open = (p) => modal((close) => [
     h('div', { class: 'pv-head' }, photo(p, 'avatar pv-ava'), h('div', {}, h('h2', {}, p.name), h('p', { class: 'muted' }, sub(p)))),
     p.bio ? h('p', { class: 'pv-bio' }, p.bio) : null,
@@ -832,7 +826,7 @@ async function pgDemo776(el) {
     h('div', { class: 'pv-foot' }, h('button', { class: 'btn', onclick: () => close(true) }, 'Закрыть'))]);
   const draw = (page = 0) => {
     const q = f.q.toLowerCase(), at = page * PER;
-    const rows = d.profiles.filter((p) => (!f.kind || f.kind === p.role) && (!q || [p.name, p.city, p.cityWords, p.specialty, p.workplace].join(' ').toLowerCase().includes(q)));
+    const rows = people.filter((p) => (!f.kind || f.kind === p.role) && (!q || [p.name, p.city, p.cityWords, p.specialty, p.workplace].join(' ').toLowerCase().includes(q)));
     out.replaceChildren(...(rows.length ? [
       h('div', { class: 'cards' }, rows.slice(at, at + PER).map((p) => listRow({ avatar: photo(p), title: p.name, sub: sub(p), badge: pill('Демо', 'gray'), onclick: () => open(p) }))),
       rows.length > PER ? h('div', { class: 'row sp', style: 'margin-top:14px;flex-wrap:nowrap' }, h('button', { class: 'btn', disabled: !page, onclick: () => turn(page - 1) }, 'Назад'),

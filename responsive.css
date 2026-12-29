@@ -2225,17 +2225,6 @@ html:not(#_w1):not(#_w2):not(#_w3):not(#_w4):not(#_w5):not(#_w6):not(#_w7) #scre
 .search-field .search-clear{flex:none;display:grid;place-items:center;width:20PX;height:20PX;margin-left:4PX;padding:0;border:0;border-radius:50%;background:rgba(255,255,255,.3);color:#000;box-shadow:none}
 .search-field .search-clear .x-ic{width:12PX;height:12PX;stroke-width:3;color:#000}
 
-/* ===== Шапка экрана при прокрутке (app.js): вниз — заголовок и кнопки плавно уходят, капсулы и поиск остаются наверху ===== */
-html:not(#_s1):not(#_s2):not(#_s3) .fixhead{transition:transform .32s cubic-bezier(.2,.8,.2,1),opacity .25s ease}
-html:not(#_s1):not(#_s2):not(#_s3) .fixhead>.topbar{transition:opacity .25s ease}
-html:not(#_s1):not(#_s2):not(#_s3) .fixhead.hk-away{transform:translateY(calc(-1 * var(--hk-shift,0PX)))}
-html:not(#_s1):not(#_s2):not(#_s3) .fixhead.hk-away>.topbar{opacity:0;pointer-events:none}
-html:not(#_s1):not(#_s2):not(#_s3) .fixhead.hk-solo.hk-away{opacity:0;pointer-events:none;transition:transform .32s cubic-bezier(.2,.8,.2,1),opacity .25s ease}
-/* подложка: отдельный слой под шапкой, плавно появляется; сверху заходит за край, чтобы при сдвиге шапки вверх не было просвета */
-html:not(#_s1):not(#_s2):not(#_s3) .fixhead::after{content:'';position:absolute;left:-30PX;right:-30PX;top:-120PX;bottom:-22PX;z-index:-1;pointer-events:none;background:linear-gradient(180deg,rgb(0,0,0) 0%,rgb(0,0,0) calc(100% - 40PX),rgba(0,0,0,0) 100%);opacity:0;transition:opacity .25s ease}
-html:not(#_s1):not(#_s2):not(#_s3) .fixhead.hk-stuck::after{opacity:1}
-@media (prefers-reduced-motion:reduce){html:not(#_s1):not(#_s2):not(#_s3) .fixhead{transition:none}}
-
 /* ===== HealKap Glass: остатки оранжевого старого дизайна (сверка с HealKap Glass) =====
    Кромка всплывающих сообщений — обычная обводка с бликами; выбранный документ во вложениях — синяя обводка;
    аватарки с инициалами — серые; рамки полей при вводе — синие. */
@@ -2812,15 +2801,14 @@ html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#
 html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#_x8):not(#_x9):not(#_x10):not(#_x11):not(#_x12) :is(.media-head,.p-head) .nm-demo>.me-tag{color:#fff;border-color:rgba(255,255,255,.55);background:rgba(0,0,0,.5)}
 
 /* Лента: сверху сразу капсулы, под часами. В приложении с экрана «Домой» на iPhone на 14 px ниже выреза: выше iOS сама размывает
-   полосу под часами. Под капсулами копия фона платформы (app.js), посты уходят под неё, поэтому верх при листании не меняется. */
+   полосу под часами. */
 .feed-h1{position:absolute;width:1PX;height:1PX;margin:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 #screen-feed .feed-top{padding-top:calc(env(safe-area-inset-top,0px) + 8PX);padding-bottom:12PX}
 html.ios-app #screen-feed .feed-top{padding-top:calc(env(safe-area-inset-top,0px) + 14PX)}
-html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6) #screen-feed .feed-top{background:none;border-image:none}
-html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6) .feed-top::after{content:none}
-.ft-under{position:absolute;inset:0 -0.75rem;z-index:-1;overflow:hidden;pointer-events:none;visibility:hidden;-webkit-mask:linear-gradient(#000 calc(100% - 12PX),transparent);mask:linear-gradient(#000 calc(100% - 12PX),transparent)}
+/* Верх любого экрана: своего цвета и затемнения нет, под шапкой копия фона платформы (app.js). */
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6) .fixhead{background:none;border-image:none}
+.ft-under{position:absolute;top:0;bottom:0;left:0;width:100%;z-index:-1;overflow:hidden;pointer-events:none;visibility:hidden;-webkit-mask:linear-gradient(#000 calc(100% - 12PX),transparent);mask:linear-gradient(#000 calc(100% - 12PX),transparent)}
 .hk-under>.ft-under{visibility:visible}
-@media (min-width:600px) and (orientation:landscape), (min-width:900px) and (min-height:521px){.ft-under{left:calc(-0.75rem - var(--rail))}}
 html:not(#_x1) .ft-under>.bg{inset:0 auto auto 0;margin:0}
 
 /* Число на «Сообщениях» в нижнем меню: сообщения и уведомления вместе, красный как у колокольчика. */
