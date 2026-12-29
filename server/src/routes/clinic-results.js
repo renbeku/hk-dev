@@ -40,15 +40,15 @@ export default async function (app) {
     const wraps = key ? (await db.query('SELECT n, by_key AS by, wrap, sig FROM lab_result_wraps WHERE lab_id = $1 AND key_id = $2 ORDER BY n DESC', [lab(req), key])).rows : [];
     // Место, которому передан действующий ключ, закрыли или заменили: ключ пора сменить.
     const dead = !!s && (await db.query(`SELECT 1 FROM lab_result_wraps w JOIN clinic_chat_devices k ON k.id = w.key_id WHERE w.lab_id = $1 AND w.n = $2 AND NOT ${LIVE_KEY} LIMIT 1`, [lab(req), s.n])).rowCount > 0;
-    return { lab: lab(req), chat, st: s?.st || null, roster: await holders(db, req), wraps, dead };
+    return { lab: lab(req), chat, st: s?.st || null, chain: (await accountKey(db, lab(req))).chain, roster: await holders(db, req), wraps, dead };
   });
   app.post('/results/keys', open({ config: limit(20), schema: { body: obj({
-    st: obj({ n: num, keys: { type: 'array', minItems: 1, maxItems: 1000, items: obj({ n: num, sig: PUB }) }, members: { type: 'array', minItems: 1, maxItems: 1000, items: uuid }, signer: PUB, proof: SIG }),
+    st: obj({ n: num, keys: { type: 'array', minItems: 1, maxItems: 1000, items: obj({ n: num, sig: PUB, copy: HASH }) }, members: { type: 'array', minItems: 1, maxItems: 1000, items: uuid }, signer: PUB, proof: SIG }),
     wraps: { type: 'array', minItems: 1, maxItems: 500, items: WRAP } }) } }), async (req) => tx(db, async (q) => {
     await mustOn(q); await q.query('SELECT 1 FROM clinics WHERE user_id = $1 FOR UPDATE', [lab(req)]);
     const { st, wraps } = req.body, was = await state(q, lab(req)), by = await myKey(q, req), all = await holders(q, req);
     // Прежние ключи остаются в списке: ими подписаны уже отправленные файлы.
-    const past = was?.st.keys || [], grown = st.keys.length === past.length + 1 && past.every((k, i) => k.n === st.keys[i].n && k.sig === st.keys[i].sig) && st.keys.at(-1).n === st.n;
+    const past = was?.st.keys || [], grown = st.keys.length === past.length + 1 && past.every((k, i) => k.n === st.keys[i].n && k.sig === st.keys[i].sig && k.copy === st.keys[i].copy) && st.keys.at(-1).n === st.n;
     if (st.n !== (was?.n || 0) + 1 || !grown || !st.members.includes(req.auth.member.id) || st.members.some((id) => !all.includes(id))) throw new HttpError(409, 'res_key_old');
     if ((await q.query('SELECT sig_pub FROM e2ee_keys WHERE user_id = $1', [lab(req)])).rows[0]?.sig_pub !== st.signer) throw new HttpError(409, 'res_key_old');
     const live = (await q.query(`SELECT k.id FROM clinic_chat_devices k WHERE k.member_id = ANY($1) AND ${LIVE_KEY}`, [st.members])).rows.map((r) => r.id), to = wraps.map((w) => w.key);
@@ -82,8 +82,7 @@ export default async function (app) {
   app.get('/results/appt/:id', open({ schema: byId }), async (req) => {
     const a = await apptOf(db, req, req.params.id), on = await resultsOn(db), k = a.patient_id ? await accountKey(db, a.patient_id) : { key: null, chain: [] };
     const rows = await list(req, a.id);
-    const chat = !!a.patient_id && (await db.query('SELECT 1 FROM chats WHERE (starter_id = $1 AND pro_id = $2) OR (starter_id = $2 AND pro_id = $1)', [a.patient_id, lab(req)])).rowCount > 0;
-    return { on, why: on ? whyNot(a, k.key) : 'results_off', tests: (a.tests || []).map((t) => [t.id, t.name]), patient: a.patient_id ? { id: a.patient_id, ...k, chat } : null,
+    return { on, why: on ? whyNot(a, k.key) : 'results_off', tests: (a.tests || []).map((t) => [t.id, t.name]), patient: a.patient_id ? { id: a.patient_id, ...k } : null,
       left: MAX_FILES - rows.filter((r) => !r.stop).length, results: rows.map((r) => ({ ...rowOut(r), lk: r.lk, ln: r.ln, member: r.member || '' })) };
   });
   const tell = (q, a, title, kind = 'result_ready') => notify(q, app, a.patient_id, { kind, title, body: 'Откройте его в разделе «Мои записи».', open: 'appointments' });

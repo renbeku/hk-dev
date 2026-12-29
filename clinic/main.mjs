@@ -36,6 +36,7 @@ import './update.mjs';
 import { offerPin } from './pin.mjs';
 import { askAccess, hangUp, listen, talking } from './calls.mjs';
 import { Crew } from './crew-keys.mjs';
+import { keepResults } from './results.mjs';
 import { linkResume, lostBackup, showAsks } from './secure.mjs';
 
 // «Запись» у сотрудника это записи по врачам; у общего входа, которому они закрыты, общий график медцентра.
@@ -272,9 +273,12 @@ function start(user) {
   clearInterval(timer); let n = 0; timer = setInterval(() => { asks(); if (++n % 36 === 0 && !locked) rekey(user); if (online && ++beat % 4) return; poll().catch(() => {}); }, 5000);
   if (me.member) Crew.start(me.member.id).catch(() => {});   // ключи нужны коллегам заранее, даже если чат ещё не открывали
   if (can('chats')) window.HKE2EE?.init().then(() => { if (me === user) linkResume(); return rekey(user); }).catch(() => {});
+  else keys(user);
 }
+/** Ключ результатов анализов: владелец меняет устаревший, остальные передают его новым компьютерам коллег. */
+const keys = (user) => (me === user && me.member && me.results && !locked ? keepResults(me) : null);
 /** Ключ переписки меняет рабочее место владельца. Уволить сотрудника может и главврач, поэтому проверяем и пока кабинет открыт. */
-const rekey = (user) => Promise.resolve(me === user && can('chats') && (!me.member || me.member.role === 'owner') ? window.HKE2EE?.rotateIfDue() : null).catch(() => {}).then(() => { if (me === user && !locked && !$('#dlg').open) lostBackup(); });
+const rekey = (user) => Promise.resolve(me === user && can('chats') && (!me.member || me.member.role === 'owner') ? window.HKE2EE?.rotateIfDue() : null).catch(() => {}).then(() => { if (me === user && !locked && !$('#dlg').open) lostBackup(); return keys(user); });
 function stop() {
   if (!me && !locked) return;
   me = null; clearInterval(timer); listen(null);

@@ -409,15 +409,18 @@
      пациент верит только ему и ключу лаборатории, который запомнил (peerKey), а не серверу. Тексты подписей общие для кабинета и приложения. */
   const sha = async x => b64(await S.digest('SHA-256', typeof x === 'string' ? te.encode(x) : x));
   const RES = {
-    // st: { n, keys: [{ n, sig }], members: [номера сотрудников], signer, proof }
-    keys: (lab, st) => ['hk-res', 'keys', lab, st.signer, st.n, st.keys.map(k => k.n + ':' + k.sig).join(','), [...st.members].sort().join(',')].join('|'),
+    // st: { n, keys: [{ n, sig: ключ подписи, copy: отпечаток ключа копий лаборатории }], members: [номера сотрудников], signer, proof }
+    keys: (lab, st) => ['hk-res', 'keys', lab, st.signer, st.n, st.keys.map(k => [k.n, k.sig, k.copy].join(':')).join(','), [...st.members].sort().join(',')].join('|'),
     // r: { id, appt, v, prev, n, at, tests: [[номер, название]], env, hash: отпечаток шифра }
     file: async (lab, patient, r) => ['hk-res', 'file', lab, patient, r.appt, r.id, r.v, r.prev || '', r.n, r.at, await sha(JSON.stringify(r.tests)), r.hash, await sha(r.env)].join('|'),
     // s: { reason, n, at }
     stop: (lab, id, s) => ['hk-res', 'stop', lab, id, s.reason, s.n, s.at].join('|'),
+    // Файл открывается на нашем адресе, поэтому страницей (text/html и подобным) он быть не может, что бы ни стояло в описании.
+    mime: m => /^(application\/pdf|image\/(jpeg|png))$/.test(m) ? m : 'application/octet-stream',
     ad: id => 'hk-res|data|' + id, meta: id => 'hk-res|meta|' + id,
   };
   async function openWithAd(ck, iv, data, ad) { return S.decrypt({ name: 'AES-GCM', iv: unb64(iv), additionalData: te.encode(ad) }, ck, data); }
+  const resAt = () => 'hk_e2ee_res:' + at();
   // Ключи результатов лаборатории, которым можно верить: Map(номер -> ключ подписи). Ошибка res_key_changed: ключ лаборатории сменился без подписи прежним.
   async function resultKeys(lab, st, gone) {
     if (!st || !Array.isArray(st.keys) || !Array.isArray(st.members)) throw err('res_forged');
@@ -430,13 +433,19 @@
     if (!trusted) throw err('res_forged');
     if (st.signer !== trusted) throw err('res_key_wait');   // лаборатория сменила ключ, а список ещё не подписала заново
     if (!(await verifyStr(trusted, RES.keys(lab, st), st.proof))) throw err('res_forged');
-    return new Map(st.keys.map(k => [k.n, k.sig]));
+    // Ключи из прежних проверенных списков остаются: лаборатория могла потерять всё и начать список заново, а старые файлы у пациента открываются.
+    const all = JSON.parse(localStorage.getItem(resAt()) || '{}'), was = all[lab] || {};
+    for (const k of st.keys) { if (was[k.n] && was[k.n] !== k.sig) throw err('res_forged'); was[k.n] = k.sig; }
+    localStorage.setItem(resAt(), JSON.stringify({ ...all, [lab]: was }));
+    return new Map(Object.entries(was).map(([n, sig]) => [+n, sig]));
   }
   // Владелец лаборатории подписывает список ключей результатов ключом HKS лаборатории.
   async function signResultKeys(st) {
     await syncKey(); if (state !== 'ready' || !K) throw err('e2ee_restore');
     const full = { ...st, signer: K.rec.sigPub }; return { ...full, proof: await signStr(RES.keys(me, full)) };
   }
+  // Свой ли это список: подписан нынешним ключом лаборатории или одним из её прежних.
+  const myResultKeys = async st => !!K && [K.rec.sigPub, ...K.olds.map(o => o.rec.sigPub)].includes(st.signer) && verifyStr(st.signer, RES.keys(me, st), st.proof);
   // Проверить строку результата и, если дан шифр, отпечаток файла. Отозванный: { stop: true } только с верной подписью отзыва.
   async function checkResult(r, keys, buf) {
     if (r.stop) { const sig = keys.get(r.stop.n); if (!sig || !(await verifyStr(sig, RES.stop(r.lab, r.id, r.stop), r.stop.sig))) throw err('res_forged'); return { stop: true }; }
@@ -460,7 +469,7 @@
   async function openResult(r, st, buf) {
     if ((await checkResult(r, await resultKeys(r.lab, st, r.gone), buf)).stop) throw err('res_stopped');
     const { env, ck } = await resultKey(r), meta = await resultMeta(r);
-    return { meta, blob: new Blob([await openWithAd(ck, env.iv, buf, RES.ad(r.id))], { type: meta.mime || 'application/octet-stream' }) };
+    return { meta, blob: new Blob([await openWithAd(ck, env.iv, buf, RES.ad(r.id))], { type: RES.mime(meta.mime) }) };
   }
 
   /* ---------- код безопасности (сверить с собеседником) ---------- */
@@ -1131,7 +1140,8 @@
   window.HKE2EE = {
     init, state: () => state, me: () => me, server: () => srv, on: f => { listeners.add(f); return () => listeners.delete(f); },
     peerKey, peerReady, trustPeer, seal, open, encFile, fileURL, fileReady, fileSet, safetyCode, sealDoc, docMeta, openDoc,
-    RES, resultKeys, signResultKeys, checkResult, resultMeta, openResult,
+    RES, resultKeys, signResultKeys, myResultKeys, pinned: uid => { const p = state === 'ready' ? pinOf(uid) : null; return p && typeof p === 'object' ? { encPub: p.encPub, sigPub: p.sigPub } : null; },
+    checkResult, resultMeta, openResult,
     makeBackup, restoreWithCode, resetKey, requestLink, pendingLinks, approveLink, declineLink, gather, resumeLink, linkNow: () => linkJob && linkJob.now, outbox,
     encrypt, keep, cached: recGet, histFetch, rotateIfDue, takeLostBackup, myDevices, revokeDevice, deviceFull: () => full && state === 'ready', deviceId: () => DEV && DEV.id,
   };

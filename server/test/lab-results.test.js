@@ -138,7 +138,7 @@ test('подмена на сервере: файл, анализы, запись
   for (const [n, t] of forged.entries()) await assert.rejects(read(S.p, S.r, t), code('res_forged'), 'подмена ' + n);
   // Свой ключ подписи и свой список, подписанный не ключом лаборатории.
   const g = await webcrypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']), pub = Buffer.from(await webcrypto.subtle.exportKey('raw', g.publicKey)).toString('base64'), sg = async (t) => Buffer.from(await webcrypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, g.privateKey, new TextEncoder().encode(t))).toString('base64');
-  const fake = { n: 1, keys: [{ n: 1, sig: pub }], members: [S.owner.member], signer: pub }; fake.proof = await sg(S.p.e.RES.keys(lab, fake));
+  const fake = { n: 1, keys: [{ n: 1, sig: pub, copy: 'x' }], members: [S.owner.member], signer: pub }; fake.proof = await sg(S.p.e.RES.keys(lab, fake));
   await assert.rejects(read(S.p, S.r, (b) => { b.st = fake; }), code('res_key_wait'));
   // Отзыв без верной подписи не принимается.
   const l = await mine(S.p), keys = await S.p.e.resultKeys(lab, l.labs[lab].st); await assert.rejects(S.p.e.checkResult({ ...l.items[0], stop: { reason: 'error', n: 1, at: l.items[0].at, sig: await sg('x') } }, keys), code('res_forged'));
@@ -150,6 +150,25 @@ test('сервер подсунул другой ключ пациента: от
   const old = (await db.query('SELECT enc_pub, sig_pub FROM e2ee_keys WHERE user_id = $1', [S.p.id])).rows[0], q = (await db.query('SELECT enc_pub, sig_pub FROM e2ee_keys WHERE user_id = $1', [S.q.id])).rows[0];
   const put = (k) => db.query('UPDATE e2ee_keys SET enc_pub = $2, sig_pub = $3 WHERE user_id = $1', [S.p.id, k.enc_pub, k.sig_pub]);
   await put(q); await assert.rejects(sendFrom(S.anna, S.a), code('res_patient_changed')); await put(old);
+});
+
+test('кабинет: дописанный сервером ключ, старый список и чужой ключ копий останавливают работу; страница под видом PDF не уйдёт', async () => {
+  const row = (await db.query('SELECT n, st FROM lab_result_keys WHERE lab_id = $1', [lab])).rows[0], set = (st, n = st.n) => db.query('UPDATE lab_result_keys SET st = $2, n = $3 WHERE lab_id = $1', [lab, JSON.stringify(st), n]);
+  const both = async (c) => { for (const p of [S.owner, S.anna]) await assert.rejects(as(p, (K) => K.load(p.member)), code(c)); };
+  const extra = { ...row.st, keys: [...row.st.keys, { n: 2, sig: row.st.keys[0].sig, copy: row.st.keys[0].copy }] }; await set(extra); await both('res_list_forged');
+  await assert.rejects(as(S.owner, (K) => K.grant(S.owner.member, [S.boris.member])), code('res_list_forged'), 'владелец чужой ключ не заверит');
+  await set({ ...row.st, keys: [{ ...row.st.keys[0], copy: Buffer.alloc(32).toString('base64') }] }); await both('res_list_forged');
+  await db.query('DELETE FROM lab_result_keys WHERE lab_id = $1', [lab]); await both('res_list_old'); await db.query('INSERT INTO lab_result_keys(lab_id, n, st) VALUES($1,$2,$3)', [lab, row.n, JSON.stringify(row.st)]);
+  // Настоящий, но прежний список после того, как компьютер видел новый.
+  await as(S.owner, (K) => K.grant(S.owner.member, [S.boris.member])); await as(S.anna, (K) => K.load(S.anna.member)); const now = (await db.query('SELECT n, st FROM lab_result_keys WHERE lab_id = $1', [lab])).rows[0]; assert.equal(now.n, 2);
+  await set(row.st); await both('res_list_old'); await set(now.st); assert.ok((await as(S.anna, (K) => K.load(S.anna.member))).own);
+  // Коллега с ключом чата упаковал свою связку: ключа копий с таким отпечатком в списке нет.
+  const w = (await db.query('SELECT w.*, k.member_id FROM lab_result_wraps w JOIN clinic_chat_devices k ON k.id = w.key_id WHERE k.member_id = $1 AND w.n = 2', [S.anna.member])).rows[0];
+  cur = S.boris; const crew = await S.boris.K.Crew.load((await as(S.boris, (K) => K.load(S.boris.member))).chat), evil = new TextEncoder().encode(JSON.stringify({ n: 2, d: 'x', k: [null, Buffer.alloc(32, 7).toString('base64')], m: now.st.members })), f = await S.boris.K.Crew.wrapFor('results:' + lab, 2, evil, crew.keys.get(w.key_id));
+  await db.query('DELETE FROM lab_result_wraps WHERE key_id = $1', [w.key_id]); await db.query('INSERT INTO lab_result_wraps VALUES($1,2,$2,$3,$4,$5)', [lab, w.key_id, S.boris.K.Crew.id(), f.wrap, f.sig]);
+  const c = await as(S.anna, (K) => K.load(S.anna.member)); assert.equal(c.own, null); assert.equal(c.keys.size, 0);
+  await db.query('DELETE FROM lab_result_wraps WHERE key_id = $1', [w.key_id]); await as(S.owner, (K) => K.share(S.owner.member)); assert.equal((await as(S.anna, (K) => K.load(S.anna.member))).keys.size, 2);
+  await assert.rejects(sendFrom(S.anna, S.a, Object.assign(new Blob(['<script>'], { type: 'text/html' }), { name: 'a.pdf' })), code('res_bad_file')); assert.equal(S.p.e.RES.mime('text/html'), 'application/octet-stream');
 });
 
 test('исправление, отзыв и лишнее: прежний файл помечен, отозванный стёрт с подписанной отметкой', async () => {
@@ -172,12 +191,12 @@ test('пациент создал новый ключ: прежний файл �
 
 test('право забрали: доступ закрыт сразу, компьютер владельца меняет ключ, старые файлы открываются у остальных и у пациента', async () => {
   const had = good(await S.anna.c.get(A + '/me')).member.permissions; await rights(S.anna.member, had.filter((p) => p !== 'results')); bad(await S.anna.c.get(R + '/keys'), 403, 'missing_permission');
-  await as(S.owner, (K) => K.tend(S.owner.member)); const c = await as(S.owner, (K) => K.load(S.owner.member)); assert.equal(c.own.n, 2); assert.deepEqual(c.own.m, [S.owner.member]);
+  await as(S.owner, (K) => K.tend(S.owner.member)); const c = await as(S.owner, (K) => K.load(S.owner.member)); assert.equal(c.own.n, 3); assert.deepEqual(c.own.m, [S.owner.member, S.boris.member].sort());
   assert.equal((await read(S.p, S.r)).text, 'Глюкоза 5,1', 'подписано прежним ключом');
   const f = await raw(S.owner.c, 'GET', `${R}/${S.r}/file`), row = (await info(S.owner, S.a)).results.find((x) => x.id === S.r); assert.equal(await (await as(S.owner, async (K) => K.open(c, S.p.id, row, f.buf))).blob.text(), 'Глюкоза 5,1');
-  await as(S.owner, (K) => K.tend(S.owner.member)); assert.equal((await as(S.owner, (K) => K.load(S.owner.member))).own.n, 2, 'без причины ключ не меняется');
+  await as(S.owner, (K) => K.tend(S.owner.member)); assert.equal((await as(S.owner, (K) => K.load(S.owner.member))).own.n, 3, 'без причины ключ не меняется');
   // Борису выдали ключ позже: старые копии открывает и он, но только в своём филиале.
-  await as(S.owner, (K) => K.grant(S.owner.member, [S.boris.member])); assert.equal((await as(S.boris, (K) => K.load(S.boris.member))).keys.size, 3); bad(await S.boris.c.get(`${R}/${S.r}/file`), 404);
+  assert.equal((await as(S.boris, (K) => K.load(S.boris.member))).keys.size, 3); bad(await S.boris.c.get(`${R}/${S.r}/file`), 404);
   const own = await visit(S.q, north), r = await sendFrom(S.boris, own); assert.equal(r.status, 200, JSON.stringify(r.json)); assert.equal((await read(S.q, r.id)).text, 'Глюкоза 5,1');
 });
 

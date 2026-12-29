@@ -39,7 +39,7 @@ export function memberForm(ctx, m = null, start = {}, host = null) {
       run(b, async () => {
         const f = $('form', d); if (!f.reportValidity()) return;
         const v = Object.fromEntries(new FormData(f)), free = $('#reach', d), dept = $('#mine', d) && !$('#mine', d).hidden;
-        const body = { name: v.name.trim(), post: v.post, position: (v.position ?? m?.position ?? '').trim(), permissions: [...readPerms(d), ...((m ? m.permissions.includes('chats') : v.chats) ? ['chats'] : [])], phone: v.phone.replace(/[^+\d]/g, ''), email: v.email.trim(), startedOn: v.startedOn || null, accessUntil: v.accessUntil || null,
+        const body = { name: v.name.trim(), post: v.post, position: (v.position ?? m?.position ?? '').trim(), permissions: [...readPerms(d), ...(m ? OWN.filter((p) => m.permissions.includes(p)) : v.chats ? ['chats'] : [])], phone: v.phone.replace(/[^+\d]/g, ''), email: v.email.trim(), startedOn: v.startedOn || null, accessUntil: v.accessUntil || null,
           ...(every() ? { everyBranch: true } : many && v.post !== 'head' ? { branchIds: chosen() } : {}), ...(v.post === 'other' ? { roleId: v.roleId || null } : {}), ...('doctorId' in v ? { doctorId: v.doctorId || null } : {}),
           ...(free ? { reach: v.reach } : center && !POST_REACH[v.post] ? { reach: 'departments' } : {}), ...(dept ? { departmentIds: $$('[name=dept]:checked', d).map((i) => i.value) } : {}) };
         if (many && !['head', 'other'].includes(v.post) && !every() && !$$('[name=branch]:checked', d).length) return toast(tr('Выберите хотя бы один филиал'));
