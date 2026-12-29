@@ -1,6 +1,7 @@
 // Публичные страницы врачей и медцентров: поля страницы, фото и галерея, врачи медцентра.
 // Сейчас страницу заполняет владелец платформы в панели; позже эти же методы вызовет кабинет самого врача или медцентра.
 import { cityInside, cityName, cityWords } from '../../../clinic/words-dict.mjs';   // город всегда латиницей
+import { demoDirectory } from '../demo776.js';
 import { leaveClinic } from '../appt-care.js';
 import { diplomaEdu } from './diplomas.js';
 import { audit, tx, HttpError, validateReason, ONLINE } from '../lib.js';
@@ -230,9 +231,10 @@ export default async function (app) {
         ORDER BY (p.user_id = $1) DESC, u.demo, coalesce(pl.rank, 0) DESC, p.verified DESC, p.celebrity DESC,
                  coalesce(rv.avg, 0) DESC, coalesce(rv.n, 0) DESC, u.display_name LIMIT 2000`, [req.auth.user.id])).rows;
     reply.header('Cache-Control', 'no-store');
+    const demo = await demoDirectory(db);   // после настоящих
     return rows.map((r) => ({ id: r.id, kind: r.kind, name: r.name, demo: r.demo, city: r.city || '', cityWords: cityWords(r.city), nick: r.nick || '', page: !!(r.published && r.nick), specialty: r.specialty || '', specialtiesExtra: r.specialties_extra || [], experience: r.experience_years,
       address: r.address || '', phone: r.kind === 'clinic' ? r.public_phone || '' : '', hours: r.hours || '', bio: r.bio || '', education: r.education || [], verified: r.verified, celebrity: r.celebrity, plan: r.plan,
-      reviews: r.reviews, rating: r.rating, avatar: r.avatar || null, staff: r.staff || [], cabinet: r.cabinet, hasPosts: r.has_posts, hasServices: r.has_services, hasGallery: r.has_gallery, me: r.id === req.auth.user.id, online: !!r.online }));
+      reviews: r.reviews, rating: r.rating, avatar: r.avatar || null, staff: r.staff || [], cabinet: r.cabinet, hasPosts: r.has_posts, hasServices: r.has_services, hasGallery: r.has_gallery, me: r.id === req.auth.user.id, online: !!r.online })).concat(demo);
   });
   // Услуги с ценами и галерея одной страницы: в справочнике только отметки, что они есть, само содержимое грузится при открытии профиля.
   app.get('/app/profiles/:id/page', { preHandler: app.appAuth(), config: { rateLimit: { max: 120, timeWindow: '1 minute' } }, ...params }, async (req, reply) => {

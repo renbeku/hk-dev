@@ -182,6 +182,8 @@ const hasSpec = (d, s) => specsOf(d).includes(s);
 const subOf = d => d.org ? `${d.spec}${d.city ? `, г. ${d.city}` : ''}` : `${specsOf(d).join(', ')}${d.exp ? `, стаж ${d.exp} ${yrs(d.exp)}` : ''}`;
 // Галочка у имени: синяя у медийной личности при любой подписке; у остальных врачей и медцентров с сервера только после проверки документов, цвет по подписке.
 const tickOf = d => !d || d.celebrity ? 'media' : d.uid && !d.verified ? '' : d.plan || 'media';
+// Метка «Демо» стоит отдельно от имени: длинное имя обрезается многоточием, метка видна всегда.
+const nameTag = (d, name = d.org ? d.full : d.short) => d.demo ? `<span class="nm-demo"><span>${name.replace(/ · Демо$/, '')}</span><i class="me-tag">Демо</i></span>` : name;
 const badgeOf = d => tickOf(d) && icon('verified-' + tickOf(d), 'badge');
 const stars = (n, label) => `<span class="stars"><span class="lbl">${label}</span>${icon('star').repeat(n)}${icon('star', 'off').repeat(5 - n)}</span>`;
 /* text clipped to n chars with the blue «... ещё» that expands it */
@@ -194,7 +196,7 @@ function renderStories() {
   const row = org => DOCS.filter(d => !!d.org === org && planW(d) > 0).sort((x, y) => planW(y) - planW(x) || x.id - y.id).map(d => `
   <button class="story glass" data-action="profile" data-doc="${d.id}">
     <span class="s-ava">${avaHTML(d)}</span>
-    <span class="s-txt"><b>${org ? d.full : d.short}</b><small>${org ? d.city || d.spec : d.spec}</small></span>
+    <span class="s-txt"><b>${nameTag(d)}</b><small>${org ? d.city || d.spec : d.spec}</small></span>
   </button>`).join('');
   $id('stories').innerHTML = $id('chips').innerHTML = row(true);
   $id('storiesDoc').innerHTML = $id('chipsDoc').innerHTML = row(false);
@@ -221,7 +223,7 @@ function post(p) {
       <div class="slides">${p.imgs.map(f => `<img src="${A + f}.jpg" alt="${IMG_ALT[f] || 'Фото из поста'}" loading="lazy">`).join('')}</div>
       <div class="media-head" ${by ? `data-action="profile" data-doc="${by.id}"` : ''}>
         <span class="ava${by ? '' : ' brand'}">${by ? avaHTML(by) : `<img src="${HK_AVA}" alt="HealKap">`}</span>
-        <span class="who"><b>${by ? (by.org ? by.full : by.short) : 'HealKap'} ${badgeOf(by)}</b><small${by ? '' : ' class="blue"'}>${by ? subOf(by) : 'Официальный аккаунт'}</small></span>
+        <span class="who"><b>${by ? nameTag(by) : 'HealKap'} ${badgeOf(by)}</b><small${by ? '' : ' class="blue"'}>${by ? subOf(by) : 'Официальный аккаунт'}</small></span>
         
       </div>
     </div>
@@ -251,11 +253,12 @@ const FIELD = { 'Стоматолог': 'Стоматология общей п�
   'Косметолог': 'Косметология', 'Невролог': 'Неврология', 'Педиатр': 'Педиатрия', 'Офтальмолог': 'Офтальмология', 'Гинеколог': 'Акушерство и гинекология', 'Эндокринолог': 'Эндокринология' };
 const gradYear = d => 2026 - d.exp - 2;
 const own = s => `<span data-no-i18n>${esc(s).replace(/\n/g, '<br>')}</span>`;   // текст самого врача или медцентра: словарь его не переводит
-const orgDesc = d => d.bio ? own(d.bio) : `${d.full}${d.city ? ', ' + d.city : ''}. Врачей в HealKap: ${d.staff.length}.${d.address ? ' Адрес: ' + d.address + '.' : ''}`;
+const bioText = d => d.demo ? esc(d.bio) : own(d.bio);   // описание демо аккаунта пишет HealKap, его словарь переводит
+const orgDesc = d => d.bio ? bioText(d) : `${d.full}${d.city ? ', ' + d.city : ''}. Врачей в HealKap: ${d.staff.length}.${d.address ? ' Адрес: ' + d.address + '.' : ''}`;
 function bioOf(d) {
   // Настоящий врач: только то, что он сам или HealKap указали в профиле — ничего не выдумываем.
   // Место работы показано отдельным блоком под «О себе», здесь его не повторяем.
-  if (d.uid) return d.bio ? own(d.bio) : `${d.full}, ${d.spec.toLowerCase()}${d.exp ? `, стаж ${d.exp} ${yrs(d.exp)}` : ''}. Врач пока не добавил описание.`;
+  if (d.uid) return d.bio ? bioText(d) : `${d.full}, ${d.spec.toLowerCase()}${d.exp ? `, стаж ${d.exp} ${yrs(d.exp)}` : ''}. Врач пока не добавил описание.`;
   const f = d.g === 'f', c = clinicOf(d);
   return `${d.full}, ${d.spec.toLowerCase()} с опытом работы ${d.exp} ${yrs(d.exp)}. ${f ? 'Окончила' : 'Окончил'} ${UNI[d.city]} в ${gradYear(d)} году, затем ${f ? 'прошла' : 'прошёл'} клиническую ординатуру по специальности «${FIELD[d.spec]}». ` +
     `${c ? `Место работы: ${c.full}, ${c.city}.` : d.address ? `Ведёт приём в частном кабинете: ${d.address}.` : 'Ведёт консультации онлайн.'} ` +
@@ -274,65 +277,7 @@ const TR = s => (window.HK_T ? window.HK_T(s) : s);
 /** Всё, по чему находится врач или медцентр: имя, как бы его ни показали, специальность на языке интерфейса и по-русски, город на разных языках. */
 const findable = d => d.find || (d.find = fold([d.org ? 'Клиника Медцентр Медицинский центр Clinic Medical center Բժշկական կենտրոն ' + TR('Медцентр') : 'Dr Doctor Doktor Врач Բժիշկ ' + TR('Врач'), d.full, ...specsOf(d), ...specsOf(d).map(TR), d.city, d.cityWords || '', '@' + d.nick, d.address || ''].join(' ')));
 const specs = ['Все', 'Клиники', ...new Set(DOCS.filter(d => !d.org).flatMap(specsOf))];
-// Демонстрационные карточки не входят в DOCS и не имеют маршрутов для записи или чата.
-let demoCards = [], demoRevision = null, demoRequest = 0, demoTimer;
-async function refreshDemo() {
-  const ticket = ++demoRequest;
-  try {
-    const r = await fetch('/api/app/demo776' + (demoRevision ? '?revision=' + encodeURIComponent(demoRevision) : ''),
-      { cache: 'no-store', credentials: 'same-origin', headers: { 'x-hk-csrf': '1' } });
-    const data = r.ok ? await r.json() : {};
-    if (ticket !== demoRequest || (data.revision && data.revision === demoRevision)) return;
-    if (!data.revision && !demoRevision) return;
-    demoCards = (data.profiles || []).map(p => ({ ...p, org: p.role === 'clinic', spec: esc(p.specialty || 'Клиники') }));
-    demoRevision = data.revision || null;
-  } catch {
-    if (ticket !== demoRequest || !demoRevision) return;
-    demoCards = []; demoRevision = null;
-  }
-  rebuildSpecs(); renderChips(); renderDoctors();
-}
-function watchDemo() {
-  clearInterval(demoTimer);
-  if (document.hidden || !$id('screen-search')?.classList.contains('active')) return;
-  refreshDemo();
-  demoTimer = setInterval(refreshDemo, 30000);
-}
-window.addEventListener('screen', watchDemo);
-document.addEventListener('visibilitychange', watchDemo);
-function demoResults(q) {
-  return demoCards.filter(p => (activeSpec === 'Все' || (activeSpec === 'Клиники' ? p.org : activeSpec === p.spec)) &&
-    (!q || matches(q, fold([p.name,p.city,p.specialty,p.org ? 'Клиника Медцентр' : 'Врач'].join(' ')))));
-}
-function appendDemo(rows) {
-  const parent = $id('doctorList');
-  const fragment = document.createDocumentFragment();
-  for (const p of rows) {
-    const card = document.createElement('details');
-    card.className = 'glass';
-    card.style.cssText = 'border-radius:24px;overflow:hidden';
-    const summary = document.createElement('summary');
-    summary.className = 'doc';
-    summary.style.cursor = 'pointer';
-    const avatar = document.createElement('span');
-    avatar.className = 'doc-ava';
-    const image = new Image();
-    image.loading = 'lazy'; image.alt = ''; image.src = 'data:image/jpeg;base64,' + p.img;
-    avatar.append(image);
-    const info = document.createElement('span');
-    info.className = 'doc-info';
-    const line = (tag, text) => { const el = document.createElement(tag); el.textContent = text; return el; };
-    info.append(line('b',p.name),line('small',[p.specialty,p.city].filter(Boolean).join(' · ')),line('small','Демо · Только просмотр'));
-    summary.append(avatar,info);
-    const detail = document.createElement('div');
-    detail.style.cssText = 'padding:0 18px 16px;font-size:14px;line-height:1.5';
-    detail.append(line('p',p.bio),line('p',p.org ? p.hours : 'Стаж (лет) - ' + p.years));
-    if (p.org) for (const doctor of demoCards.filter(d => d.clinic === p.id)) detail.append(line('div',doctor.specialty + ' · ' + doctor.name));
-    card.append(summary,detail); fragment.append(card);
-  }
-  parent.append(fragment);
-}
-const rebuildSpecs = () => { specs.length = 0; specs.push('Все', 'Клиники', ...[...new Set(DOCS.concat(demoCards).filter(d => !d.org).flatMap(specsOf))].sort((a, b) => a.localeCompare(b, 'ru'))); if (!specs.includes(activeSpec)) activeSpec = 'Все'; };
+const rebuildSpecs = () => { specs.length = 0; specs.push('Все', 'Клиники', ...[...new Set(DOCS.filter(d => !d.org).flatMap(specsOf))].sort((a, b) => a.localeCompare(b, 'ru'))); if (!specs.includes(activeSpec)) activeSpec = 'Все'; };
 let activeSpec = 'Все';
 const chipsEl = $id('specChips');
 const input = $id('searchInput');
@@ -345,8 +290,7 @@ function renderDoctors() {
   const list = DOCS.filter(d =>
     (activeSpec === 'Все' || (activeSpec === 'Клиники' ? d.org : hasSpec(d, activeSpec))) &&
     (!q || matches(q, findable(d))));
-  const demo = demoResults(q), total = list.length + demo.length;
-  $id('searchCount').textContent = total ? `Найдено: ${total}` : '';
+  $id('searchCount').textContent = list.length ? `Найдено: ${list.length}` : '';
   $id('searchClear').style.visibility = input.value ? 'visible' : 'hidden';
   // Аккаунт, найденный по точному нику: по нажатию — переписка. У пациента (и врача без страницы) только ник и фото,
   // первое сообщение станет запросом. Врач или медцентр, который уже есть в списке выше, второй раз не показывается.
@@ -361,16 +305,15 @@ function renderDoctors() {
     <button class="doc glass" data-action="profile" data-doc="${d.id}">
       <span class="doc-ava${d.online ? ' has-dot' : ''}">${avaHTML(d)}${d.online ? '<i class="dot-online"></i>' : ''}</span>
       <span class="doc-info">
-        <b><span>${d.org ? d.full : d.short}</span> ${badgeOf(d)}${d.me ? '<i class="me-tag">Это вы</i>' : ''}</b>
+        <b>${d.demo ? nameTag(d) : `<span>${d.org ? d.full : d.short}</span>`} ${badgeOf(d)}${d.me ? '<i class="me-tag">Это вы</i>' : ''}</b>
         ${d.nick ? `<small class="nick">@${d.nick}</small>` : ''}
         <small>${subOf(d)}${d.org || !d.city ? '' : ' · ' + d.city}</small>
         <span class="doc-rate">${d.reviews ? `<em>★ ${d.rating.toFixed(1)}</em> · ${d.reviews.toLocaleString('en-US')} ${revWord(d.reviews)}` : 'Отзывов пока нет'}</span>
       </span>
       ${icon('chev', 'row-chev')}
     </button>`).join('')
-    : hit || DOCS.length || demoCards.length || q ? ''   // ничего не нашли — пусто, без плашки
+    : hit || DOCS.length || q ? ''   // ничего не нашли — пусто, без плашки
     : `<div class="empty glass"><b>Пока здесь пусто</b><small>Врачи и медцентры появятся, как только подключатся к HealKap</small></div>`);
-  if (demo.length) appendDemo(demo);
 }
 // Поиск пациента по нику: только точное совпадение, только для пациентов с входом через сервер.
 let nickHit = null, nickQ = '', nickT = 0;
@@ -463,7 +406,7 @@ function renderStaff() {
     <article class="review cdoc glass">
       <div class="review-head" data-action="profile" data-doc="${d.id}">
         <span class="ava">${avaHTML(d)}</span>
-        <span class="who"><b>${d.short} ${badgeOf(d)}</b><small>${icon('shield')} ${[d.spec, d.city, d.exp && `стаж ${d.exp} ${yrs(d.exp)}`].filter(Boolean).join(', ')}</small></span>
+        <span class="who"><b>${nameTag(d)} ${badgeOf(d)}</b><small>${icon('shield')} ${[d.spec, d.city, d.exp && `стаж ${d.exp} ${yrs(d.exp)}`].filter(Boolean).join(', ')}</small></span>
         <button class="more" aria-label="Ещё">${icon('more')}</button>
       </div>
       <div class="review-foot">
@@ -500,7 +443,7 @@ function fillProfile(d) {
   $id('pAvatar').innerHTML = avaHTML(d) + (d.online ? '<i class="dot-online"></i>' : '');
   // Имя переносится по словам, а галочка «приклеена» к последнему слову — не уезжает к краю экрана.
   const pb = $id('pBadge'), nm = $id('pName'); nm.parentNode.appendChild(pb);
-  const words = String(d.full).trim().split(/\s+/), last = words.pop();   // уже экранировано при загрузке справочника
+  const words = d.demo ? [d.full.replace(/ · Демо$/, '')] : String(d.full).trim().split(/\s+/), last = d.demo ? '<i class="me-tag">Демо</i>' : words.pop();   // уже экранировано при загрузке справочника
   nm.innerHTML = (words.length ? words.join(' ') + ' ' : '') + `<span class="nm-last">${last}</span>`;
   nm.querySelector('.nm-last').appendChild(pb);
   $id('pBadge').innerHTML = tickOf(d) && `<use href="#i-verified-${tickOf(d)}"/>`;
@@ -569,7 +512,7 @@ function fillProfile(d) {
       // Место работы — клиники, к которым врач привязан; нажатие открывает страницу клиники. Нет привязки — блока нет.
       (work.length ? psec('Место работы', work.map(c => `<button class="doc glass" data-action="profile" data-doc="${c.id}">
         <span class="doc-ava">${avaHTML(c)}</span>
-        <span class="doc-info"><b><span>${c.full}</span> ${badgeOf(c)}</b><small>${subOf(c)}</small>
+        <span class="doc-info"><b>${c.demo ? nameTag(c) : `<span>${c.full}</span>`} ${badgeOf(c)}</b><small>${subOf(c)}</small>
           <span class="doc-rate">${c.reviews ? `<em>★ ${c.rating.toFixed(1)}</em> · ${c.reviews.toLocaleString('en-US')} ${revWord(c.reviews)}` : 'Отзывов пока нет'}</span></span>
         ${icon('chev', 'row-chev')}
       </button>`).join('')) : '') +
@@ -918,7 +861,7 @@ function renderMarket() {
       <div class="p-media">
         <img src="${pImg(p)}" alt="${pEsc(p.title)}" loading="lazy">
         <div class="p-head" ${sellerAttrs(s)}>
-          <span class="ava">${avaHTML(s)}</span><b>${s.short}</b>${badgeOf(s)}
+          <span class="ava">${avaHTML(s)}</span><b>${nameTag(s, s.short)}</b>${badgeOf(s)}
         </div>
         ${p.oldPrice ? `<span class="p-sale">−${Math.round((1 - p.price / p.oldPrice) * 100)}%</span>` : p.kind === 'checkup' ? '<span class="p-sale p-kind">Чекап</span>' : ''}
       </div>
@@ -1072,82 +1015,137 @@ document.querySelectorAll('.scroll > .topbar').forEach(tb => {
   vv.addEventListener('resize', () => { apply(); if (isField(document.activeElement)) watch(); }); vv.addEventListener('scroll', apply);
 })();
 
-/* Бегущие капсулы: ряд едет сам и повторяется без шва. Медцентры и товары плывут влево, врачи вправо. */
+/* Бегущие капсулы: ряды едут сами и повторяются без шва. Скорость, плавность и движение за пальцем как в двух записях
+   владельца от 29.12.2026.
+   Медленный ход ведёт браузер через Web Animations, без пересчёта каждый кадр. Палец ведёт свой ряд один к одному, соседние
+   сцеплены с ним, как шестерёнки: каждый следующий едет в обратную сторону с долей GEAR. Отпустили: скорость плавно гаснет
+   и сама переходит в медленный ход туда, куда толкнули. Кадры считаются только в эти секунды.
+   Прокруткой (scrollLeft) ряд не двигаем: Safari округляет её до целой точки, и медленный ряд шёл бы рывками. */
 (function(){
-  const ids=['stories','storiesDoc','chips','chipsDoc','marketStories'];
-  const SPEED=36; // px/сек
-  const st=[];
-  ids.forEach(id=>{
-    const el=document.getElementById(id); if(!el) return;
-    const s={el,pos:0,dir:id.endsWith('Doc')?-1:1,paused:false,loop:0,busy:false};
-    st.push(s);
+  const GROUPS=[{stories:8,storiesDoc:-20/3},{chips:8,chipsDoc:-20/3},{marketStories:10}];   // точек в секунду, минус это вправо
+  const GEAR=-.35, FADE=.45, PUSH=20, SLOP=4;   // доля соседа; за сколько секунд гаснет толчок; слабее PUSH направление не меняет; сдвиг пальца, с которого это уже не нажатие
+  const calm=matchMedia('(prefers-reduced-motion: reduce)');   // «Уменьшение движения»: сами ряды стоят, листают их пальцем
+  const at=x=>`translate3d(${-x}px,0,0)`;
+  const all=[];
+
+  function makeRow(id,speed,group){
+    const el=document.getElementById(id); if(!el) return null;
+    let track=null, anim=null, n=0, loop=0, end=0, width=0, pad=0, x=0;   // x: сколько точек ряда уехало за левый край; pad: отступ слева, на широком экране под ним меню
+    const r={el,speed:Math.abs(speed),dir:Math.sign(speed),v:0,seen:false};
+    const place=()=>anim?pad+(anim.effect.getComputedTiming().progress||0)*loop:x;
+    const set=v=>{x=v; if(track) track.style.transform=x||loop?at(x):''};
+    // По кругу место держим не меньше отступа: иначе на стыке слева пусто.
+    const put=v=>set(loop?pad+((v-pad)%loop+loop)%loop:Math.min(end,Math.max(0,v)));
+    r.stop=()=>{if(anim){const v=place();anim.cancel();anim=null;put(v)}};
+    r.move=d=>put(x+d);
+    r.run=()=>{   // медленный ход
+      if(!loop) return;
+      if(anim){ if(anim.playState!=='running') anim.play(); return; }
+      const time=loop/r.speed*1000, left=r.dir>0;
+      anim=track.animate([{transform:at(pad)},{transform:at(pad+loop)}],{duration:time,iterations:Infinity,direction:left?'normal':'reverse'});
+      const done=((x-pad)%loop+loop)%loop; anim.currentTime=(left?done:loop-done)/loop*time;
+    };
+    r.pause=()=>{if(anim&&anim.playState==='running') anim.pause()};
+    // Раз в 10 секунд отдаём браузеру текущее место: по нему он готовит капсулы, которые скоро выедут.
+    r.mark=()=>{if(anim&&anim.playState==='running') track.style.transform=at(place())};
+    // С клавиатуры капсула может быть за краем: подводим ряд к ней.
+    r.show=b=>{ const o=b.offsetLeft-track.firstElementChild.offsetLeft; el.scrollLeft=0; if(o<x||o+b.offsetWidth>x+width-pad-14) set(o); };
     function build(){
-      s.busy=true;
-      el.querySelectorAll('[data-clone]').forEach(n=>n.remove());
-      const orig=[...el.children];
-      s.n=orig.length; s.loop=0;
-      if(orig.length>1){
-        orig.forEach(n=>{const c=n.cloneNode(true);c.setAttribute('data-clone','1');c.setAttribute('aria-hidden','true');el.appendChild(c)});
-        const gap=parseFloat(getComputedStyle(el).columnGap)||0;
-        const last=orig[orig.length-1];
-        s.loop=last.offsetLeft+last.offsetWidth+gap-orig[0].offsetLeft;
-        if(s.loop<=el.clientWidth){ // слишком короткий ряд — не зацикливаем
-          el.querySelectorAll('[data-clone]').forEach(n=>n.remove()); s.loop=0;
-        }
+      const was=place(), fresh=!track||track.parentNode!==el||el.children.length!==1;
+      if(fresh){
+        if(anim){anim.cancel();anim=null} x=was; track=null; loop=0; ro.disconnect(); ro.observe(el);
+        const kids=[...el.children]; if(!(n=kids.length)) return;
+        track=document.createElement('div'); track.className='s-track'; track.append(...kids); el.append(track);
+        kids.forEach(k=>ro.observe(k));
       }
-      orig.forEach(n=>ro.observe(n));
-      setTimeout(()=>{s.busy=false},0);
+      if(!el.clientWidth) return;   // экран скрыт, мерить нечего: размер придёт, когда его откроют
+      const orig=[...track.children].slice(0,n), last=orig[n-1], full=last.offsetLeft+last.offsetWidth-orig[0].offsetLeft;
+      let len=n>1?full+(parseFloat(getComputedStyle(el).columnGap)||0):0;
+      if(full<=el.clientWidth) len=0;   // слишком короткий ряд не зацикливаем: одинаковых капсул рядом нет
+      if(!fresh&&len===loop&&width===el.clientWidth) return;
+      if(anim){anim.cancel();anim=null}
+      track.querySelectorAll('[data-clone]').forEach(k=>k.remove());
+      if(len) track.append(...orig.map(k=>{const c=k.cloneNode(true);c.setAttribute('data-clone','1');c.setAttribute('aria-hidden','true');c.tabIndex=-1;return c}));
+      width=el.clientWidth; pad=parseFloat(getComputedStyle(el).paddingLeft)||0; loop=len; end=Math.max(0,full+pad+14-width); put(was); group.sync();
     }
     // Ширина у капсул разная: после перевода, загрузки шрифта и поворота экрана длину ряда меряем заново.
-    const ro=new ResizeObserver(()=>build());
-    ro.observe(el);
-    new MutationObserver(()=>{ if(!s.busy){ ro.disconnect(); ro.observe(el); build(); if(s.paused) go(900); } }).observe(el,{childList:true});
+    const ro=new ResizeObserver(build);
+    new MutationObserver(()=>{ if(el.children.length!==(track?1:0)||el.firstElementChild!==track) build(); }).observe(el,{childList:true});
     el.addEventListener('click',e=>{
-      const c=e.target.closest('[data-clone]'); if(!c||e.__fwd) return;
-      const idx=[...el.children].indexOf(c)%s.n, o=el.children[idx];
+      if(group.eaten&&e.detail){e.stopPropagation();e.preventDefault();return}   // это было листание, а не нажатие
+      const c=e.target.closest('[data-clone]'); if(!c) return;
+      const o=track.children[[...track.children].indexOf(c)%n];
       if(o){e.stopPropagation(); o.click();}
     },true);
-    const stop=()=>{s.paused=true;clearTimeout(s.t)};
-    const go=(d)=>{clearTimeout(s.t);s.t=setTimeout(()=>{if(el.offsetParent)s.pos=el.scrollLeft;s.paused=false},d)};
-    el.addEventListener('touchstart',stop,{passive:true});
-    el.addEventListener('touchend',()=>go(900),{passive:true});
-    el.addEventListener('touchcancel',()=>go(900),{passive:true});
-    el.addEventListener('wheel',()=>{stop();go(900)},{passive:true});
-    // Только настоящая мышь: iPhone после касания тоже присылает mouseenter, а mouseleave нет, и ряд вставал навсегда.
-    el.addEventListener('pointerenter',e=>{if(e.pointerType==='mouse')stop()});
-    el.addEventListener('pointerleave',e=>{if(e.pointerType==='mouse')go(300)});
-    build();
-    // на случай, если рендер был позже
-    setTimeout(()=>{if(!el.querySelector('[data-clone]'))build()},800);
-  });
-  // Вернулись на экран: пауза от прошлого касания снята, ряд едет с того же места.
-  addEventListener('screen',()=>st.forEach(s=>{clearTimeout(s.t);s.paused=false}));
-  const calm=matchMedia('(prefers-reduced-motion: reduce)');   // «Уменьшение движения»: лента стоит, листают её пальцем
-  let last=performance.now();
-  function tick(now){
-    const dt=Math.min(.05,(now-last)/1000);last=now;
-    for(const s of st){
-      const el=s.el;
-      if(!el.offsetParent||s.busy||!el.closest('.screen.active')) continue;   // лента на скрытом экране стоит
-      if(s.paused){ // во время ручной прокрутки держим бесшовность
-        if(s.loop&&el.scrollLeft>=s.loop) el.scrollLeft-=s.loop;
-        else if(s.loop&&s.dir<0&&el.scrollLeft<=0) el.scrollLeft=s.loop;
-        continue;
-      }
-      if(!s.loop) continue;   // ряд короче экрана стоит: одинаковых капсул рядом нет
-      s.pos=(s.pos+dt*SPEED*s.dir+s.loop)%s.loop;
-      el.scrollLeft=s.pos;
-    }
-    // Цикл кадров крутится, только пока лента на экране и приложение открыто. Иначе он стоял бы всегда
-    // (60 раз в секунду на любом экране), съедая процессор и батарею. Проверяем раз в полсекунды без кадров.
-    if (document.hidden || calm.matches || !st.some(s => s.el.offsetParent && s.el.closest('.screen.active') && s.loop)) { running = false; idle(); return; }
-    requestAnimationFrame(tick);
+    // Экранный диктор и поиск по странице сами прокручивают ряд к капсуле: переводим прокрутку в сдвиг.
+    el.addEventListener('scroll',()=>{const d=el.scrollLeft; if(!d) return; group.halt(); el.scrollLeft=0; if(group.focus) return; put(x+d); if(!group.drag) group.coast(r,0);},{passive:true});
+    r.start=()=>{ro.observe(el);build()};
+    return r;
   }
-  let running = false, wait = 0;
-  function idle() { clearTimeout(wait); wait = setTimeout(start, 500); }
-  function start() { if (running) return; if (document.hidden || calm.matches) return idle(); running = true; last = performance.now(); requestAnimationFrame(tick); }
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) start(); });
-  start();
+
+  for(const ids of GROUPS){
+    const g={drag:null,eaten:false,focus:false}, rows=[]; let raf=0, wheel=0, hover=false;
+    const far=(a,b)=>GEAR**Math.abs(rows.indexOf(a)-rows.indexOf(b));
+    const push=(lead,d)=>rows.forEach(r=>{ if(r===lead) r.move(d); else if(!calm.matches) r.move(d*far(r,lead)); });
+    // Едет, только пока ряд на экране и приложение открыто.
+    g.sync=()=>{
+      if(raf||g.drag||wheel) return;
+      rows.forEach(r=>{ if(!hover&&!g.focus&&r.seen&&!document.hidden&&!calm.matches&&r.el.closest('.screen.active')) r.run(); else r.pause(); });
+    };
+    g.halt=()=>{cancelAnimationFrame(raf);raf=0;clearTimeout(wheel);wheel=0;rows.forEach(r=>r.stop())};
+    // Отпустили ряд lead со скоростью v: она гаснет до медленного хода.
+    g.coast=(lead,v)=>{
+      g.halt();
+      rows.forEach(r=>{ const k=far(r,lead); if(Math.abs(v)>=PUSH) r.dir=Math.sign(v*k); r.v=r===lead?v:calm.matches?0:v*k; });
+      let last=performance.now();
+      const step=now=>{
+        const dt=Math.min(.1,Math.max(0,now-last)/1000), e=Math.exp(-dt/FADE); last=now; raf=0;
+        let more=false;
+        rows.forEach(r=>{ const goal=calm.matches||hover||g.focus?0:r.dir*r.speed, d=r.v-goal; r.move(goal*dt+d*FADE*(1-e)); r.v=goal+d*e; if(Math.abs(d*e)>.5) more=true; });
+        if(more) raf=requestAnimationFrame(step); else g.sync();
+      };
+      raf=requestAnimationFrame(step);
+    };
+    const reset=()=>{g.halt();g.drag=null;hover=g.focus=false;g.sync()};
+    for(const id in ids){
+      const r=makeRow(id,ids[id],g); if(!r) continue; rows.push(r); const el=r.el;
+      el.addEventListener('pointerdown',e=>{
+        if(e.pointerType==='mouse'||!e.isPrimary) return;
+        g.eaten=!!raf&&Math.abs(r.v)>60;   // ряд ещё летит от толчка: касание его только останавливает
+        g.halt(); g.drag={id:e.pointerId,row:r,x:e.clientX,from:e.clientX,on:false,way:[[e.timeStamp,e.clientX]]};
+      });
+      el.addEventListener('pointermove',e=>{
+        const d=g.drag; if(!d||d.id!==e.pointerId||d.row!==r) return;
+        d.way.push([e.timeStamp,e.clientX]); while(d.way.length>2&&e.timeStamp-d.way[0][0]>100) d.way.shift();
+        if(!d.on){ if(Math.abs(e.clientX-d.from)<SLOP) return; d.on=g.eaten=true; d.x=e.clientX; return; }
+        push(r,d.x-e.clientX); d.x=e.clientX;
+      });
+      const up=e=>{
+        const d=g.drag; if(!d||d.id!==e.pointerId||d.row!==r) return; g.drag=null;
+        const a=d.way[0], b=d.way[d.way.length-1], t=b[0]-a[0];
+        g.coast(r,d.on&&t>0&&e.timeStamp-b[0]<80?(a[1]-b[1])/t*1000:0);   // палец замер перед тем, как отпустить: толчка нет
+      };
+      addEventListener('pointerup',up,true); addEventListener('pointercancel',up,true);   // ряд могли перерисовать под пальцем
+      // Мышь над рядом: ряды стоят, чтобы успеть нажать. Касание тоже присылает pointerenter, поэтому смотрим на тип.
+      el.addEventListener('pointerenter',e=>{if(e.pointerType==='mouse'){hover=true;if(!raf)g.halt()}});
+      el.addEventListener('pointerleave',e=>{if(e.pointerType==='mouse'&&hover){hover=false;g.coast(r,0)}});
+      el.addEventListener('wheel',e=>{
+        const d=(e.shiftKey&&!e.deltaX?e.deltaY:e.deltaX)*(e.deltaMode===1?16:1); if(!d||!e.shiftKey&&Math.abs(d)<=Math.abs(e.deltaY)) return;   // вниз и вверх листается страница
+        e.preventDefault(); g.halt(); push(r,d);
+        wheel=setTimeout(()=>{wheel=0;const s=Math.sign(d);rows.forEach(q=>q.dir=s*Math.sign(far(q,r)));g.coast(r,0)},150);
+      },{passive:false});
+      el.addEventListener('focusin',e=>{ const b=e.target.closest('.story'); if(!b||b.dataset.clone||!b.matches(':focus-visible')) return; g.focus=true; g.halt(); r.show(b); });
+      el.addEventListener('focusout',()=>{if(g.focus){g.focus=false;g.coast(r,0)}});
+      new IntersectionObserver(es=>{r.seen=es[es.length-1].isIntersecting;g.sync()}).observe(el);
+    }
+    rows.forEach(r=>r.start());
+    all.push({sync:g.sync,reset,rows});
+  }
+  // Вернулись на экран: пауза от прошлого касания снята, ряд едет с того же места.
+  addEventListener('screen',()=>all.forEach(g=>g.reset()));
+  document.addEventListener('visibilitychange',()=>all.forEach(g=>g.sync()));
+  if(calm.addEventListener) calm.addEventListener('change',()=>all.forEach(g=>g.sync()));
+  setInterval(()=>{if(!document.hidden) all.forEach(g=>g.rows.forEach(r=>r.mark()))},10000);
 })();
 
 /* ползунок переключателей теперь в slide.js (общий с панелью); здесь только запасная заглушка */
