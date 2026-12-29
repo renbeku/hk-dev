@@ -1087,24 +1087,26 @@ document.querySelectorAll('.scroll > .topbar').forEach(tb => {
 
   function makeRow(id,speed,group){
     const el=document.getElementById(id); if(!el) return null;
-    let track=null, anim=null, n=0, loop=0, end=0, width=0, x=0;   // x: сколько точек ряда уехало за левый край
+    let track=null, anim=null, n=0, loop=0, end=0, width=0, pad=0, x=0;   // x: сколько точек ряда уехало за левый край; pad: отступ слева, на широком экране под ним меню
     const r={el,speed:Math.abs(speed),dir:Math.sign(speed),v:0,seen:false};
-    const place=()=>anim?(anim.effect.getComputedTiming().progress||0)*loop:x;
-    const put=v=>{x=loop?(v%loop+loop)%loop:Math.min(end,Math.max(0,v)); if(track) track.style.transform=x||loop?at(x):''};
+    const place=()=>anim?pad+(anim.effect.getComputedTiming().progress||0)*loop:x;
+    const set=v=>{x=v; if(track) track.style.transform=x||loop?at(x):''};
+    // По кругу место держим не меньше отступа: иначе на стыке слева пусто.
+    const put=v=>set(loop?pad+((v-pad)%loop+loop)%loop:Math.min(end,Math.max(0,v)));
     r.stop=()=>{if(anim){const v=place();anim.cancel();anim=null;put(v)}};
     r.move=d=>put(x+d);
     r.run=()=>{   // медленный ход
       if(!loop) return;
       if(anim){ if(anim.playState!=='running') anim.play(); return; }
       const time=loop/r.speed*1000, left=r.dir>0;
-      anim=track.animate([{transform:at(0)},{transform:at(loop)}],{duration:time,iterations:Infinity,direction:left?'normal':'reverse'});
-      anim.currentTime=(left?x:loop-x)/loop*time;
+      anim=track.animate([{transform:at(pad)},{transform:at(pad+loop)}],{duration:time,iterations:Infinity,direction:left?'normal':'reverse'});
+      const done=((x-pad)%loop+loop)%loop; anim.currentTime=(left?done:loop-done)/loop*time;
     };
     r.pause=()=>{if(anim&&anim.playState==='running') anim.pause()};
     // Раз в 10 секунд отдаём браузеру текущее место: по нему он готовит капсулы, которые скоро выедут.
     r.mark=()=>{if(anim&&anim.playState==='running') track.style.transform=at(place())};
     // С клавиатуры капсула может быть за краем: подводим ряд к ней.
-    r.show=b=>{ const o=b.offsetLeft-track.firstElementChild.offsetLeft; el.scrollLeft=0; if(o<x||o+b.offsetWidth>x+width-28) put(o); };
+    r.show=b=>{ const o=b.offsetLeft-track.firstElementChild.offsetLeft; el.scrollLeft=0; if(o<x||o+b.offsetWidth>x+width-pad-14) set(o); };
     function build(){
       const was=place(), fresh=!track||track.parentNode!==el||el.children.length!==1;
       if(fresh){
@@ -1116,12 +1118,12 @@ document.querySelectorAll('.scroll > .topbar').forEach(tb => {
       if(!el.clientWidth) return;   // экран скрыт, мерить нечего: размер придёт, когда его откроют
       const orig=[...track.children].slice(0,n), last=orig[n-1], full=last.offsetLeft+last.offsetWidth-orig[0].offsetLeft;
       let len=n>1?full+(parseFloat(getComputedStyle(el).columnGap)||0):0;
-      if(len<=el.clientWidth) len=0;   // слишком короткий ряд не зацикливаем: одинаковых капсул рядом нет
+      if(full<=el.clientWidth) len=0;   // слишком короткий ряд не зацикливаем: одинаковых капсул рядом нет
       if(!fresh&&len===loop&&width===el.clientWidth) return;
       if(anim){anim.cancel();anim=null}
       track.querySelectorAll('[data-clone]').forEach(k=>k.remove());
       if(len) track.append(...orig.map(k=>{const c=k.cloneNode(true);c.setAttribute('data-clone','1');c.setAttribute('aria-hidden','true');c.tabIndex=-1;return c}));
-      width=el.clientWidth; loop=len; end=Math.max(0,full+28-width); put(was); group.sync();
+      width=el.clientWidth; pad=parseFloat(getComputedStyle(el).paddingLeft)||0; loop=len; end=Math.max(0,full+pad+14-width); put(was); group.sync();
     }
     // Ширина у капсул разная: после перевода, загрузки шрифта и поворота экрана длину ряда меряем заново.
     const ro=new ResizeObserver(build);
@@ -1133,19 +1135,19 @@ document.querySelectorAll('.scroll > .topbar').forEach(tb => {
       if(o){e.stopPropagation(); o.click();}
     },true);
     // Экранный диктор и поиск по странице сами прокручивают ряд к капсуле: переводим прокрутку в сдвиг.
-    el.addEventListener('scroll',()=>{const d=el.scrollLeft; if(!d) return; group.halt(); el.scrollLeft=0; put(x+d); if(!group.drag) group.coast(r,0);},{passive:true});
+    el.addEventListener('scroll',()=>{const d=el.scrollLeft; if(!d) return; group.halt(); el.scrollLeft=0; if(group.focus) return; put(x+d); if(!group.drag) group.coast(r,0);},{passive:true});
     r.start=()=>{ro.observe(el);build()};
     return r;
   }
 
   for(const ids of GROUPS){
-    const g={drag:null,eaten:false}, rows=[]; let raf=0, wheel=0, hover=false, focus=false;
+    const g={drag:null,eaten:false,focus:false}, rows=[]; let raf=0, wheel=0, hover=false;
     const far=(a,b)=>GEAR**Math.abs(rows.indexOf(a)-rows.indexOf(b));
     const push=(lead,d)=>rows.forEach(r=>{ if(r===lead) r.move(d); else if(!calm.matches) r.move(d*far(r,lead)); });
     // Едет, только пока ряд на экране и приложение открыто.
     g.sync=()=>{
       if(raf||g.drag||wheel) return;
-      rows.forEach(r=>{ if(!hover&&!focus&&r.seen&&!document.hidden&&!calm.matches&&r.el.closest('.screen.active')) r.run(); else r.pause(); });
+      rows.forEach(r=>{ if(!hover&&!g.focus&&r.seen&&!document.hidden&&!calm.matches&&r.el.closest('.screen.active')) r.run(); else r.pause(); });
     };
     g.halt=()=>{cancelAnimationFrame(raf);raf=0;clearTimeout(wheel);wheel=0;rows.forEach(r=>r.stop())};
     // Отпустили ряд lead со скоростью v: она гаснет до медленного хода.
@@ -1156,12 +1158,12 @@ document.querySelectorAll('.scroll > .topbar').forEach(tb => {
       const step=now=>{
         const dt=Math.min(.1,Math.max(0,now-last)/1000), e=Math.exp(-dt/FADE); last=now; raf=0;
         let more=false;
-        rows.forEach(r=>{ const goal=calm.matches||hover||focus?0:r.dir*r.speed, d=r.v-goal; r.move(goal*dt+d*FADE*(1-e)); r.v=goal+d*e; if(Math.abs(d*e)>.5) more=true; });
+        rows.forEach(r=>{ const goal=calm.matches||hover||g.focus?0:r.dir*r.speed, d=r.v-goal; r.move(goal*dt+d*FADE*(1-e)); r.v=goal+d*e; if(Math.abs(d*e)>.5) more=true; });
         if(more) raf=requestAnimationFrame(step); else g.sync();
       };
       raf=requestAnimationFrame(step);
     };
-    const reset=()=>{g.halt();g.drag=null;hover=focus=false;g.sync()};
+    const reset=()=>{g.halt();g.drag=null;hover=g.focus=false;g.sync()};
     for(const id in ids){
       const r=makeRow(id,ids[id],g); if(!r) continue; rows.push(r); const el=r.el;
       el.addEventListener('pointerdown',e=>{
@@ -1189,8 +1191,8 @@ document.querySelectorAll('.scroll > .topbar').forEach(tb => {
         e.preventDefault(); g.halt(); push(r,d);
         wheel=setTimeout(()=>{wheel=0;const s=Math.sign(d);rows.forEach(q=>q.dir=s*Math.sign(far(q,r)));g.coast(r,0)},150);
       },{passive:false});
-      el.addEventListener('focusin',e=>{ const b=e.target.closest('.story'); if(!b||b.dataset.clone||!b.matches(':focus-visible')) return; focus=true; g.halt(); r.show(b); });
-      el.addEventListener('focusout',()=>{if(focus){focus=false;g.coast(r,0)}});
+      el.addEventListener('focusin',e=>{ const b=e.target.closest('.story'); if(!b||b.dataset.clone||!b.matches(':focus-visible')) return; g.focus=true; g.halt(); r.show(b); });
+      el.addEventListener('focusout',()=>{if(g.focus){g.focus=false;g.coast(r,0)}});
       new IntersectionObserver(es=>{r.seen=es[es.length-1].isIntersecting;g.sync()}).observe(el);
     }
     rows.forEach(r=>r.start());
