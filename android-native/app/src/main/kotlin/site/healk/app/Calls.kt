@@ -64,6 +64,8 @@ object Calls {
     var now by mutableStateOf<Call?>(null); private set
     var phase by mutableStateOf(Phase.OVER); private set
     var note by mutableStateOf(""); private set
+    /** Учреждение не ответило: его телефоны (название филиала и номер). Экран остаётся, пока его не закроют. */
+    var phones by mutableStateOf(listOf<Pair<String, String>>()); private set
     var seconds by mutableIntStateOf(0); private set
     var muted by mutableStateOf(false); private set
     var camera by mutableStateOf(false); private set
@@ -100,7 +102,7 @@ object Calls {
                 if (now !== c) { runCatching { Hk.api.post("/app/calls/${r.text("id")}/end", obj("reason" to "cancelled")) }; return@launch0 }
                 id = r.text("id"); watch(r.int("ringSeconds") ?: 60)
             } catch (e: kotlinx.coroutines.CancellationException) { throw e }
-            catch (e: HkError) { if (now === c) over(errText(e)) }
+            catch (e: HkError) { if (now === c) over(if (e.code in listOf("busy", "nobody")) tr(ENDS[if (e.code == "busy") "busy" else "missed"]!!) else errText(e), e.data) }
             catch (_: Exception) { if (now === c) over(tr("Не удалось соединиться")) }
         }
     }
@@ -135,7 +137,7 @@ object Calls {
     /* ---------- общее ---------- */
 
     private fun begin(c: Call, p: Phase, text: String) {
-        now = c; phase = p; note = tr(text); seconds = 0; muted = false; camera = false; front = true; speaker = c.video; taken = false; answered = false; id = null; remote = null; local = null; remoteOn = false; gathered = CompletableDeferred()
+        now = c; phase = p; phones = emptyList(); note = tr(text); seconds = 0; muted = false; camera = false; front = true; speaker = c.video; taken = false; answered = false; id = null; remote = null; local = null; remoteOn = false; gathered = CompletableDeferred()
         if (!c.incoming) CallService.start()
     }
 
@@ -147,12 +149,16 @@ object Calls {
                 val s = try { Hk.api.get(url()) } catch (e: HkError) { if (e.status == 404) { over(tr("Звонок завершён")); return@launch0 } else continue }
                 if (now !== c || c == null) return@launch0
                 when (s.str("status")) {
-                    "ended" -> { over(if (s.str("endReason") == "missed" && c.incoming) tr("Пропущенный звонок") else tr(ENDS[s.str("endReason")] ?: "Звонок завершён")); return@launch0 }
+                    "ended" -> { over(if (s.str("endReason") == "missed" && c.incoming) tr("Пропущенный звонок") else tr(ENDS[s.str("endReason")] ?: "Звонок завершён"), s); return@launch0 }
                     "active" -> if (c.incoming && !taken) { over(tr("Ответили на другом устройстве")); return@launch0 } else if (!c.incoming && !answered && s.str("answer") != null) {
                         answered = true; Sounds.stop(); phase = Phase.LINK; note = tr("Соединение…")
                         try { pc?.setRemote(SessionDescription(SessionDescription.Type.ANSWER, s.text("answer"))) } catch (_: Exception) { hangup("failed"); return@launch0 }
                     }
-                    else -> if (System.currentTimeMillis() - from > ring * 1000L + 1500) { if (!c.incoming) runCatching { Hk.api.post(url("/end"), obj("reason" to "cancelled")) }; over(tr(if (c.incoming) "Пропущенный звонок" else "Нет ответа")); return@launch0 }
+                    else -> if (System.currentTimeMillis() - from > ring * 1000L + 1500) {
+                        // Учреждение не ответило: сервер подскажет его телефон.
+                        val r = if (c.incoming) null else runCatching { Hk.api.post(url("/end"), obj("reason" to "cancelled")); Hk.api.get(url()) }.getOrNull()
+                        if (now === c) over(tr(if (c.incoming) "Пропущенный звонок" else "Нет ответа"), r); return@launch0
+                    }
                 }
             }
         }
@@ -172,14 +178,16 @@ object Calls {
         over(tr(if (why != null) ENDS[why]!! else "Звонок завершён"))
     }
 
-    private fun over(text: String) {
+    fun close() { if (phase == Phase.OVER) { now = null; phones = emptyList() } }
+
+    private fun over(text: String, from: JsonElement? = null) {
         val c = now ?: return; if (phase == Phase.OVER) return
-        phase = Phase.OVER; note = text; answerSoon = false; Sounds.stop(); poll?.cancel(); clock?.cancel(); CallNotes.clear(); CallService.stop()
+        phase = Phase.OVER; note = text; phones = from.list("phones").map { it.text("name") to it.text("phone") }; answerSoon = false; Sounds.stop(); poll?.cancel(); clock?.cancel(); CallNotes.clear(); CallService.stop()
         local = null; remote = null; channel = null
         runCatching { capturer?.stopCapture() }; capturer?.dispose(); capturer = null
         pc?.dispose(); pc = null; source?.dispose(); source = null; helper?.dispose(); helper = null; audio?.dispose(); audio = null; factory?.dispose(); factory = null
         am.mode = AudioManager.MODE_NORMAL; if (Build.VERSION.SDK_INT >= 31) am.clearCommunicationDevice() else @Suppress("DEPRECATION") { am.isSpeakerphoneOn = false }
-        Hk.go { delay(1300); if (now === c) now = null; Hk.chats.refresh(); Hk.chats.poll() }
+        Hk.go { delay(1300); if (now === c && phones.isEmpty()) now = null; Hk.chats.refresh(); Hk.chats.poll() }
     }
 
     /* ---------- WebRTC ---------- */

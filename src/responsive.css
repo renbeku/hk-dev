@@ -2765,3 +2765,10 @@ html:not(#_x1) .rz-big p{font-size:15PX;line-height:21PX;color:rgba(255,255,255,
 html:not(#_x1) .rz-page .rz-why{margin:0 0 14PX}
 html:not(#_x1) .rz-v{margin:2PX 0 0;font-size:15PX;line-height:20PX;white-space:pre-wrap;overflow-wrap:anywhere}
 html:not(#_x1) .rz-page input[type=date]{color-scheme:dark}
+
+/* Учреждение не ответило на звонок: его телефоны, 29.12.2026 */
+.call-tel{display:grid;gap:10PX;justify-items:center;margin-top:22PX}.call-tel:empty{display:none}
+.call-tel p{margin:0 0 4PX}
+html:not(#_x1) .call-tel button{display:flex;align-items:center;gap:14PX;width:min(300PX,82vw);min-height:58PX;padding:10PX 20PX;border-radius:29PX;text-align:left;color:#fff;font-size:17PX}
+.call-tel svg{width:22PX;height:22PX;flex:none;color:var(--hk-green)}.call-tel span{min-width:0}.call-tel small,.call-tel b{display:block;overflow-wrap:anywhere}.call-tel small{font-size:13PX;color:rgba(255,255,255,.7);font-weight:400}.call-tel b{font-weight:600;font-variant-numeric:tabular-nums}
+html:not(#_x1) .call.ended .call-actions .ca:not(.end){display:none!important}.call.ended .call-actions{justify-content:center!important}html:not(#_x1) .call.ended .call-ava{animation:none!important}

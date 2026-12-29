@@ -128,7 +128,7 @@
   const srvApi = async (method, url, body) => {
     const r = await fetch('/api' + url, { method, credentials: 'same-origin', headers: body === undefined ? { 'x-hk-csrf': '1' } : { 'x-hk-csrf': '1', 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
     const d = await r.json().catch(() => ({}));
-    if (!r.ok) throw Object.assign(new Error(d.error || 'http_' + r.status), { status: r.status, code: d.error });
+    if (!r.ok) throw Object.assign(new Error(d.error || 'http_' + r.status), { status: r.status, code: d.error, data: d });
     return d;
   };
   const ERR = { e2ee_unsupported: 'Этот браузер не поддерживает шифрование. Обновите браузер, чтобы отправлять сообщения', e2ee_restore: 'Сначала откройте ключ переписки на этом устройстве', enc_required: 'Собеседник ещё не включил шифрование', peer_key_changed: 'Ключ собеседника сменился. Откройте чат и подтвердите новый ключ', e2ee_error: 'Не удалось зашифровать. Проверьте интернет', reply_not_in_plan: 'Ответы пациентам недоступны на вашем тарифе', peer_unavailable: 'Собеседник сейчас недоступен',
@@ -1913,6 +1913,7 @@
     }
     const k = b.dataset.call;
     if (k === 'accept') return HKC.id ? hkAccept() : ucAccept();
+    if (k === 'end' && call.classList.contains('ended')) return hkHide();
     if (k === 'end') return HKC.id ? hkEnd(HKC.pc ? 'hangup' : 'declined') : UC.id || UC.starting ? ucHang() : endCall();
     if (k === 'mute') { b.classList.toggle('active'); b.querySelector('use').setAttribute('href', b.classList.contains('active') ? '#i-c-mic-off' : '#i-c-mic'); callStream?.getAudioTracks().forEach(t => t.enabled = !b.classList.contains('active')); }
     if (k === 'speaker') return setSpeaker(!b.classList.contains('active'));
@@ -2065,7 +2066,7 @@
     callStart = 0;
     if (msg) { $('callState').textContent = msg; setTimeout(() => { if (!HKC.id) hkHide(); }, 1200); } else hkHide();
   }
-  function hkHide() { call.style.removeProperty('--mx'); call.style.removeProperty('--my'); call.querySelector('[data-call=end] small').textContent = 'Завершить'; call.classList.remove('open', 'connected', 'has-self', 'video', 'incoming', 'hk-call', 'uc-call', 'remote-video', 'swap', 'ui-hidden', 'rear', 'mini'); call.setAttribute('aria-hidden', 'true'); }
+  function hkHide() { call.style.removeProperty('--mx'); call.style.removeProperty('--my'); call.querySelector('[data-call=end] small').textContent = 'Завершить'; call.classList.remove('open', 'connected', 'has-self', 'video', 'incoming', 'hk-call', 'uc-call', 'remote-video', 'swap', 'ui-hidden', 'rear', 'mini', 'ended'); $('callTel').innerHTML = ''; call.setAttribute('aria-hidden', 'true'); }
   // Входящий звонок замечаем сразу после push и раз в несколько секунд, пока приложение открыто.
   setInterval(() => { if (document.visibilityState === 'visible') { hkCheckCall(); ucCheck(); } }, 4000);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { hkCheckCall(); ucCheck(); } });
@@ -2077,8 +2078,8 @@
   function ucUI(d, state, incoming) {
     $('callAva').innerHTML = avaHTML(d); $('callBg').innerHTML = avaHTML(d);
     $('callName').innerHTML = d.org ? d.full : (d.short || d.full);   // имя уже экранировано
-    $('callState').textContent = state;
-    call.classList.remove('connected', 'has-self', 'self-live', 'video', 'remote-video', 'incoming', 'swap', 'ui-hidden', 'rear', 'mini');
+    $('callState').textContent = state; $('callTel').innerHTML = '';
+    call.classList.remove('connected', 'has-self', 'self-live', 'video', 'remote-video', 'incoming', 'swap', 'ui-hidden', 'rear', 'mini', 'ended');
     call.classList.add('open', 'uc-call'); call.classList.toggle('incoming', !!incoming); call.setAttribute('aria-hidden', 'false');
     call.querySelectorAll('.ca').forEach(b => b.classList.remove('off', 'active'));
     call.querySelector('[data-call=end] small').textContent = incoming ? 'Отклонить' : 'Завершить';
@@ -2161,7 +2162,8 @@
       ucRingLimit(r.id);
     } catch (e) {
       UC.starting = false;
-      if (e && e.code === 'busy') return ucClose(UC_END.busy);
+      if (e && e.code === 'busy') return ucClose(UC_END.busy, e.data.phones);
+      if (e && e.code === 'nobody') return ucClose(UC_END.missed, e.data.phones);
       toast(errText(e)); ucClose();
     }
   }
@@ -2169,7 +2171,7 @@
     const id = UC.id; if (!id) return;
     let s; try { s = await srvApi('GET', `/app/calls/${id}`); } catch (e) { if (e.status === 404) ucClose(UC_END.hangup); return; }
     if (UC.id !== id) return;
-    if (s.status === 'ended') return ucClose(s.endReason === 'missed' && UC.dir === 'in' ? 'Пропущенный звонок' : UC_END[s.endReason] || UC_END.hangup);
+    if (s.status === 'ended') return ucClose(s.endReason === 'missed' && UC.dir === 'in' ? 'Пропущенный звонок' : UC_END[s.endReason] || UC_END.hangup, s.phones);
     if (s.status === 'active' && UC.dir === 'in' && !UC.pc && !UC.taking) return ucClose(ELSEWHERE);
     if (s.status === 'active' && UC.dir === 'out' && s.answer && !UC.remote) {
       UC.remote = true; tone('stop'); $('callState').textContent = 'Соединение…';
@@ -2195,8 +2197,9 @@
     clearTimeout(UC.ringT);
     UC.ringT = setTimeout(() => {
       if (UC.id !== id || callStart || (UC.dir === 'out' ? UC.remote : UC.pc)) return;
-      if (UC.dir === 'out') srvApi('POST', `/app/calls/${id}/end`, { reason: 'cancelled' }).catch(() => {});
-      ucClose(UC.dir === 'in' ? 'Пропущенный звонок' : UC_END.missed);
+      if (UC.dir === 'in') return ucClose('Пропущенный звонок');
+      // Учреждение не ответило: сервер подскажет его телефон.
+      srvApi('POST', `/app/calls/${id}/end`, { reason: 'cancelled' }).then(() => srvApi('GET', `/app/calls/${id}`)).catch(() => ({})).then(s => { if (UC.id === id) ucClose(UC_END.missed, s.phones); });
     }, RING_MS + 1500);
   }
   async function ucAccept() {
@@ -2224,7 +2227,13 @@
     if (UC.id) srvApi('POST', `/app/calls/${UC.id}/end`, { reason: r }).catch(() => {});
     ucClose(reason === 'failed' ? UC_END.failed : reason === 'limit' ? UC_END.limit : null);
   }
-  function ucClose(msg) {
+  // Медцентр, аптека или лаборатория не ответили, а телефон у них указан: экран остаётся, и позвонить можно обычным звонком.
+  function ucPhones(list) {
+    $('callTel').innerHTML = `<p>Можно позвонить по телефону</p>${list.map(p => `<button class="glass" type="button" data-tel="${H(p.phone)}"><svg><use href="#i-phonef"/></svg><span>${p.name ? `<small data-no-i18n>${H(p.name)}</small>` : ''}<b>${H(p.phone)}</b></span></button>`).join('')}`;
+    call.classList.remove('has-self', 'self-live', 'video'); call.classList.add('ended');
+    call.querySelector('[data-call=end] small').textContent = 'Закрыть';
+  }
+  function ucClose(msg, phones) {
     const c = UC.chat, chatId = UC.chatId, had = UC.id || UC.starting;
     clearInterval(UC.poll); clearTimeout(UC.ringT); clearInterval(callTimer); tone(had || UC.pc ? 'end' : 'stop');
     try { UC.pc && UC.pc.close(); } catch {}
@@ -2233,7 +2242,8 @@
     UC.preTok = (UC.preTok || 0) + 1;
     Object.assign(UC, { id: null, pc: null, dc: null, poll: null, dir: null, chat: null, peer: null, starting: false, taking: false, remote: false, offer: null, chatId: null, pre: null });
     callStart = 0;
-    if (msg) { $('callState').textContent = msg; setTimeout(() => { if (!UC.id && !UC.starting && !HKC.id) hkHide(); }, 1500); } else hkHide();
+    if (msg && phones && phones.length) { $('callState').textContent = msg; ucPhones(phones); }
+    else if (msg) { $('callState').textContent = msg; setTimeout(() => { if (!UC.id && !UC.starting && !HKC.id) hkHide(); }, 1500); } else hkHide();
     // Итог звонка сервер записал в переписку: обновляем список и открытый чат.
     setTimeout(() => { callLogAt = 0; loadChats(); if (active && current === 'chat' && (active === c || (chatId && active.sid === chatId))) pollActive(); }, 600);
   }

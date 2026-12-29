@@ -326,7 +326,7 @@ dl.plan-tiers{display:block;margin:10px 0 0;font-size:14px}.plan-tiers>div{displ
 /* Новая версия программы: синяя полоса через всё окно и окно посреди экрана. */
 #upd .ask-key{background:#0D8AF7;color:#fff;border:0;padding:12px 28px;font-size:17px}#upd .ask-key>svg{flex:none;width:26px;height:26px;stroke-width:2.2}#upd .btn{min-height:40px;padding:0 22px;border-color:#fff;background:#fff;color:#000;font-size:15px}
 .upd-pop{display:grid;justify-items:center;gap:10px;padding:8px 0 4px;text-align:center}.upd-pop>svg{width:72px;height:72px;padding:19px;border-radius:50%;background:#0D8AF7;color:#fff;stroke-width:2.2}.upd-pop b{font-size:22px}.upd-pop p{margin:0;font-size:16px}
-body>#upd{position:fixed;z-index:6;inset:var(--bar) 0 auto}.work:has(>#upd){grid-template-rows:auto auto auto minmax(0,1fr)}#prog p{margin:0 0 14px}
+body>#upd{position:fixed;z-index:6;inset:var(--bar) 0 auto}#prog p{margin:0 0 14px}
 /* Карточка входа выше окна прокручивается и не уходит под строку. */
 body:has(>#upd>*) .login{align-items:flex-start;padding:76px 0 16px}body:has(>#upd>*) .login .card{margin:auto}
 /* Зарплаты и страница человека */
@@ -351,13 +351,13 @@ body:has(>#upd>*) .login{align-items:flex-start;padding:76px 0 16px}body:has(>#u
 .calls-on{margin-bottom:16px}.pane .actions{margin-top:14px}
 
 /* Звонок пациента: входящий поверх всего, разговор в углу, чтобы кабинетом можно было пользоваться */
-#call{position:fixed;margin:0;padding:0;color:inherit;background:var(--pane);border:1px solid var(--line);border-radius:28px;outline:0;overflow:hidden;z-index:60}
+#call{position:fixed;margin:0;padding:0;color:inherit;background:var(--pane);border:1px solid var(--line);border-radius:28px;outline:0;overflow:hidden;z-index:60;max-width:none;max-height:none}
 #call.in{inset:0;margin:auto;width:min(380px,calc(100vw - 32px));height:max-content}.call-in{padding:30px 26px 26px;text-align:center}.call-in .ava{width:88px;height:88px;font-size:34px;margin:0 auto 14px}.call-in h2{margin:0 0 4px;overflow-wrap:anywhere}
 .btn.go{background:var(--green);border-color:transparent;color:#000;display:inline-flex;align-items:center;justify-content:center;gap:8px}.btn.go svg{width:20px;height:20px}:root[data-theme=light] .btn.go{color:#fff}
 #call.shut{top:calc(var(--bar) + 16px);left:0;right:0;margin:0 auto;width:min(360px,calc(100vw - 32px))}#call.shut .call-in{padding:18px}
 #call.talk{inset:auto 24px 24px auto;width:min(360px,calc(100vw - 32px))}#call.talk.sees{width:min(480px,calc(100vw - 32px))}#call.talk.big{inset:calc(var(--bar) + 16px) 16px 16px;width:auto;height:auto;display:flex;flex-direction:column}
 #call.talk header{display:flex;align-items:center;gap:12px;padding:14px 16px}#call.talk header>div{flex:1;min-width:0}#call.talk header b,#call.talk header small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#call.talk header small{color:var(--muted);font-variant-numeric:tabular-nums}
-#call .screen{position:relative;background:#000;display:none}#call.sees .screen,#call.shown .screen{display:block}#call.big .screen{flex:1;min-height:0}#call-you{display:block;width:100%;max-height:60vh;min-height:200px}#call.big #call-you{height:100%;max-height:none}
+#call .screen{position:relative;background:#000;display:none}#call.sees .screen,#call.shown .screen{display:block}#call.big .screen{flex:1;min-height:0}#call-you{display:block;width:100%;max-height:60vh;min-height:200px}#call.big #call-you{height:100%;max-height:none}#call.big #call-me{width:240px}#call.big .keys{justify-content:center}#call.big .keys .btn{flex:0 1 260px}
 #call-me{position:absolute;right:12px;bottom:12px;width:27%;border-radius:14px;transform:scaleX(-1);background:#111}#call:not(.shown) #call-me{display:none}#call:not(.sees) #call-you{visibility:hidden}
 #call .keys{display:flex;align-items:center;gap:10px;padding:14px 16px 16px}#call .keys .btn{flex:1}#call .round.on{color:var(--link)}#call .round.off{color:var(--err)}
 .callbar{display:flex;align-items:center;gap:12px;padding:12px 28px;border-bottom:1px solid var(--line);font-size:14px}.callbar span{flex:1}.callbar svg{width:20px;height:20px;color:var(--link);flex:none}
