@@ -220,7 +220,7 @@ test('данные аккаунта: только с разрешения пац
   // Записался без галочки: запись есть, данных нет. С галочкой: видно и помечено, что из аккаунта.
   assert.equal((await slots(N.c)).share.name, 'Альфа'); const plain = good(await reserve(N.c, '09:00')).id; assert.equal((await row('nare')).birth, '');
   good(await N.c.post(`/api/app/appointments/${plain}/cancel`));   // к одному врачу одна предстоящая запись
-  bad(await reserve(N.c, '09:30', { share: { ...yes, version: addDays(today, 9) } }), 400, 'consent_required');
+  bad(await reserve(N.c, '09:30', { share: { ...yes, version: addDays(today, 400) } }), 400, 'consent_required');
   good(await reserve(S.c, '14:30', { share: { ...yes, clinicId: other } })); assert.equal((await row('sona')).birth, '', 'галочка была для другого медцентра');
   const shared = good(await reserve(N.c, '09:30', { share: yes })).id;
   const n = await row('nare'); assert.deepEqual([n.birth, n.sex, n.city, n.fromAccount], ['1990-03-05', 'Женский', 'Gyumri', ['birth', 'sex', 'city']]);
