@@ -1564,3 +1564,17 @@ html:not(#_x1):not(#_x2) .m-head .inbox-clear:disabled { opacity:.45; }
   html:not(#_m1):not(#_m2):not(#_m3):not(#_m4):not(#_m5):not(#_m6):not(#_m7):not(#_m8):not(#_m9):not(#_x1) .m-head:has(.inbox-clear) h2 { font-size:13px; }
   html:not(#_x1):not(#_x2) .m-head .inbox-clear { padding:0 8px; }
 }
+/* Демо аккаунты: строка «фото, имя, метка, стрелка» раскрывается на месте. */
+html:not(#_x1):not(#_x2) .demo-row { padding:12px 0; overflow-wrap:anywhere; }
+html:not(#_x1):not(#_x2) .demo-row summary { display:flex; align-items:center; gap:10px; cursor:pointer; list-style:none; }
+.demo-row summary::-webkit-details-marker { display:none; }
+.demo-row summary img { width:42px; height:42px; border-radius:50%; flex:none; }
+.demo-row summary .grow { flex:1; min-width:0; }
+.demo-row summary b, .demo-row summary small { display:block; }
+.demo-row summary small { color:var(--muted); margin-top:2px; }
+.demo-row summary .pill { display:inline-block; margin-top:6px; }
+.demo-row summary svg { flex:none; }
+.demo-row[open] summary svg { transform:rotate(90deg); }
+.demo-row p { margin:8px 0 0; }
+html:not(#_x1):not(#_x2) .demo-nav { flex-wrap:nowrap; margin-top:12px; }
+.demo-nav small { text-align:center; }

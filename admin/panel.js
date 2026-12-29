@@ -33,6 +33,7 @@ const ERR = {
   feature_protected: 'Эта возможность защищена от изменений.', clinical_data_forbidden: 'Клинические данные панели недоступны.', preview_mismatch: 'Текст или аудитория изменились. Повторите предпросмотр.',
   gallery_full: 'В галерее уже 60 фото. Удалите ненужные, чтобы загрузить новые.', background_in_use: 'Это фото сейчас стоит фоном. Сначала поставьте другое.', bad_background: 'Фото не найдено. Обновите страницу.',
   preview_stale: 'Цены изменились, пока окно было открыто. Проверьте список ещё раз.', nothing_to_change: 'Менять нечего: эта валюта уже стоит, цен для перевода нет.', not_last_run: 'Отменить можно только последнюю смену валюты.', bad_rate: 'Курс не подходит: сумма выходит слишком маленькой или слишком большой.', currency_changed: 'Валюта платформы изменилась. Обновите страницу.', bad_amount: 'У драма нет сотых: укажите целую сумму.',
+  demo_changed: 'Демо группу уже изменили. Обновите страницу.', demo_cli_exists: 'На сервере уже есть другие демо данные. Сначала сотрите их.',
   coin_no_legal: 'Включить нельзя: в документах приложения ещё нет правил о монетах.', coin_limits: 'Лимит в сутки не может быть больше лимита за 30 дней.', coin_off: 'HealKoin выключен.', coin_invite_decided: 'Это приглашение уже проверено.', coin_low_balance: 'У человека меньше монет, чем вы хотите списать.',
   login_failed: 'Не удалось войти по ключу.', invalid_token: 'Ссылка недействительна или устарела.', stepup_failed: 'Проверка личности не пройдена.', bad_background: 'Недопустимое значение фона.', bad_image: 'Подходят только JPG, PNG или WebP до 3 МБ.',
   bad_transition: 'Этот переход статуса недопустим.', account_not_deletable: 'Этот аккаунт нельзя удалить: он отозван.', phone_exists: 'Этот номер уже зарегистрирован.', name_exists: 'Роль с таким названием уже есть.', role_in_use: 'Роль назначена админам: сначала смените им роль.',
@@ -581,7 +582,7 @@ const can = (m, p) => own(m) || m.permissions.includes(p);
 const staffOk = (m) => own(m) || !!m.head;
 // Каждая функция живёт на одной странице. Страница = набор одинаковых блоков (заголовок, пояснение, содержимое, кнопки внизу).
 const PAGE_DEFS = {
-  demo776: { title: 'Демо-аккаунты', icon: 'users', ok: own },
+  demo776: { title: 'Демо аккаунты', icon: 'users', ok: own },
   accounts: { title: 'Аккаунты', icon: 'users', ok: (m) => can(m, 'accounts') },
   clinics: { title: 'Медцентры', icon: 'doc', ok: staffOk },
   records: { title: 'Записи', icon: 'calendar', ok: (m) => can(m, 'records') },
@@ -802,34 +803,38 @@ async function pgDemo776(el) {
       } finally { busy = false; }
     }
   }, label);
-  box.append(h('h2', {}, 'Демо-аккаунты'), pill(!active ? 'Не созданы' : d.visible ? 'Видны в поиске' : 'Скрыты', d.visible ? 'green' : 'gray'),
-    h('p', { class: 'muted' }, d.batch + ' · 16 медцентров, 160 врачей, 600 пациентов'),
+  box.append(h('h2', {}, 'Демо аккаунты'), pill(!active ? 'Не созданы' : d.visible ? 'Видны в поиске' : 'Скрыты', d.visible ? 'green' : 'gray'),
+    h('p', { class: 'muted' }, '16 медцентров, 160 врачей, 600 пациентов'),
     h('p', {}, 'В поиске отображаются только врачи и медцентры с пометкой «Демо». Пациенты видны только здесь. Вход, запись, переписка, уведомления и HealKoin отключены. Статистика платформы не меняется.'));
   const actions = h('div', { class: 'row', style: 'flex-wrap:wrap;gap:8px' });
   if (!active) actions.append(control('create', 'Создать 776 профилей', 'Группа будет скрыта до включения показа.'));
-  else actions.append(d.visible ? control('hide', 'Скрыть из поиска', 'Все демо-профили останутся в панели.') :
-    control('show', 'Показать в поиске', 'Пользователи приложения увидят 176 демонстрационных профилей.'),
-    control('remove', 'Удалить группу', 'Будут удалены только 776 демо-профилей ' + d.batch + '. Настоящие аккаунты сохранятся.'));
+  else actions.append(d.visible ? control('hide', 'Скрыть из поиска', 'Все демо профили останутся в панели.') :
+    control('show', 'Показать в поиске', 'Люди увидят в поиске 176 демо профилей.'),
+    control('remove', 'Удалить группу', 'Будут удалены только 776 демо профилей. Настоящие аккаунты сохранятся.'));
   box.append(actions);
   el.append(box);
   if (!active) return;
   const filter = h('select', { 'aria-label': 'Тип профиля' }, ...[['','Все'],['clinic','Медцентры'],['doctor','Врачи'],['patient','Пациенты']].map(([value,label]) => h('option',{ value },label)));
-  const query = h('input', { type: 'search', placeholder: 'Имя, город, специальность или ID' });
-  const list = h('div', { class: 'list' }), nav = h('div', { class: 'row sp' });
-  el.append(h('div', { class: 'card' }, query, filter, nav, list));
+  const query = h('input', { type: 'search', placeholder: 'Поиск', 'aria-label': 'Имя, город или специальность' });
+  const list = h('div', { class: 'list' }), nav = h('div', { class: 'row sp demo-nav' });
+  el.append(h('div', { class: 'card' }, query, filter, list, nav));
   function draw(page = 0) {
     const term = query.value.toLowerCase().trim();
     const rows = d.profiles.filter(p => (!filter.value || filter.value === p.role) &&
-      [p.name,p.city,p.specialty,p.workplace,p.id].join(' ').toLowerCase().includes(term));
+      [p.name, p.city, p.cityWords, p.specialty, p.workplace].join(' ').toLowerCase().includes(term));
     const offset = page * 20;
-    nav.replaceChildren(h('button', { class: 'btn', disabled: !page, onclick: () => draw(page - 1) }, 'Назад'),
-      h('small', {}, rows.length ? (offset + 1) + '-' + Math.min(rows.length, offset + 20) + ' из ' + rows.length : 'Нет совпадений'),
-      h('button', { class: 'btn', disabled: offset + 20 >= rows.length, onclick: () => draw(page + 1) }, 'Далее'));
-    list.replaceChildren(...rows.slice(offset, offset + 20).map(p => h('details', { style: 'padding:12px 0;overflow-wrap:anywhere' },
-      h('summary', { style: 'cursor:pointer' }, h('img', { src: API + '/demo776/' + p.id + '/avatar', alt: '', loading: 'lazy', style: 'width:42px;height:42px;border-radius:50%;vertical-align:middle;margin-right:8px' }), p.name,
-        h('div',{ class:'muted' }, [p.specialty || ROLE_RU[p.role],p.city,p.workplace].filter(Boolean).join(' · '))),
-      h('p', {}, [p.bio,p.hours,p.years && 'Стаж (лет) - ' + p.years].filter(Boolean).join(' ')), h('small',{},p.id))));
+    nav.replaceChildren(h('button', { class: 'btn', disabled: !page, onclick: () => turn(page - 1) }, 'Назад'),
+      h('small', {}, rows.length ? `С ${offset + 1} по ${Math.min(rows.length, offset + 20)} из ${rows.length}` : 'Нет совпадений'),
+      h('button', { class: 'btn', disabled: offset + 20 >= rows.length, onclick: () => turn(page + 1) }, 'Далее'));
+    list.replaceChildren(...rows.slice(offset, offset + 20).map(p => h('details', { class: 'demo-row' },
+      h('summary', {}, h('img', { src: API + '/demo776/' + p.id + '/avatar', alt: '', loading: 'lazy' }),
+        h('div', { class: 'grow' }, h('b', {}, p.name), h('small', {}, [p.specialty || ROLE_RU[p.role], p.city, p.workplace].filter(Boolean).join(' · ')), pill('Демо', 'gray')),
+        icon('chev', 18)),
+      [p.bio, ...p.hours, p.years && 'Стаж, лет: ' + p.years].filter(Boolean).map((t) => h('p', {}, t)),
+      p.role === 'patient' && h('p', { class: 'muted' }, 'Других данных нет'))));
   }
+  // Кнопки страниц под списком: после нажатия возвращаемся к его началу.
+  const turn = (page) => { draw(page); query.scrollIntoView({ block: 'center' }); };
   query.oninput = filter.onchange = () => draw();
   draw();
 }
@@ -2855,7 +2860,7 @@ const ACTION_RU = {
   'app.2fa_enable': 'Второй шаг входа включён', 'app.2fa_disable': 'Второй шаг входа выключен', 'app.2fa_backup_regen': 'Созданы новые запасные коды', 'account.2fa_reset': 'Второй шаг входа сброшен',
   'backup.s3_fetch': 'Копия загружена из S3', 'review.publish': 'Отзыв опубликован', 'review.reject': 'Отзыв отклонён',
   'workplace.accept': 'Место работы принято', 'workplace.decline': 'Место работы отклонено', 'workplace.approve': 'Место работы одобрено', 'workplace.reject': 'Место работы отклонено',
-  'demo.create': 'Созданы демо данные', 'demo.delete': 'Стёрты демо данные', 'post.approve': 'Пост опубликован', 'post.reject': 'Пост отклонён', 'post.block': 'Пост снят', 'post.unblock': 'Пост возвращён в ленту', 'market.approve': 'Товар одобрен', 'market.reject': 'Товар отклонён', 'market.block': 'Товар заблокирован', 'market.unblock': 'Блокировка товара снята',
+  'demo.create': 'Созданы демо данные', 'demo.delete': 'Стёрты демо данные', 'demo.show': 'Демо профили показаны в поиске', 'demo.hide': 'Демо профили скрыты из поиска', 'demo.remove': 'Удалены демо профили', 'post.approve': 'Пост опубликован', 'post.reject': 'Пост отклонён', 'post.block': 'Пост снят', 'post.unblock': 'Пост возвращён в ленту', 'market.approve': 'Товар одобрен', 'market.reject': 'Товар отклонён', 'market.block': 'Товар заблокирован', 'market.unblock': 'Блокировка товара снята',
   'clinic.create': 'Создан медцентр', 'clinic.connect': 'Кабинет медцентра подключён', 'clinic.edit': 'Данные медцентра изменены', 'clinic.status': 'Статус медцентра изменён', 'clinic.owner': 'Назначен владелец медцентра', 'clinic.key': 'Выдан ключ сотруднику медцентра', 'clinic.key_revoke': 'Ключ сотрудника медцентра отозван', 'clinic.reset': 'Вход сотрудника медцентра сброшен', 'clinic.device': 'Действие с устройством медцентра',
   'panel.login': 'Вход в панель', 'panel.stepup': 'Подтверждение ключом', 'app.login': 'Вход в приложение', 'app.register': 'Регистрация в приложении', 'key.added': 'Добавлен ключ доступа',
   'owner.init': 'Настройка владельца', 'recovery.start': 'Заявка на восстановление', 'recovery.complete': 'Восстановление: ключи заменены', 'recovery.cancel': 'Восстановление отменено', 'recovery.keys_replaced': 'Новые ключи после восстановления',

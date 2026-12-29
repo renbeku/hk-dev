@@ -2707,3 +2707,13 @@ html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7):not(#
 /* Карточки врачей и медцентров в списках одной высоты и с фото одного размера: без ника строк на одну меньше, но место под неё остаётся.
    68PX: отступы и три строки по 16, 24px: имя и промежутки. Фото подгоняет под высоту app.js (--avs). */
 html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7) .doc{min-height:calc(68PX + 24px)}
+/* Демо профили в поиске: карточка раскрывается на месте, открыть страницу, записаться и написать нельзя. */
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7) .demo-card{border-radius:555PX;overflow:hidden;margin:0 0 9px}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7) .demo-card[open]{border-radius:24PX}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7) .demo-card summary{margin:0;border:0;list-style:none;cursor:pointer}
+.demo-card summary::-webkit-details-marker{display:none}
+html:not(#_x1):not(#_x2):not(#_x3):not(#_x4):not(#_x5):not(#_x6):not(#_x7) .demo-card .me-tag{margin:0 8PX 0 0;padding:0 8PX;font-size:11PX;line-height:14PX;vertical-align:baseline}
+.demo-card[open] .row-chev{transform:rotate(90deg)}
+.demo-more{padding:0 16PX 16PX;font-size:14PX;line-height:20PX;overflow-wrap:anywhere}
+.demo-more p{margin:0 0 6PX}
+.demo-more .muted{margin:10PX 0 0;color:var(--muted)}

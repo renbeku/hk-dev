@@ -302,35 +302,33 @@ window.addEventListener('screen', watchDemo);
 document.addEventListener('visibilitychange', watchDemo);
 function demoResults(q) {
   return demoCards.filter(p => (activeSpec === 'Все' || (activeSpec === 'Клиники' ? p.org : activeSpec === p.spec)) &&
-    (!q || matches(q, fold([p.name,p.city,p.specialty,p.org ? 'Клиника Медцентр' : 'Врач'].join(' ')))));
+    (!q || matches(q, fold([p.name, p.city, p.cityWords, p.specialty, TR(p.specialty || ''), p.org ? 'Клиника Медцентр ' + TR('Медцентр') : 'Врач ' + TR('Врач')].join(' ')))));
 }
-function appendDemo(rows) {
-  const parent = $id('doctorList');
-  const fragment = document.createDocumentFragment();
-  for (const p of rows) {
-    const card = document.createElement('details');
-    card.className = 'glass';
-    card.style.cssText = 'border-radius:24px;overflow:hidden';
-    const summary = document.createElement('summary');
-    summary.className = 'doc';
-    summary.style.cursor = 'pointer';
-    const avatar = document.createElement('span');
-    avatar.className = 'doc-ava';
-    const image = new Image();
-    image.loading = 'lazy'; image.alt = ''; image.src = 'data:image/jpeg;base64,' + p.img;
-    avatar.append(image);
-    const info = document.createElement('span');
-    info.className = 'doc-info';
-    const line = (tag, text) => { const el = document.createElement(tag); el.textContent = text; return el; };
-    info.append(line('b',p.name),line('small',[p.specialty,p.city].filter(Boolean).join(' · ')),line('small','Демо · Только просмотр'));
-    summary.append(avatar,info);
-    const detail = document.createElement('div');
-    detail.style.cssText = 'padding:0 18px 16px;font-size:14px;line-height:1.5';
-    detail.append(line('p',p.bio),line('p',p.org ? p.hours : 'Стаж (лет) - ' + p.years));
-    if (p.org) for (const doctor of demoCards.filter(d => d.clinic === p.id)) detail.append(line('div',doctor.specialty + ' · ' + doctor.name));
-    card.append(summary,detail); fragment.append(card);
-  }
-  parent.append(fragment);
+// Карточки по 20: следующая порция рисуется, когда до конца списка остаётся около экрана. Фото грузятся по мере прокрутки.
+const DEMO_STEP = 20;
+let demoRest = [];
+const demoObs = 'IntersectionObserver' in window ? new IntersectionObserver(es => { if (es.some(x => x.isIntersecting)) appendDemo(demoRest); }, { rootMargin: '800px 0px' }) : null;
+function appendDemo(all) {
+  const rows = demoObs ? all.slice(0, DEMO_STEP) : all;
+  demoRest = all.slice(rows.length);
+  const line = t => (t ? `<p>${esc(t)}</p>` : '');
+  $id('doctorList').insertAdjacentHTML('beforeend', rows.map(p => `
+    <details class="demo-card glass">
+      <summary class="doc">
+        <span class="doc-ava"><img src="/api/app/demo776/${esc(p.id)}/avatar" alt="" loading="lazy"></span>
+        <span class="doc-info">
+          <b><span>${esc(p.name)}</span></b>
+          <small>${p.org ? 'Медцентр' : `${p.spec}, стаж ${p.years} ${yrs(p.years)}`}</small>
+          <small><i class="me-tag">Демо</i><span>${esc(p.city)}</span></small>
+        </span>
+        ${icon('chev', 'row-chev')}
+      </summary>
+      <div class="demo-more">${p.bio.split(/(?<=\.) /).map(line).join('')}${p.hours.map(line).join('')}
+        ${p.org ? demoCards.filter(d => d.clinic === p.id).map(d => line(d.specialty + ' · ' + d.name)).join('') : ''}
+        <p class="muted">Демо аккаунт. Запись, переписка и звонки отключены</p></div>
+    </details>`).join(''));
+  demoObs?.disconnect();
+  if (demoRest.length) demoObs.observe($id('doctorList').lastElementChild);
 }
 const rebuildSpecs = () => { specs.length = 0; specs.push('Все', 'Клиники', ...[...new Set(DOCS.concat(demoCards).filter(d => !d.org).flatMap(specsOf))].sort((a, b) => a.localeCompare(b, 'ru'))); if (!specs.includes(activeSpec)) activeSpec = 'Все'; };
 let activeSpec = 'Все';
@@ -370,6 +368,7 @@ function renderDoctors() {
     </button>`).join('')
     : hit || DOCS.length || demoCards.length || q ? ''   // ничего не нашли — пусто, без плашки
     : `<div class="empty glass"><b>Пока здесь пусто</b><small>Врачи и медцентры появятся, как только подключатся к HealKap</small></div>`);
+  demoObs?.disconnect(); demoRest = [];
   if (demo.length) appendDemo(demo);
 }
 // Поиск пациента по нику: только точное совпадение, только для пациентов с входом через сервер.
