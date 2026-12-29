@@ -49,6 +49,7 @@ P
   [ -n "${2:-}" ] && return 0
   adb exec-out screencap -p >shots/40-сбой.png; echo "Нет кнопки: $1"; return 1
 }
+timeout 60 adb wait-for-device   # после долгой проверки связь с эмулятором иногда на секунду пропадает («device offline»)
 WAS=$(version); [ "$WAS" != "$NEXT" ]
 adb shell appops set $PKG REQUEST_INSTALL_PACKAGES allow   # это разрешение человек даёт один раз в окне Android
 adb shell am force-stop $PKG; adb shell am start -W -n $PKG/site.healk.app.MainActivity

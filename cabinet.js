@@ -526,7 +526,7 @@
             : o.status === 'done' && o.peer ? `<button class="appt-btn glass blue" data-ord-act="review">Оставить отзыв</button>` : ''}
         </div>
       </article>`;
-    }).join('') : `<div class="empty glass"><b>Заказов пока нет</b><small>${signedIn() ? 'Оформите первый заказ в маркетплейсе' : 'Войдите в аккаунт, чтобы видеть заказы'}</small></div>`;
+    }).join('') : `<div class="empty glass"><b>Заказов пока нет</b><small>${signedIn() ? 'Оформите первый заказ в HealMarket' : 'Войдите в аккаунт, чтобы видеть заказы'}</small></div>`;
   }
   document.addEventListener('click', async e => {
     const b = e.target.closest('[data-ord-act]'); if (!b) return;

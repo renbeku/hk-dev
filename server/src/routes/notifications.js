@@ -137,7 +137,7 @@ export async function inboxItems(db, owner, perms, staff = owner) {
     add(await marks('id, created_at', `diplomas WHERE status = 'pending'`), 'Дипломы на проверку', 'moderation', 'diplomas');
   }
   if (can('moderate')) add(await marks('id, created_at', `reviews WHERE status = 'pending'`), 'Отзывы на проверку', 'moderation', 'reviews');
-  if (can('moderate')) add(await marks('id, submitted_at', `products WHERE status = 'pending' OR draft IS NOT NULL`), 'Товары маркетплейса на проверку', 'moderation', 'market');
+  if (can('moderate')) add(await marks('id, submitted_at', `products WHERE status = 'pending' OR draft IS NOT NULL`), 'Товары HealMarket на проверку', 'moderation', 'market');
   if (can('moderate')) add(await marks('id, submitted_at', `user_posts WHERE status = 'pending'`), 'Посты на проверку', 'moderation', 'posts');
   if (can('complaints')) add(await marks('id, status', `complaints WHERE status IN ('open','appeal')`), 'Открытые жалобы', 'moderation', 'complaints');
   if (can('licenses')) add(await marks('id, created_at', `license_docs WHERE status = 'pending'`), 'Лицензии и документы на проверку', 'licenses');
@@ -186,7 +186,7 @@ export function appPushKinds(role) {
 const INBOX_KINDS = [
   ['registrations', 'Регистрации врачей', 'verify_review'], ['changes', 'Изменения данных и фото', 'verify_review'],
   ['diplomas', 'Дипломы', 'verify_review'], ['profiles', 'Заявки на верификацию', 'verify_review'], ['workplaces', 'Место работы врачей', 'verify_review'],
-  ['reviews', 'Отзывы', 'moderate'], ['market', 'Товары маркетплейса', 'moderate'], ['complaints', 'Жалобы', 'complaints'],
+  ['reviews', 'Отзывы', 'moderate'], ['market', 'Товары HealMarket', 'moderate'], ['complaints', 'Жалобы', 'complaints'],
   ['licenses', 'Лицензии и документы', 'licenses'], ['clinics', 'Ключи владельцев медцентров', 'staff'], ['confirm', 'Подтверждение медцентров', 'staff'], ['security', 'Восстановление доступа', null], ['deletion', 'Удаление аккаунтов', null],
 ];
 export function pushKinds(owner, perms, staff = false) {
