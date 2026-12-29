@@ -1,6 +1,7 @@
 // Сообщения: список переписок слева, открытая переписка справа. Текст и файлы шифруются на этом компьютере.
 import { $, api, avatar, clock, confirmDialog, dayLong, dayShort, dialog, draw, empty, errText, fileUrl, get, html, icon, loading, localDay, post, run, toast, viewer, when } from '../core.mjs';
 import { E2, ready, restoreDialog, safetyDialog } from '../secure.mjs';
+import { dial } from '../calls.mjs';
 import { statusTag } from '../appts.mjs';
 import { hm, local } from '../day.mjs';
 import { has, matches, serviceText, tr } from '../i18n.mjs';
@@ -65,7 +66,7 @@ export default async function (el, { me, can, go, arg, alive, refreshCounts }) {
     if (m.type === 'voice') return html`<audio controls preload="metadata" src="${src}" data-voice="${m.me ? '' : m.id}"></audio>`;
     return html`<a class="file" href="${src}" download="${name}">${icon('page')}<span><b>${name}</b><small>${size(m.file?.size || m.media.size)}</small></span></a>`;
   }
-  const callText = (m) => (m.call?.video ? tr('Видеозвонок') : tr('Звонок')) + (m.duration ? ', ' + Math.floor(m.duration / 60) + ':' + String(m.duration % 60).padStart(2, '0') : m.me ? '' : tr(', пропущен')) + (m.answeredBy !== undefined ? ', ' + tr`принял сотрудник: ${m.answeredBy || tr('общий вход')}` : '');
+  const callText = (m) => (m.call?.video ? tr('Видеозвонок') : tr('Звонок')) + (m.duration ? ', ' + Math.floor(m.duration / 60) + ':' + String(m.duration % 60).padStart(2, '0') : !m.me ? tr(', пропущен') : m.call?.result === 'busy' ? tr(', занято') : m.call?.result === 'cancelled' ? tr(', отменён') : m.call?.result === 'declined' ? tr(', отклонён') : tr(', не ответили')) + (m.answeredBy !== undefined ? ', ' + tr`принял сотрудник: ${m.answeredBy || tr('общий вход')}` : '') + (m.calledBy !== undefined ? ', ' + tr`звонил сотрудник: ${m.calledBy || tr('общий вход')}` : '');
   function bubble(m) {
     if (m.type === 'call') return html`<div class="sys">${callText(m)}, ${clock(m.created_at)}</div>`;
     const body = m.locked ? html`<em>${LOCKED[m.locked] || ((E2.linkNow()?.all ?? null) !== null && tr('Сообщение ещё загружается с другого компьютера')) || tr('Зашифрованное сообщение. На этом компьютере нет ключа к нему')}</em>`
@@ -86,7 +87,7 @@ export default async function (el, { me, can, go, arg, alive, refreshCounts }) {
   const seenText = (d) => (d.peerTyping ? (d.peerTypingKind === 'voice' ? tr('записывает голосовое…') : tr('печатает…')) : d.peerOnline ? tr('в сети') : d.peerLastSeen ? tr('был(а) ') + when(d.peerLastSeen) : '');
   function renderThread(c) {
     const write = state === 'ready' && !c.request && !c.blocked;
-    draw($('#thread', el), html`<header><button class="round" data-list aria-label="${tr('Назад')}">${icon('left')}</button>${avatar(c.peer.name, c.peer.avatar)}<div><b>${c.peer.name}</b><small id="seen"></small></div>${me.member && has('booking') && can('appts.view') && !c.request && html`<button class="round" data-appts aria-label="Записи пациента" title="Записи пациента">${icon('board')}</button>`}<button class="round" data-safe aria-label="Шифрование переписки">${icon('lock')}</button></header><div id="keych"></div><div id="msgs">${loading}</div>
+    draw($('#thread', el), html`<header><button class="round" data-list aria-label="${tr('Назад')}">${icon('left')}</button>${avatar(c.peer.name, c.peer.avatar)}<div><b>${c.peer.name}</b><small id="seen"></small></div>${!c.request && !c.pending && !c.blocked && html`<button class="round" data-dial="audio" aria-label="Позвонить" title="Позвонить">${icon('phone')}</button><button class="round" data-dial="video" aria-label="Позвонить с видео" title="Позвонить с видео">${icon('cam')}</button>`}${me.member && has('booking') && can('appts.view') && !c.request && html`<button class="round" data-appts aria-label="Записи пациента" title="Записи пациента">${icon('board')}</button>`}<button class="round" data-safe aria-label="Шифрование переписки">${icon('lock')}</button></header><div id="keych"></div><div id="msgs">${loading}</div>
       ${c.request ? html`<div class="ask"><p>Человек просит разрешения написать вам. Имя откроется, когда вы примете запрос.</p><button class="btn" data-req="decline">Отклонить</button><button class="btn primary" data-req="accept">Принять</button></div>` : write ? html`<form class="composer"><button type="button" class="round" data-file aria-label="Прикрепить файл">${icon('clip')}</button><textarea rows="1" maxlength="4000" placeholder="Сообщение" aria-label="Сообщение">${drafts.get(c.id) || ''}</textarea><button class="round send" aria-label="Отправить">${icon('send')}</button><input type="file" multiple hidden></form>`
         : html`<p class="empty">${c.blocked ? tr('Вы заблокировали этого собеседника') : tr('Чтобы писать, откройте переписку на этом компьютере')}</p>`}`);
     if (write) { grow(); if (matchMedia('(pointer:fine)').matches) $('textarea', el).focus(); }   // на телефоне клавиатуру открывает сам человек
@@ -208,6 +209,7 @@ export default async function (el, { me, can, go, arg, alive, refreshCounts }) {
     if ('restore' in d) restoreDialog(afterCode, me.member?.role === 'owner');
     if ('key' in d) run(b, afterKey);
     if ('safe' in d) state === 'ready' ? safetyDialog(cur.peer.id, cur.peer.name, afterKey) : state === 'restore' && restoreDialog(afterCode, me.member?.role === 'owner');
+    if (d.dial) dial(cur, d.dial === 'video');
     if ('appts' in d) run(b, () => appts(cur.peer));
     if ('file' in d) $('.composer input', el).click();
     if (d.pic) viewer(d.pic);

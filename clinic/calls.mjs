@@ -1,9 +1,9 @@
-// Звонки пациентов: звонит у всех, кому владелец это включил, отвечает первый. Голос и видео идут напрямую между устройствами (WebRTC), сервер их не видит.
+// Звонки пациентов и звонок пациенту (dial). Входящий звонит у всех, кому владелец это включил, отвечает первый. Голос и видео идут напрямую между устройствами (WebRTC), сервер их не видит.
 // Кому звонить, кто занят и кто успел первым, решает сервер (server/src/clinic-calls.js). С закрытым экраном звонок слышен, но без имени.
-import { $, avatar, draw, get, html, icon, post, run, toast } from './core.mjs';
+import { $, avatar, draw, errText, get, html, icon, post, run, toast } from './core.mjs';
 import { tr } from './i18n.mjs';
 
-const END = { lost: tr('Связь прервалась'), failed: tr('Не удалось соединиться'), limit: tr('Прошёл час, разговор завершён') };
+const END = { missed: tr('Не ответили на звонок'), declined: tr('Собеседник отклонил звонок'), lost: tr('Связь прервалась'), failed: tr('Не удалось соединиться'), limit: tr('Прошёл час, разговор завершён') };
 const MAX = 3600e3, tone = (k) => { try { window.hkCallTone?.[k](); } catch {} };
 let ctx = null, C = null, asking = false, worker = null, note = null, title = '', freeTone = null;
 const gone = new Set(), wire = 'BroadcastChannel' in window ? new BroadcastChannel('hk-calls') : null;   // соседние вкладки этого же человека
@@ -68,25 +68,26 @@ function close(text) {
 }
 const end = (id, reason) => fetch(`/api/app/calls/${id}/end`, { method: 'POST', keepalive: true, headers: { 'x-hk-csrf': '1', 'content-type': 'application/json' }, body: JSON.stringify({ reason }) }).catch(() => {});
 /** Положить трубку: по кнопке, при выходе и при закрытии экрана. */
-export async function hangUp(reason = 'hangup') { const c = C; if (c?.state === 'talk') { const sent = end(c.id, reason); close(END[reason]); await sent; } else close(); }
-addEventListener('pagehide', () => { if (talking()) end(C.id, 'hangup'); });
+export async function hangUp(reason = 'hangup') { const c = C; if (c?.state === 'talk') { const sent = c.id && end(c.id, reason); close(END[reason]); await sent; } else close(); }
+addEventListener('pagehide', () => { if (talking() && C.id) end(C.id, 'hangup'); });
 
 const gathered = (pc) => (pc.iceGatheringState === 'complete' ? null : new Promise((ok) => { const t = setTimeout(ok, 4000); pc.addEventListener('icegatheringstatechange', () => { if (pc.iceGatheringState === 'complete') { clearTimeout(t); ok(); } }); }));
 const camera = () => navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 } } }).then((s) => s.getVideoTracks()[0]);
-async function answer() {
-  const c = C; c.state = 'talk'; hush(); gone.add(c.id); wire?.postMessage(c.id);
-  show(html`<header>${avatar(c.from.name, c.from.avatar)}<div><b>${c.from.name}</b><small id="call-st" role="status">${tr('Соединение…')}</small></div><button class="round" data-c="chat" aria-label="Открыть переписку" title="Открыть переписку">${icon('chat')}</button><button class="round" data-c="big" aria-label="Развернуть" title="Развернуть">${icon('full')}</button></header>
+/** Окно разговора, микрофон, камера и соединение: одинаково, кто бы ни звонил. null: не вышло или уже положили трубку. */
+async function connect(c, status) {
+  show(html`<header>${avatar(c.from.name, c.from.avatar)}<div><b>${c.from.name}</b><small id="call-st" role="status">${status}</small></div><button class="round" data-c="chat" aria-label="Открыть переписку" title="Открыть переписку">${icon('chat')}</button><button class="round" data-c="big" aria-label="Развернуть" title="Развернуть">${icon('full')}</button></header>
     <div class="screen"><video id="call-you" autoplay playsinline></video><video id="call-me" autoplay playsinline muted></video></div>
     <div class="keys"><button class="round" data-c="mute" aria-pressed="false" aria-label="Выключить микрофон" title="Выключить микрофон">${icon('mic')}</button><button class="round" data-c="cam" aria-pressed="false" aria-label="Камера" title="Камера">${icon('cam')}</button><button class="btn danger" data-c="end">Завершить</button></div>`, 'talk', false);
   try { c.stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
-  catch { end(c.id, 'failed'); if (C === c) close(tr('Нет доступа к микрофону. Разрешите его в настройках браузера или компьютера')); return; }
+  catch { if (c.id) end(c.id, 'failed'); if (C === c) close(tr('Нет доступа к микрофону. Разрешите его в настройках браузера или компьютера')); return null; }
   const cam = c.video && await camera().catch(() => null);   // нет камеры: отвечаем только голосом
   if (cam) c.stream.addTrack(cam);
-  if (C !== c) { drop(c); cam && cam.stop(); return; }
+  if (C !== c) { drop(c); cam && cam.stop(); return null; }
   const pc = c.pc = new RTCPeerConnection({ iceServers: c.iceServers || [] }), you = new MediaStream();
   c.audio = new Audio(); c.audio.autoplay = true; c.audio.srcObject = you; $('#call-you').srcObject = you; $('#call-you').muted = true;
   c.stream.getTracks().forEach((t) => pc.addTrack(t, c.stream)); self(c);
-  pc.ondatachannel = (e) => { c.dc = e.channel; e.channel.onmessage = (m) => { try { const x = JSON.parse(m.data); if ('cam' in x) seen(!!x.cam); } catch {} }; };
+  const side = (ch) => { c.dc = ch; ch.onmessage = (m) => { try { const x = JSON.parse(m.data); if ('cam' in x) seen(!!x.cam); } catch {} }; };
+  if (c.out) { side(pc.createDataChannel('hk')); if (!cam) pc.addTransceiver('video', { direction: 'sendrecv' }); } else pc.ondatachannel = (e) => side(e.channel);   // место для видео есть всегда: камеру можно включить во время разговора
   pc.ontrack = ({ track: t }) => {
     you.addTrack(t); c.audio.play().catch(() => {});
     if (t.kind !== 'video') return;
@@ -97,6 +98,26 @@ async function answer() {
     if (pc.connectionState === 'connected' && !c.from0) { c.from0 = Date.now(); c.clock = setInterval(tick, 1000); tick(); }
     if (pc.connectionState === 'failed') hangUp('failed');
   };
+  return pc;
+}
+/** Позвонить собеседнику по переписке. chat: { id, peer }. */
+export async function dial(chat, video) {
+  if (C) return;
+  const c = C = { state: 'talk', out: true, id: null, chatId: chat.id, video, from: chat.peer };
+  tone('ringback');
+  try {
+    c.iceServers = (await get('/app/ice')).iceServers; if (C !== c) return;
+    const pc = await connect(c, video ? tr('Видеовызов…') : tr('Вызов…')); if (!pc) return;
+    await pc.setLocalDescription(await pc.createOffer()); await gathered(pc);
+    if (C !== c) return drop(c);
+    c.id = (await post(`/app/chats/${c.chatId}/calls`, { video: !!video, offer: pc.localDescription.sdp })).id;
+  } catch (e) { if (C === c) close(e.code === 'busy' ? tr('Собеседник сейчас говорит по телефону') : errText(e)); return; }
+  if (C !== c) return end(c.id, 'cancelled');
+  c.poll = setInterval(() => state(c), 1500);
+}
+async function answer() {
+  const c = C; c.state = 'talk'; hush(); gone.add(c.id); wire?.postMessage(c.id);
+  const pc = await connect(c, tr('Соединение…')); if (!pc) return;
   try {
     await pc.setRemoteDescription({ type: 'offer', sdp: c.offer });
     pc.getTransceivers().forEach((t) => { if (t.receiver.track?.kind === 'video' && t.direction === 'recvonly') t.direction = 'sendrecv'; });
@@ -109,7 +130,13 @@ async function answer() {
 }
 /** Собеседник положил трубку, право забрали или сеанс закончился. */
 async function state(c) {
-  try { const s = await get('/app/calls/' + c.id); if (C === c && s.status === 'ended') close(END[s.endReason] || tr('Звонок завершён')); }
+  try {
+    const s = await get('/app/calls/' + c.id); if (C !== c) return;
+    if (s.status === 'ended') return close(END[s.endReason] || tr('Звонок завершён'));
+    if (!c.out || !s.answer || c.taken) return;
+    c.taken = true; tone('stop'); const el = $('#call-st'); if (el && !c.from0) el.textContent = tr('Соединение…');
+    await c.pc.setRemoteDescription({ type: 'answer', sdp: s.answer }).catch(() => { if (C === c) hangUp('failed'); });
+  }
   catch (e) { if (C === c && [401, 403, 404, 423].includes(e.status)) close(tr('Звонок завершён')); }
 }
 function tick() {

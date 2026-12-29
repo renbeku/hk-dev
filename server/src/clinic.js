@@ -118,7 +118,8 @@ const ROUTES = new Map(Object.entries({
   'GET /app/chats/:id/messages': ['chats'], 'POST /app/chats/:id/messages': ['chats'], 'POST /app/chats/:id/media': ['chats'], 'GET /app/chats/media/:id': ['chats'],
   'POST /app/chats/:id/messages/:mid/seal': ['chats'], 'POST /app/chats/:id/messages/:mid/heart': ['chats'], 'POST /app/chats/:id/messages/:mid/listened': ['chats'],
   'POST /app/chats/:id/typing': ['chats'], 'POST /app/chats/:id/read': ['chats'],
-  // Звонки пациентов. Начать звонок из кабинета пока нельзя, поэтому POST /app/chats/:id/calls здесь нет.
+  // Звонки пациентов и звонок пациенту.
+  'POST /app/chats/:id/calls': ['chats'],
   'GET /app/ice': ['chats'], 'GET /app/calls/incoming': ['chats'], 'GET /app/calls/:id': ['chats'], 'POST /app/calls/:id/answer': ['chats'], 'POST /app/calls/:id/end': ['chats'],
   'GET /app/blocks': ['chats'], 'POST /app/blocks': ['chats', 'chat.block'], 'DELETE /app/blocks/:id': ['chats', 'chat.unblock'],
   'GET /app/e2ee/me': ['chats'], 'PUT /app/e2ee/key': ['chats', 'e2ee.key'], 'GET /app/e2ee/rotate': ['owner'], 'POST /app/e2ee/rotate': ['owner', 'e2ee.rotate'], 'GET /app/e2ee/rekey/:id': ['chats'], 'GET /app/e2ee/backup': ['chats'], 'PUT /app/e2ee/backup': ['owner', 'e2ee.backup'],
