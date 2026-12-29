@@ -2068,4 +2068,8 @@ export default [
   ["пациент ещё не открывал", "not opened by the patient yet", "պացիենտը դեռ չի բացել"],
   ["пациент открыл", "opened by the patient", "պացիենտը բացել է"],
   ["Владелец подтвердил", "The owner confirmed", "Սեփականատերը հաստատեց"],
+  ["Список ключей результатов не подтверждён, отправлять нельзя", "The list of result keys is not confirmed, sending is not possible", "Արդյունքների բանալիների ցուցակը հաստատված չէ, ուղարկել չի կարելի"],
+  ["Код в кабинете владельца должен быть таким же", "The code in the owner’s cabinet must be the same", "Սեփականատիրոջ կաբինետի կոդը պետք է նույնը լինի"],
+  ["Выдайте его сотрудникам на их страницах. Если кабинет сотрудника попросит подтверждение, назовите этот код лично или по телефону.", "Give it to staff on their pages. If a staff member’s cabinet asks for confirmation, tell them this code in person or by phone.", "Տվեք այն աշխատակիցներին նրանց էջերում։ Եթե աշխատակցի կաբինետը հաստատում խնդրի, ասեք այս կոդն անձամբ կամ հեռախոսով։"],
+  ["Начать заново", "Start again", "Սկսել նորից"],
 ];

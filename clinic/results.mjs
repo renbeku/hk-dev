@@ -34,7 +34,9 @@ async function sure(e, name, fn) {
 export async function resultsBlock(el, ctx, a, reopen) {
   const d = await get(`${U}/appt/${a.id}`); if (!el.isConnected || (!d.on && !d.results.length)) return;
   const sent = new Set(d.results.filter((r) => !r.stop && !r.next).flatMap((r) => r.tests.map(([id]) => id))), left = a.tests.filter((t) => !sent.has(t.id));
-  let anew = false; const c = await Results.load(ctx.me.member.id).catch((e) => { anew = e.code === 'res_list_new'; return null; }), names = new Map();
+  let anew = null; const boss = ctx.can('owner'), c = await Results.load(ctx.me.member.id).catch(async (e) => {
+    if (boss && e.code === 'res_list_forged') anew = { again: true }; else if (e.code === 'res_list_new') anew = {}; else if (e.code === 'res_list_signer') anew = { signer: e.data.signer, code: await Results.listCode(e.data.signer) };
+    return null; }), names = new Map();
   for (const r of d.results) if (c && r.lk && r.env) names.set(r.id, (await Results.metaOf(c, r).catch(() => null))?.name);
   if (!el.isConnected) return;
   // «Заменён» ставим по проверенной подписи новой строки.
@@ -47,13 +49,14 @@ export async function resultsBlock(el, ctx, a, reopen) {
     <ul class="rows">${d.results.map((r) => html`<li><div><b>${names.get(r.id) || what(r)}</b><small>${names.get(r.id) && what(r) + '. '}${state(r)}</small>${!r.stop && !r.lk && html`<small>${tr('Прошло 12 месяцев: файл открывает только пациент')}</small>`}</div>
       ${!r.stop && html`<span class="acts">${r.lk && html`<button type="button" class="btn small" data-r="open" data-id="${r.id}">Открыть</button>${!r.next && html`<button type="button" class="btn small" data-r="more" data-id="${r.id}">Ещё</button>`}`}</span>`}</li>`)}
       ${d.results.length > 0 && left.map((t) => html`<li><div><b>${t.name}</b><small>${ready(t)}</small></div></li>`)}</ul>
-    ${anew ? html`<p class="note">${tr('Владелец начал ключи результатов заново. Уточните это у него')}</p><div class="actions"><button type="button" class="btn" data-r="anew">Владелец подтвердил</button></div>` : d.why ? html`<p class="note">${WHY[d.why] || tr('Сейчас отправить нельзя')}</p>` : d.left > 0 ? html`<div class="actions"><button type="button" class="btn primary" data-r="add">Добавить результат</button></div>` : html`<p class="note">По одной записи можно отправить до 10 файлов</p>`}</div>`);
+    ${anew?.again ? html`<p class="note">Список ключей результатов не подтверждён, отправлять нельзя</p><div class="actions"><button type="button" class="btn" data-r="anew">Начать заново</button></div>`
+    : anew ? html`<p class="note">${tr('Владелец начал ключи результатов заново. Уточните это у него')}</p>${anew.code && html`<p class="muted small">Код в кабинете владельца должен быть таким же</p><p class="code">${anew.code}</p>`}<div class="actions"><button type="button" class="btn" data-r="anew">Владелец подтвердил</button></div>` : d.why ? html`<p class="note">${WHY[d.why] || tr('Сейчас отправить нельзя')}</p>` : d.left > 0 ? html`<div class="actions"><button type="button" class="btn primary" data-r="add">Добавить результат</button></div>` : html`<p class="note">По одной записи можно отправить до 10 файлов</p>`}</div>`);
   el.onclick = (e) => {
     const b = e.target.closest('[data-r]'); if (!b) return; e.stopPropagation();
     const r = d.results.find((x) => x.id === b.dataset.id);
     if (b.dataset.r === 'add') sendForm(ctx, a, d, null, reopen);
     if (b.dataset.r === 'open') run(b, async () => { show((await openOwn(ctx, d, r)).blob); });
-    if (b.dataset.r === 'anew') run(b, async () => { await Results.relist(ctx.me.member.id); await resultsBlock(el, ctx, a, reopen); });
+    if (b.dataset.r === 'anew') anew.again ? restartKeys(ctx.me, [], reopen) : run(b, async () => { await Results.relist(ctx.me.member.id, anew.signer); await resultsBlock(el, ctx, a, reopen); });
     if (b.dataset.r === 'more') more(ctx, a, d, r, reopen);
   };
 }
@@ -100,19 +103,23 @@ const stopForm = (ctx, r, reopen) => { const w = dialog(tr('Отозвать р�
 } }); };
 
 // ---- Право сотрудника ----
-/** Владелец открыл сотруднику результаты: показать код его компьютера и выдать ключ. Если ключа нет и у владельца, предлагаем создать новый. */
+/** Владелец начинает ключи результатов заново и видит код нового списка: его сверяют сотрудники, у которых попросят подтверждение. */
+function restartKeys(me, ids, done) {
+  confirmDialog(tr('Создать новый ключ результатов?'), tr('На этом компьютере нет действующего ключа. Если другой компьютер с ключом ещё работает, просто откройте на нём кабинет. Если такого компьютера нет, создайте новый ключ: прежние файлы в кабинете больше не откроются, у пациентов они останутся.'), tr('Создать'), async () => {
+    await window.HKE2EE.init(); await Results.grant(me.member.id, ids, true); await done();
+    dialog(tr('Новый ключ создан'), html`<p class="muted">Выдайте его сотрудникам на их страницах. Если кабинет сотрудника попросит подтверждение, назовите этот код лично или по телефону.</p><p class="code">${await Results.listCode(window.HKE2EE.server().sigPub)}</p><div class="actions"><button type="button" class="btn primary" data-k="close">Понятно</button></div>`);
+  });
+}
+/** Владелец открыл сотруднику результаты: показать код его компьютера и выдать ключ. Если ключа нет и у владельца или список не подтверждается, предлагаем начать заново. */
 export async function giveResults(me, m, done) {
   await window.HKE2EE.init();
-  const give = async (again) => { await Results.grant(me.member.id, [m.id], again); toast(tr('Ключ результатов выдан')); await done(); };
-  let list; try { list = await Results.places(me.member.id, m.id); } catch (e) { return toast(errText(e)); }
+  const anew = (e) => { if (!['res_no_lab_key', 'res_list_forged'].includes(e.code)) throw e; restartKeys(me, [m.id], done); };
+  let list; try { list = await Results.places(me.member.id, m.id); } catch (e) { return anew(e); }
   dialog(tr('Выдать ключ результатов?'), html`<p class="muted">${tr`${m.name} сможет отправлять пациентам результаты и открывать отправленные.`}</p>
     ${list.length ? html`<p class="muted">Сверьте код компьютера лично или по телефону. У сотрудника он виден в «Сообщениях», «Сотрудники», значок замка.</p>${list.map((x) => html`<p class="code">${x.code}</p>${!x.trusted && html`<p class="note">Этот компьютер новый. Сначала подтвердите его в чате сотрудников, потом ключ придёт сам.</p>`}`)}` : html`<p class="muted">Сотрудник ещё не входил в кабинет. Ключ придёт на его компьютер сам, когда он войдёт.</p>`}
     <div class="actions"><button type="button" class="btn" data-k="close">Не сейчас</button><button type="button" class="btn primary" data-k="ok">Выдать ключ</button></div>`, { onClick: (b, close) => run(b, async () => {
-    try { await give(false); close(); }
-    catch (e) {
-      if (e.code !== 'res_no_lab_key') throw e;
-      confirmDialog(tr('Создать новый ключ результатов?'), tr('На этом компьютере нет действующего ключа. Если другой компьютер с ключом ещё работает, просто откройте на нём кабинет. Если такого компьютера нет, создайте новый ключ: прежние файлы в кабинете больше не откроются, у пациентов они останутся.'), tr('Создать'), () => give(true), { danger: false });
-    }
+    try { await Results.grant(me.member.id, [m.id]); } catch (e) { return anew(e); }
+    toast(tr('Ключ результатов выдан')); await done(); close();
   }) });
 }
 /** Кому право открыли, а ключ ещё не выдали. */

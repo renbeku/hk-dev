@@ -29,21 +29,29 @@ const seenAt = (lab) => 'hk_res_lab:' + lab, seen = (lab) => JSON.parse(localSto
 const sameKeys = (a, b) => a.every((k, i) => b[i] && k.n === b[i].n && k.sig === b[i].sig && k.copy === b[i].copy);
 /** Ключ HKS лаборатории to пришёл на смену from: каждая смена подписана прежним. */
 async function handed(lab, from, to, chain) {
+  if (from === to) return true;   // ключ HKS мог уже смениться, а владелец список ещё не подписал заново
   let at = from; for (const r of chain || []) if (r.oldSig === at && await verified(at, r.proof, ['hk-rotate', lab, r.oldEnc, r.oldSig, r.newEnc, r.newSig].join('|'))) { at = r.newSig; if (at === to) return true; }
-  return at === to;
+  return false;
 }
+const sameList = (was, st) => !!was?.keys && st.n === was.n && st.keys.length === was.keys.length && sameKeys(was.keys, st.keys);
 /** Настоящий ли список: подпись лаборатории, не старее того, что здесь уже видели, и с тем же началом. */
 async function trueList(d) {
   const { lab, st } = d, was = seen(lab), H = HKS(); if (!st) { if (was) throw fail('res_list_old'); return; }
-  // У владельца открыт сам ключ HKS лаборатории. Остальные помнят, кто подписал список в первый раз, и смену принимают только по подписям.
+  // У владельца открыт сам ключ HKS лаборатории. Подписи прежним ключом мало: его мог знать уволенный, поэтому список должен точно совпасть с запомненным здесь.
   const own = H.state() === 'ready' && H.me() === lab ? await H.myResultKeys(st) : null;
-  if (own === false || (own === null && was && !await handed(lab, was.signer, st.signer, d.chain)) || !await verified(st.signer, st.proof, H.RES.keys(lab, st))) throw fail('res_list_forged');
-  if (was && (st.n < was.n || (st.n === was.n && (st.keys.length !== was.keys.length || !sameKeys(was.keys, st.keys))))) throw fail('res_list_old');
-  if (was && !sameKeys(was.keys, st.keys)) throw fail('res_list_new');
+  if (own === '' || (own === 'old' && !sameList(was, st)) || !await verified(st.signer, st.proof, H.RES.keys(lab, st))) throw fail('res_list_forged');
+  // Остальные помнят, кто подписал список в первый раз. Смену принимаем по подписям, а без них её подтверждает человек по коду.
+  if (own === null && was && !await handed(lab, was.signer, st.signer, d.chain)) throw fail('res_list_signer', { signer: st.signer });
+  if (was?.keys) {
+    if (st.n < was.n || (st.n === was.n && !sameList(was, st))) throw fail('res_list_old');
+    if (!sameKeys(was.keys, st.keys)) throw fail('res_list_new');
+  }
   localStorage.setItem(seenAt(lab), JSON.stringify({ signer: st.signer, n: st.n, keys: st.keys }));
 }
-/** Владелец сказал, что начал список заново: прежний на этом компьютере забываем. */
-async function relist(member) { await Crew.start(member); const { lab } = await get(U + '/keys'); localStorage.removeItem(seenAt(lab)); }
+/** Владелец сказал, что начал список заново. Забываем только сам список, а кто его подписывает, помним; signer: новый ключ, код которого человек сверил с владельцем. */
+async function relist(member, signer) { await Crew.start(member); const { lab } = await get(U + '/keys'); localStorage.setItem(seenAt(lab), JSON.stringify({ signer: signer || seen(lab)?.signer })); }
+/** Код ключа, которым подписан список: владелец называет его сотруднику. */
+const listCode = async (signer) => { const h = new Uint8Array(await S.digest('SHA-256', te.encode('hk-res|list|' + signer))); return Array.from({ length: 6 }, (_, i) => String(((h[i * 3] << 16) | (h[i * 3 + 1] << 8) | h[i * 3 + 2]) % 10000).padStart(4, '0')).join(' '); };
 /** Что есть у этого компьютера: { lab, st, roster, crew, own: связка, keys: Map(поколение -> ключ копий), signer }. */
 async function load(member) {
   await Crew.start(member);
@@ -67,13 +75,13 @@ async function signerOf(pub, d) {
   } catch { return null; }
 }
 /** Новое поколение ключа. members: кому его дать, владелец в списке всегда. Только на компьютере владельца, где открыт ключ переписки. c.st уже проверен (trueList). */
-async function renew(c, members) {
+async function renew(c, members, again = false) {
   if (HKS()?.state() !== 'ready') throw fail('e2ee_restore');
   const n = (c.st?.n || 0) + 1, g = await S.generateKey(SG, true, ['sign', 'verify']), raw = rnd(32), k = Array.from({ length: n - 1 }, (_, i) => (c.keys.has(i + 1) ? b64(c.keys.get(i + 1)) : null));
   const m = [...new Set([c.member, ...members])].sort(), sig = b64(await S.exportKey('raw', g.publicKey)), { d } = await S.exportKey('jwk', g.privateKey);
   const st = await HKS().signResultKeys({ n, keys: [...(c.st?.keys || []), { n, sig, copy: await sha(raw) }], members: m });
   const bundle = te.encode(JSON.stringify({ n, d, k: [...k, b64(raw)], m })), to = [...c.crew.keys.values()].filter((x) => x.live && c.crew.trusted.has(x.id) && m.includes(x.member));
-  await post(U + '/keys', { st, wraps: await Promise.all(to.map((x) => Crew.wrapFor(space(c.lab), n, bundle, x))) });
+  await post(U + '/keys', { again, st, wraps: await Promise.all(to.map((x) => Crew.wrapFor(space(c.lab), n, bundle, x))) });
   localStorage.setItem(seenAt(c.lab), JSON.stringify({ signer: st.signer, n, keys: st.keys }));
 }
 /** Ключ устарел: у кого то право забрали, место закрыли или сменился ключ HKS лаборатории. */
@@ -87,11 +95,17 @@ const once = (fn) => (line = line.then(fn, fn));   // одно за другим
 const tend = (member) => once(async () => { const c = { ...await load(member), member }; if (HKS()?.state() === 'ready' && stale(c)) await renew(c, c.own.m.filter((id) => c.roster.includes(id))); });
 /** Владелец выдаёт ключ тем, кому открыл результаты. again: прежний ключ потерян вместе со всеми компьютерами. */
 const grant = (member, ids = [], again = false) => once(async () => {
+  if (again) return restart(member, ids);
   const c = { ...await load(member), member };
-  if (c.st && !c.own) { if (!again) throw fail('res_no_lab_key'); c.st = { n: c.st.n, keys: [] }; c.keys = new Map(); }
+  if (c.st && !c.own) throw fail('res_no_lab_key');
   const m = [...(c.own?.m || []), ...ids].filter((id) => c.roster.includes(id));
   if (!c.own || stale(c) || m.some((id) => !c.own.m.includes(id))) await renew(c, m);
 });
+/** Начать заново, только по решению владельца: ключ потерян или список не подтверждается. Прежние ключи в новый список не берём, номер идёт дальше. */
+async function restart(member, ids) {
+  await Crew.start(member); const d = await get(U + '/keys'), was = seen(d.lab), n = d.st?.n || 0; if (n < (was?.n || 0)) throw fail('res_list_old');
+  await renew({ ...d, member, st: { n, keys: [] }, keys: new Map(), crew: await Crew.load(d.chat) }, ids.filter((id) => d.roster.includes(id)), true);
+}
 /** Передать связку новым компьютерам тех, кто в её составе. */
 async function share(member) {
   const c = await load(member), list = await get(U + '/gaps'), items = []; if (!c.own) return;
@@ -162,4 +176,4 @@ async function open(c, patient, r, buf) {
 /** Код для сверки с пациентом: такой же он видит в приложении. */
 const code = async (key) => { const h = new Uint8Array(await S.digest('SHA-256', te.encode(`hk-res|code|${key.encPub}|${key.sigPub}`))); return Array.from({ length: 6 }, (_, i) => String(((h[i * 3] << 16) | (h[i * 3 + 1] << 8) | h[i * 3 + 2]) % 10000).padStart(4, '0')).join(' '); };
 
-export const Results = { load, relist, tend, grant, share, waiting, stale, seal, again, stop, open, metaOf, code, genuineOf, places };
+export const Results = { load, relist, listCode, tend, grant, share, waiting, stale, seal, again, stop, open, metaOf, code, genuineOf, places };

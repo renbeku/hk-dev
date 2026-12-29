@@ -29,7 +29,7 @@ function disk(session) {
     r.result = { close() {}, objectStoreNames: { contains: (n) => n in stores }, createObjectStore: (n, o = {}) => { stores[n] = { m: new Map(), kp: o.keyPath }; }, transaction: () => { const t = { objectStore }; setTimeout(() => t.oncomplete && t.oncomplete()); return t; } };
     setTimeout(() => { if (!Object.keys(stores).length) r.onupgradeneeded(); r.onsuccess(); }); return r;
   } };
-  return { ls, indexedDB, IDBRequest, storage: { getItem: (k) => ls.get(k) ?? null, setItem: (k, v) => ls.set(k, String(v)), removeItem: (k) => ls.delete(k) } };
+  return { ls, indexedDB, IDBRequest, dump: async () => Object.values(dbs).flatMap((db) => Object.values(db).flatMap((t) => [...t.m.values()])), storage: { getItem: (k) => ls.get(k) ?? null, setItem: (k, v) => ls.set(k, String(v)), removeItem: (k) => ls.delete(k) } };
 }
 /** e2ee.js на устройстве d. base: через какой адрес ходит человек. */
 async function hks(c, d, base = '/api', expected = 'ready') {
@@ -42,6 +42,13 @@ async function enter(key, device) {
   const c = new Client(app), k = new Authenticator(), s = good(await c.post(A + '/activate', { key }));
   good(await c.post(A + '/activate/finish', { ticket: s.ticket, response: k.create(s.options), device, terms: true, phone: '+37477123456' }));
   const o = good(await c.post(A + '/unlock/options')); good(await c.post(A + '/unlock', { challengeId: o.challengeId, response: k.get(o.options) })); return c;
+}
+/** Подписать чужой текст нынешним ключом HKS из памяти этого компьютера: то, что умеет уволенный, который его знал. */
+async function signerIn(d) {
+  const recs = []; const walk = (x) => { if (x && typeof x === 'object') { if (x.sigPriv && x.sigPub) recs.push(x); Object.values(x).forEach(walk); } };
+  for (const v of await d.dump()) walk(v);
+  const k = await webcrypto.subtle.importKey('jwk', recs[0].sigPriv, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
+  return async (t) => Buffer.from(await webcrypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, k, new TextEncoder().encode(t))).toString('base64');
 }
 let copies = 0;
 /** Компьютер сотрудника: свой вход, своя память, свои копии модулей. */
@@ -203,11 +210,34 @@ test('право забрали: доступ закрыт сразу, комп�
 });
 
 test('сменился ключ HKS лаборатории: владелец подписывает список заново, пациент открывает сам', async () => {
+  await rights(S.anna.member, [...new Set([...good(await S.anna.c.get(A + '/me')).member.permissions, 'results'])]); await as(S.owner, (K) => K.grant(S.owner.member, [S.anna.member])); await as(S.anna, (K) => K.load(S.anna.member));
+  const oldSign = await signerIn(S.owner.d);
   const was = S.owner.hks.server().sigPub, n = (await as(S.owner, (K) => K.load(S.owner.member))).own.n;
   good(await S.owner.c.post(`${A}/members/${S.boris.member}/dismiss`)); await db.query('UPDATE e2ee_keys SET rotate_at = now() WHERE user_id = $1', [lab]); cur = S.owner; assert.equal(await S.owner.hks.rotateIfDue(), 'done');
   assert.notEqual(S.owner.hks.server().sigPub, was); S.p.e = await hks(S.p.c, S.p.d); await assert.rejects(read(S.p, S.r), code('res_key_wait'), 'пока владелец не подписал список');
-  await as(S.owner, (K) => K.tend(S.owner.member)); const c = await as(S.owner, (K) => K.load(S.owner.member)); assert.equal(c.own.n, n + 1); assert.deepEqual(c.own.m, [S.owner.member]); assert.equal(c.st.signer, S.owner.hks.server().sigPub);
+  assert.ok((await as(S.anna, (K) => K.load(S.anna.member))).own, 'сотрудник работает, пока владелец не подписал список новым ключом');
+  // Прежний ключ HKS знал уволенный: строку, которую он дописал, владелец не заверяет.
+  const row = (await db.query('SELECT n, st FROM lab_result_keys WHERE lab_id = $1', [lab])).rows[0], put = (st) => db.query('UPDATE lab_result_keys SET st = $2, n = $3 WHERE lab_id = $1', [lab, JSON.stringify(st), st.n]);
+  const fake = { ...row.st, n: row.n + 1, keys: [...row.st.keys, { ...row.st.keys[0], n: row.n + 1 }] }; fake.proof = await oldSign(S.owner.hks.RES.keys(lab, fake)); await put(fake);
+  assert.equal(await S.owner.hks.myResultKeys(fake), 'old'); await assert.rejects(as(S.owner, (K) => K.tend(S.owner.member)), code('res_list_forged')); await put(row.st);
+  await as(S.owner, (K) => K.tend(S.owner.member)); const c = await as(S.owner, (K) => K.load(S.owner.member)); assert.equal(c.own.n, n + 1); assert.deepEqual(c.own.m, [S.owner.member, S.anna.member].sort()); assert.equal(c.st.signer, S.owner.hks.server().sigPub);
   assert.equal((await read(S.p, S.r)).text, 'Глюкоза 5,1');
+});
+
+test('ключ HKS потерян: владелец начинает список заново, сотрудник сверяет код, пациент подтверждает новый ключ лаборатории', async () => {
+  const before = (await as(S.owner, (K) => K.load(S.owner.member))).st;
+  // Пропала вся память переписки, а ключи чата сотрудников и запомненный список остались.
+  const fresh = disk('@labora'); S.owner.hks = await hks(S.owner.c, fresh, '/clinic/api', 'restore'); await S.owner.hks.resetKey();
+  for (const f of [(K) => K.load(S.owner.member), (K) => K.grant(S.owner.member), (K) => K.tend(S.owner.member)]) await assert.rejects(as(S.owner, f), code('res_list_forged'));
+  await as(S.owner, (K) => K.grant(S.owner.member, [S.anna.member], true)); const c = await as(S.owner, (K) => K.load(S.owner.member));
+  assert.equal(c.own.n, before.n + 1); assert.deepEqual(c.st.keys.map((k) => k.n), [before.n + 1]); assert.equal(c.st.signer, S.owner.hks.server().sigPub);
+  const e = await as(S.anna, (K) => K.load(S.anna.member)).then(() => null, (x) => x); assert.equal(e.code, 'res_list_signer'); assert.equal(e.data.signer, c.st.signer);
+  assert.equal(await as(S.anna, (K) => K.listCode(e.data.signer)), await as(S.owner, (K) => K.listCode(S.owner.hks.server().sigPub)));
+  await as(S.anna, (K) => K.relist(S.anna.member)); await assert.rejects(as(S.anna, (K) => K.load(S.anna.member)), code('res_list_signer'), 'без кода чужая подпись не проходит');
+  await as(S.anna, (K) => K.relist(S.anna.member, before.signer)); await assert.rejects(as(S.anna, (K) => K.load(S.anna.member)), code('res_list_signer'));
+  await as(S.anna, (K) => K.relist(S.anna.member, e.data.signer)); assert.equal((await as(S.anna, (K) => K.load(S.anna.member))).own.n, c.own.n);
+  S.p.e = await hks(S.p.c, S.p.d); await assert.rejects(read(S.p, S.r), code('res_key_changed')); await S.p.e.trustPeer(lab, (await S.p.e.peerKey(lab)).key);
+  assert.equal((await read(S.p, S.r)).text, 'Глюкоза 5,1', 'старый файл подписан ключом из прежнего списка');
 });
 
 test('сроки и удаление: через 12 месяцев копия лаборатории закрыта, у пациента файл остаётся; удалил и он, файла нет', async () => {

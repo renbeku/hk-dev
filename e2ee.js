@@ -431,8 +431,8 @@
     // Лаборатории в HealKap уже нет: сверяем с ключом, который запомнили (смену принимаем по подписям), а если не встречались, верим первому и запоминаем его.
     let trusted = c && c.key && c.key.sigPub;
     if (gone) {
-      trusted = pin && typeof pin === 'object' ? pin.sigPub : st.signer;
-      const last = trusted !== st.signer && (Array.isArray(chain) ? chain : []).find(r => r.newSig === st.signer);
+      trusted = pin && typeof pin === 'object' ? pin.sigPub : !pin || pin.slice(-24) === st.signer.slice(-24) ? st.signer : null;   // старая запись о ключе: только его конец
+      const last = trusted && trusted !== st.signer && (Array.isArray(chain) ? chain : []).find(r => r.newSig === st.signer);
       if (last && await walk(lab, k => k.sigPub === pin.sigPub, { encPub: last.newEnc, sigPub: last.newSig }, chain)) { trusted = st.signer; pinSet(lab, { ...pin, encPub: last.newEnc, sigPub: last.newSig, olds: [pin.sigPub, ...(pin.olds || [])].slice(0, 15) }); }
       if (!pin && await verifyStr(st.signer, RES.keys(lab, st), st.proof)) pinSet(lab, { encPub: '', sigPub: st.signer, olds: [] });
     }
@@ -450,8 +450,8 @@
     await syncKey(); if (state !== 'ready' || !K) throw err('e2ee_restore');
     const full = { ...st, signer: K.rec.sigPub }; return { ...full, proof: await signStr(RES.keys(me, full)) };
   }
-  // Свой ли это список: подписан нынешним ключом лаборатории или одним из её прежних.
-  const myResultKeys = async st => !!K && [K.rec.sigPub, ...K.olds.map(o => o.rec.sigPub)].includes(st.signer) && verifyStr(st.signer, RES.keys(me, st), st.proof);
+  // Свой ли это список: 'now' (подписан нынешним ключом лаборатории), 'old' (одним из прежних) или ''.
+  const myResultKeys = async st => { const by = !K ? '' : st.signer === K.rec.sigPub ? 'now' : K.olds.some(o => o.rec.sigPub === st.signer) ? 'old' : ''; return by && await verifyStr(st.signer, RES.keys(me, st), st.proof) ? by : ''; };
   // Проверить строку результата и, если дан шифр, отпечаток файла. Отозванный: { stop: true } только с верной подписью отзыва.
   async function checkResult(r, keys, buf) {
     if (r.stop) { const sig = keys.get(r.stop.n); if (!sig || !(await verifyStr(sig, RES.stop(r.lab, r.id, r.stop), r.stop.sig))) throw err('res_forged'); return { stop: true }; }

@@ -43,15 +43,14 @@ export default async function (app) {
     const dead = !!s && (await db.query(`SELECT 1 FROM lab_result_wraps w JOIN clinic_chat_devices k ON k.id = w.key_id WHERE w.lab_id = $1 AND w.n = $2 AND NOT ${LIVE_KEY} LIMIT 1`, [lab(req), s.n])).rowCount > 0;
     return { lab: lab(req), chat, st: s?.st || null, chain: (await accountKey(db, lab(req))).chain, roster: await holders(db, req), wraps, dead };
   });
-  app.post('/results/keys', open({ config: limit(20), schema: { body: obj({
+  app.post('/results/keys', open({ config: limit(20), schema: { body: obj({ again: { type: 'boolean' },
     st: obj({ n: num, keys: { type: 'array', minItems: 1, maxItems: 1000, items: obj({ n: num, sig: PUB, copy: HASH }) }, members: { type: 'array', minItems: 1, maxItems: 1000, items: uuid }, signer: PUB, proof: SIG }),
-    wraps: { type: 'array', minItems: 1, maxItems: 500, items: WRAP } }) } }), async (req) => tx(db, async (q) => {
+    wraps: { type: 'array', minItems: 1, maxItems: 500, items: WRAP } }, ['st', 'wraps']) } }), async (req) => tx(db, async (q) => {
     await mustOn(q); await q.query('SELECT 1 FROM clinics WHERE user_id = $1 FOR UPDATE', [lab(req)]);
     const { st, wraps } = req.body, was = await state(q, lab(req)), by = await myKey(q, req), all = await holders(q, req);
     // Прежние ключи остаются в списке: ими подписаны уже отправленные файлы.
-    // Заново список начинают, только если прежнего ключа не осталось ни на одном действующем компьютере.
-    const lost = !!was && !(await q.query(`SELECT 1 FROM lab_result_wraps w JOIN clinic_chat_devices k ON k.id = w.key_id WHERE w.lab_id = $1 AND w.n = $2 AND k.member_id = ANY($3) AND ${LIVE_KEY}`, [lab(req), was.n, all])).rowCount;
-    const past = lost && st.keys.length === 1 ? [] : was?.st.keys || [], grown = st.keys.length === past.length + 1 && past.every((k, i) => k.n === st.keys[i].n && k.sig === st.keys[i].sig && k.copy === st.keys[i].copy) && st.keys.at(-1).n === st.n;
+    // Заново (again) список начинает владелец, когда ключ потерян или список не подтверждается: подписать его без ключа HKS лаборатории всё равно нельзя.
+    const past = req.body.again ? [] : was?.st.keys || [], grown = st.keys.length === past.length + 1 && past.every((k, i) => k.n === st.keys[i].n && k.sig === st.keys[i].sig && k.copy === st.keys[i].copy) && st.keys.at(-1).n === st.n;
     if (st.n !== (was?.n || 0) + 1 || !grown || !st.members.includes(req.auth.member.id) || st.members.some((id) => !all.includes(id))) throw new HttpError(409, 'res_key_old');
     if ((await q.query('SELECT sig_pub FROM e2ee_keys WHERE user_id = $1', [lab(req)])).rows[0]?.sig_pub !== st.signer) throw new HttpError(409, 'res_key_old');
     if (!signedBy(st.signer, keysText(lab(req), st), st.proof)) throw new HttpError(400, 'bad_proof');

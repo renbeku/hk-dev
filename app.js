@@ -180,7 +180,7 @@ window.uploadMyDocs = async (files) => {
 };
 window.addEventListener('screen', (e) => { if (e.detail === 'mydocs' || e.detail === 'settings') window.loadMyDocs(); });
 const FAV = new Set();
-const CAB = ['appointments', 'mydocs', 'diplomas', 'orders', 'favorites', 'personal', 'schedule', 'myproducts', 'myposts', 'sales', 'mypage', 'subscription', 'coins'];
+const CAB = ['appointments', 'mydocs', 'diplomas', 'orders', 'favorites', 'personal', 'schedule', 'myproducts', 'myposts', 'sales', 'mypage', 'subscription', 'coins', 'results'];
 function toggleFav(id) {
   // У врача и медцентра избранных врачей нет.
   if (window.HK_ROLE === 'doctor' || window.HK_ROLE === 'clinic') { toast('Избранные врачи есть только у пациентов'); return false; }
@@ -1282,7 +1282,7 @@ window.segSync = window.segSync || function () {};
 (() => {
   let wait = null;
   // Приватное (переписка, звонки, документы, фото пациентов) нельзя сохранить; фото врачей, медцентров и посты — можно.
-  const isPriv = img => !!img.closest('#screen-chat,#screen-chats,.call,.priv,[data-priv],#cabDocs,#screen-personal');
+  const isPriv = img => !!img.closest('#screen-chat,#screen-chats,.call,.priv,[data-priv],#cabDocs,#resBody,#screen-personal');
   const SKIP = 'button,a,label,[data-action],[data-open-chat],[role="button"],.chat-item,.doc,.fav-row,.bottom-nav,#docView,.media-head,[data-noview],.pv,.att,.call';
   document.addEventListener('click', e => {
     const img = e.target.closest('img'); if (!img || !img.src || img.closest('#docView')) return;
@@ -1303,7 +1303,7 @@ window.segSync = window.segSync || function () {};
    — когда приложение уходит в фон, экран закрывается размытием: в списке открытых приложений переписки не видно;
    — печать страницы выдаёт пустой лист. */
 (() => {
-  const PRIV = '#screen-chat,#screen-chats,.call,#docView.priv,.priv,[data-priv],#cabDocs,#screen-personal';
+  const PRIV = '#screen-chat,#screen-chats,.call,#docView.priv,.priv,[data-priv],#cabDocs,#resBody,#screen-personal';
   const guard = e => { const t = e.target; if (t && t.closest && (t.matches('img,video') || t.closest('.m-doc,.voice')) && t.closest(PRIV)) e.preventDefault(); };
   document.addEventListener('contextmenu', guard, true);
   document.addEventListener('dragstart', guard, true);
