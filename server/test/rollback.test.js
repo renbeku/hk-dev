@@ -33,12 +33,13 @@ esac; exit 0`,
 if [ "$FAIL" = slow ] && [ ! -f "$W/asked" ]; then touch "$W/asked"; exit 7; fi
 echo '{"ok":true}'`,
 };
+// Ожидание 2: скрипт считает целые секунды, поэтому «1» могло кончиться через миг, ещё до второго вопроса к API.
 function run(fail = '') {
   const W = mkdtempSync(path.join(tmpdir(), 'hk-rb-'));
   mkdirSync(W + '/bin'); mkdirSync(W + '/db'); writeFileSync(W + '/db/hk', 'live\n'); writeFileSync(W + '/api', 'live\n'); writeFileSync(W + '/a.enc', 'x'); writeFileSync(W + '/key', 'k');
   for (const [n, body] of Object.entries(FAKE)) { writeFileSync(`${W}/bin/${n}`, '#!/bin/bash\n' + body + '\n'); chmodSync(`${W}/bin/${n}`, 0o755); }
   try {
-    const r = spawnSync('bash', [script, W + '/a.enc', W + '/key', W + '/status.json'], { env: { ...process.env, PATH: `${W}/bin:${process.env.PATH}`, W, FAIL: fail, HK_DB_NAME: 'hk', HK_PORT: '1', HK_ROLLBACK_WAIT: '1', HK_ROLLBACK_PAUSE: '0.1' }, encoding: 'utf8', timeout: 20000 });
+    const r = spawnSync('bash', [script, W + '/a.enc', W + '/key', W + '/status.json'], { env: { ...process.env, PATH: `${W}/bin:${process.env.PATH}`, W, FAIL: fail, HK_DB_NAME: 'hk', HK_PORT: '1', HK_ROLLBACK_WAIT: '2', HK_ROLLBACK_PAUSE: '0.1' }, encoding: 'utf8', timeout: 20000 });
     const s = JSON.parse(readFileSync(W + '/status.json', 'utf8')), read = (f) => (existsSync(W + f) ? readFileSync(W + f, 'utf8').trim() : null);
     return { code: r.status, state: s.state, error: s.error, db: read('/db/hk'), old: read('/db/hk_before_rollback'), api: read('/api'), key: existsSync(W + '/key') };
   } finally { rmSync(W, { recursive: true, force: true }); }

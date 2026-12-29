@@ -810,9 +810,9 @@ async function pgDemo776(el) {
   };
   el.append(block('Показ в приложении', {
     aside: pill(!active ? 'Не созданы' : d.visible ? 'Видны' : 'Скрыты', d.visible ? 'green' : 'gray'),
-    desc: 'Вымышленные 16 медцентров, 160 врачей и 600 пациентов. В «Поиске» медцентры и врачи выглядят как настоящие, но с меткой «Демо»: записаться, написать и позвонить им нельзя. Пациенты видны только здесь. В статистику никто из них не входит.',
+    desc: 'Вымышленные 16 медцентров, 8 лабораторий, 160 врачей и 600 пациентов. В «Поиске» медцентры, лаборатории и врачи выглядят как настоящие, но с меткой «Демо»: записаться, написать и позвонить им нельзя. Пациенты видны только здесь. В статистику никто из них не входит.',
     actions: !active ? [btnP('Создать', run('create', 'Создать', 'Группа будет скрыта до включения показа.'))] : [
-      d.visible ? btnP('Скрыть', run('hide', 'Скрыть', 'Все демо аккаунты останутся в панели.')) : btnP('Показать', run('show', 'Показать', 'Пользователи приложения увидят 176 демо аккаунтов.')),
+      d.visible ? btnP('Скрыть', run('hide', 'Скрыть', 'Все демо аккаунты останутся в панели.')) : btnP('Показать', run('show', 'Показать', 'Пользователи приложения увидят 184 демо аккаунта.')),
       d.content.addedAt ? null : btnP('Добавить посты и товары', run('content', 'Добавить посты и товары', 'Аккаунты останутся как есть. Посты и товары видны, пока включён показ группы.')),
       btnD('Удалить', run('remove', 'Удалить', 'Будут удалены только демо аккаунты, их посты и товары. Настоящие останутся.'))].filter(Boolean),
   }));
@@ -821,10 +821,10 @@ async function pgDemo776(el) {
     aside: pill(!d.content.addedAt ? 'Не добавлены' : d.visible ? 'Видны' : 'Скрыты', d.content.addedAt && d.visible ? 'green' : 'gray'),
     desc: 'В ленте посты от HealKap, медцентров и врачей, в HealMarket товары медцентров. Все с меткой «Демо» и идут после настоящих. Комментировать, жаловаться и покупать нельзя. Настоящие просмотры и лайки прибавляются к начальным, в статистику ничего не входит.',
   }, h('div', { class: 'pv-info' }, [['Постов', d.content.posts], ['Товаров', d.content.goods], d.content.addedAt && ['Добавлены', fmt(d.content.addedAt)]].filter(Boolean).map(([k, v]) => h('div', { class: 'pv-row' }, h('small', {}, k), h('span', {}, String(v)))))));
-  const KINDS = [['', 'Все'], ['clinic', 'Медцентры'], ['doctor', 'Врачи'], ['patient', 'Пациенты']], PER = 20;
+  const KINDS = [['', 'Все'], ['clinic', 'Медцентры'], ['lab', 'Лаборатории'], ['doctor', 'Врачи'], ['patient', 'Пациенты']], PER = 20, people = d.labs.concat(d.profiles);
   const f = { kind: '', q: '' }, out = h('div');
   const photo = (p, cls) => accAvatar(`/demo776/${p.id}/avatar`, p.name, cls);
-  const sub = (p) => [p.specialty || ROLE_RU[p.role], p.city].filter(Boolean).join(' · ');
+  const sub = (p) => [p.specialty || (p.role === 'lab' ? 'Лаборатория' : ROLE_RU[p.role]), p.city].filter(Boolean).join(' · ');
   const open = (p) => modal((close) => [
     h('div', { class: 'pv-head' }, photo(p, 'avatar pv-ava'), h('div', {}, h('h2', {}, p.name), h('p', { class: 'muted' }, sub(p)))),
     p.bio ? h('p', { class: 'pv-bio' }, p.bio) : null,
@@ -832,7 +832,7 @@ async function pgDemo776(el) {
     h('div', { class: 'pv-foot' }, h('button', { class: 'btn', onclick: () => close(true) }, 'Закрыть'))]);
   const draw = (page = 0) => {
     const q = f.q.toLowerCase(), at = page * PER;
-    const rows = d.profiles.filter((p) => (!f.kind || f.kind === p.role) && (!q || [p.name, p.city, p.cityWords, p.specialty, p.workplace].join(' ').toLowerCase().includes(q)));
+    const rows = people.filter((p) => (!f.kind || f.kind === p.role) && (!q || [p.name, p.city, p.cityWords, p.specialty, p.workplace].join(' ').toLowerCase().includes(q)));
     out.replaceChildren(...(rows.length ? [
       h('div', { class: 'cards' }, rows.slice(at, at + PER).map((p) => listRow({ avatar: photo(p), title: p.name, sub: sub(p), badge: pill('Демо', 'gray'), onclick: () => open(p) }))),
       rows.length > PER ? h('div', { class: 'row sp', style: 'margin-top:14px;flex-wrap:nowrap' }, h('button', { class: 'btn', disabled: !page, onclick: () => turn(page - 1) }, 'Назад'),
