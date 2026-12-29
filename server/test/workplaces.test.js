@@ -1,7 +1,7 @@
 // Место работы врача: согласие обеих сторон + модерация. Страница врача/медцентра — заполняет сам владелец, через модерацию.
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { setup, Client, Authenticator, cli, tokenFrom } from './helpers.js';
+import { setup, Client, Authenticator, cli, tokenFrom, decide } from './helpers.js';
 
 let app, db;
 const S = {}, ID = {};
@@ -82,7 +82,7 @@ test('страницу заполняет сам врач: изменения у
   assert.equal(p1.page.bio, '', 'до одобрения — прежнее'); assert.equal(p1.pending.bio, 'Лечу кожу 10 лет');
   const req = (await S.owner.get('/api/panel/profile-changes')).json.find((x) => x.user_id === ID.doc);
   assert.ok(req.page_now, 'модератор видит, что было');
-  assert.equal((await S.owner.post(`/api/panel/profile-changes/${req.id}/approve`, {})).status, 200);
+  assert.equal((await decide(S.owner, 'profile-changes', req.id, 'approve')).status, 200);
   const p2 = (await S.doc.get('/api/app/me/page')).json.page;
   assert.deepEqual([p2.bio, p2.experienceYears, p2.languages, p2.services[0].items[0].price], ['Лечу кожу 10 лет', 10, ['Русский', 'Армянский'], 10000]);
   assert.equal((await S.doc.post('/api/app/me/profile-change', { page })).json.error, 'nothing_to_change');
