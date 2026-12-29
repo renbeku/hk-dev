@@ -169,12 +169,18 @@ class Walk(private val ui: ComposeTestRule, private val base: String, private va
         tool("sql", "q" to "UPDATE users SET status = 'active', opened_at = now() WHERE login = 'rd$n'"); again(); see("Теперь доступны все функции"); tap("Понятно"); leave()
     } finally { mode(false) }
 
+    /** Меню именно этого поста: кнопка ближайшая сверху к его тексту. Последней в дереве бывает кнопка поста, который список приготовил заранее и ещё не показал. */
+    private fun menuOf(text: String) {
+        val top = ui.onAllNodes(hasText(text, substring = true)).onFirst().fetchSemanticsNode().boundsInRoot.top; val all = ui.onAllNodes(hasContentDescription("Действия"))
+        val at = all.fetchSemanticsNodes().withIndex().filter { it.value.boundsInRoot.let { b -> b.height > 0 && b.top < top } }.maxBy { it.value.boundsInRoot.top }.index
+        all[at].performClick(); ui.waitForIdle()
+    }
     /** Демо посты и товары: метка, без комментариев, покупки и жалобы, тексты на языке приложения. */
     fun demo() = try {
         tool("demo", "on" to true); val me = tool("person", "role" to "patient"); enter("Пациент", me.text("login"))
         fun saved(kind: String) = tool("sql", "q" to "SELECT m.item_id FROM hk_demo_marks m JOIN users u ON u.id = m.user_id WHERE u.login = '${me.text("login")}' AND m.mark = '$kind'").items().size
         see("Измеряйте давление"); ui.onAllNodes(SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange)).onLast().performScrollToNode(hasText("Во дворе у нас", substring = true)); see("· Демо"); shot("90-демо-пост"); wait("просмотр поста") { saved("view") > 0 }
-        press("Действия"); see("Скопировать текст"); check(!find(hasText("Пожаловаться"))) { "жалоба на демо пост" }; tap("Скопировать текст")
+        menuOf("Во дворе у нас"); see("Скопировать текст"); check(!find(hasText("Пожаловаться"))) { "жалоба на демо пост" }; tap("Скопировать текст")
         press("HealMarket"); type("Товар, категория или продавец", "лавандой"); see("Найдено: 1"); shot("91-демо-товар"); tap("Мыло ручной работы"); see("Демо товар, купить нельзя"); see("Не продаётся"); check(!find(hasText("Пожаловаться на товар"))) { "жалоба на демо товар" }
         val likes = 34 + tool("sql", "q" to "SELECT 1 FROM hk_demo_marks WHERE mark = 'like' AND item_id = '4b508eb2-8c5e-5ee5-8b31-b3dc1a39e627'").items().size
         wait("просмотр товара") { saved("view") > 1 }; see("$likes"); press("В избранное"); see("${likes + 1}"); shot("92-демо-страница"); wait("лайк товара") { saved("like") == 1 }; ui.runOnUiThread { I18n.set("en") }; see("Handmade soap with lavender"); see("Demo product"); shot("93-демо-en"); ui.runOnUiThread { I18n.set("ru") }; home(); leave()
