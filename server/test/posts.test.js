@@ -1,7 +1,7 @@
 // Посты врачей и медцентров в ленте: право по подписке, проверка модератором, видимость, удаление, права сотрудников и панель.
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { setup, Client, ENV, Authenticator, cli, tokenFrom } from './helpers.js';
+import { setup, Client, ENV, Authenticator, cli, tokenFrom, decide } from './helpers.js';
 import { hmac } from '../src/crypto.js';
 import { tx } from '../src/lib.js';
 import { purgeUser } from '../src/purge.js';
@@ -50,8 +50,8 @@ test('пост виден в ленте только после проверки
   const q = (await S.mod.get('/api/panel/posts')).json;
   assert.equal(q.length, 1); assert.equal(q[0].plan, true);
   assert.equal((await S.mod.get('/api/panel/posts/photo/' + ph)).status, 200);
-  assert.equal((await S.mod.post(`/api/panel/posts/${r.json.id}/approve`, {})).status, 200);
-  assert.equal((await S.mod.post(`/api/panel/posts/${r.json.id}/approve`, {})).json.error, 'already_decided');
+  assert.equal((await decide(S.mod, 'posts', r.json.id, 'approve')).status, 200);
+  assert.equal((await decide(S.mod, 'posts', r.json.id, 'approve')).json.error, 'already_decided');
   const [p] = await feed(U['Пациент'].c);
   assert.equal(p.body, 'Как беречь сердце'); assert.equal(p.author.id, U['Врач'].id); assert.equal(p.sender, undefined); assert.equal(p.media.length, 1);
   assert.equal((await U['Пациент'].c.get('/api/app/hk/media/' + p.media[0].id)).status, 200);
@@ -81,7 +81,7 @@ test('модератор снимает и возвращает пост, заб
   assert.equal(mine.status, 'blocked'); assert.equal(mine.note, 'Реклама лекарств');
   assert.equal((await U['Врач'].c.get('/api/app/hk/media/' + mine.media[0])).status, 200);
   assert.equal((await U['Пациент'].c.get('/api/app/hk/media/' + mine.media[0])).status, 404);
-  assert.equal((await S.mod.post(`/api/panel/posts/${U.post.own}/unblock`, { reason: 'Вернули после правок' })).status, 200);
+  assert.equal((await decide(S.mod, 'posts', U.post.own, 'unblock', { reason: 'Вернули после правок' })).status, 200);
   assert.equal(await see(), 1);
   await db.query('INSERT INTO user_blocks(blocker_id, blocked_id) VALUES($1,$2)', [U['Пациент'].id, U['Врач'].id]);
   assert.equal(await see(), 0);
@@ -136,7 +136,7 @@ test('автор поста узнаёт о лайках и комментари
   assert.equal((await pat.c.get('/api/app/hk/posts/' + id)).status, 404);
   const before = (await list(doc, 'post_comment')).length;
   await S.owner.post(`/api/panel/hk/posts/${id}/comments`, { body: 'К скрытому' }); assert.equal((await list(doc, 'post_comment')).length, before);
-  await S.mod.post(`/api/panel/posts/${U.post.own}/unblock`, { reason: 'Вернули после правок' });
+  await decide(S.mod, 'posts', U.post.own, 'unblock', { reason: 'Вернули после правок' });
 
   // Лайки и комментарии автор может выключить, пациенту лайки не предлагаются.
   const keys = async (u) => (await u.c.get('/api/app/push/prefs')).json.groups[0].items.map((i) => i.key);
@@ -146,7 +146,7 @@ test('автор поста узнаёт о лайках и комментари
 
 test('пост удалён: уведомления о нём исчезают', async () => {
   const c = U['Врач'].c, r = await send('Врач', 'Ненадолго');
-  await S.mod.post(`/api/panel/posts/${r.json.id}/approve`, {});
+  await decide(S.mod, 'posts', r.json.id, 'approve');
   const id = (await c.get('/api/app/posts/my')).json.items.find((p) => p.id === r.json.id).postId;
   await U['Пациент'].c.post(`/api/app/hk/posts/${id}/like`, { on: true }); await U['Пациент'].c.post(`/api/app/hk/posts/${id}/comments`, { body: 'Привет' });
   const n = async () => (await db.query(`SELECT count(*)::int n FROM notifications WHERE open LIKE 'post:' || $1 || '%'`, [id])).rows[0].n;
@@ -157,14 +157,14 @@ test('пост удалён: уведомления о нём исчезают',
 
 test('отклонённый пост можно исправить, свой пост удалить, чужие фото взять нельзя', async () => {
   const c = U['Медцентр'].c, r = await send('Медцентр', 'Акция');
-  assert.equal((await S.mod.post(`/api/panel/posts/${r.json.id}/reject`, { reason: 'Уточните условия' })).status, 200);
+  assert.equal((await decide(S.mod, 'posts', r.json.id, 'reject', { reason: 'Уточните условия' })).status, 200);
   assert.equal((await c.put('/api/app/posts/' + r.json.id, { body: 'Акция до 1 мая', photos: [await photo(U['Врач'].c)] })).json.error, 'bad_media');
   assert.equal((await c.put('/api/app/posts/' + r.json.id, { body: 'Акция до 1 мая', photos: [await photo(c)] })).status, 200);
   assert.equal((await U['Врач'].c.post(`/api/app/posts/${r.json.id}/delete`)).status, 404);
   await plan('Медцентр', 'free');
-  assert.equal((await S.mod.post(`/api/panel/posts/${r.json.id}/approve`, {})).json.error, 'not_in_plan');
+  assert.equal((await decide(S.mod, 'posts', r.json.id, 'approve')).json.error, 'not_in_plan');
   await plan('Медцентр', 'light');
-  assert.equal((await S.mod.post(`/api/panel/posts/${r.json.id}/approve`, {})).status, 200);
+  assert.equal((await decide(S.mod, 'posts', r.json.id, 'approve')).status, 200);
   assert.equal((await feed(U['Пациент'].c)).length, 2);
   await plan('Медцентр', 'free');   // подписка кончилась: вышедшие посты остаются, удалить можно, новый нельзя
   assert.equal((await feed(U['Пациент'].c)).length, 2);

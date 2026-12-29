@@ -11,6 +11,7 @@ const NAME_OK = /^[\p{L}][\p{L} .'\-]{0,78}[\p{L}.]$/u;   // как на сер�
 const ccSelect = (iso = 'AM') => h('select', { 'data-no-i18n': '' }, PH.LIST.map((r) => h('option', { value: r[0], selected: r[0] === iso }, PH.label(r[0]))));
 const ccPhone = (cc, input) => { input.placeholder = input.placeholder || PH.hint(cc.value); cc.addEventListener('change', () => { if (!input.dataset.mask) input.placeholder = PH.hint(cc.value); }); return cc; };
 const ERR = {
+  demo_cli_exists: 'Уже есть демо данные, созданные командой на сервере. Сначала сотрите их.', demo_changed: 'Демо аккаунты изменились. Откройте раздел ещё раз.',
   clinic_email_locked: 'Почту медцентра меняет супер админ или главный админ.',
   clinic_owner_locked: 'Владелец уже подключался. Его ключ, сброс входа и передачу прав делает только супер админ.', identity_required: 'Сначала проверьте личность владельца.', owner_contact_required: 'Укажите телефон или почту владельца.', clinic_status_page: 'Статус этого медцентра меняется в разделе «Медцентры».',
   bad_timezone: 'Часовой пояс не найден. Пример: Asia/Yerevan.', clinic_closed: 'Медцентр закрыт: сначала верните ему рабочий статус.', bad_state: 'Состояние уже изменилось. Откройте заново.',
@@ -18,7 +19,7 @@ const ERR = {
   no_photo: 'Фото ещё не загружено.', future_month: 'Этот месяц ещё не наступил, оклад за него начислить нельзя.', owner_title: 'Имя супер админа меняется в поле «Имя в шапке».', no_changes: 'Изменений нет.',
   not_pending: 'Отзыв уже проверен.',
   staff_only: 'Это может только руководитель персонала.', head_only_owner: 'Главными админами управляет только супер админ.', not_self: 'Себе это изменить нельзя.', head_has_all: 'У главного админа и так все права.', already_head: 'Уже главный админ.', admins_only: 'Только для админов.', chat_disabled: 'Чат команды выключен.', chat_banned: 'Вам запрещено писать в чат.', chat_forbidden: 'Этот чат вам недоступен.',
-  nothing_to_approve: 'Товар уже проверен.', nothing_to_reject: 'Товар уже проверен.', not_published: 'Товар не в продаже.', not_blocked: 'Товар не заблокирован.',
+  content_changed: 'Автор изменил содержимое, пока его проверяли. Посмотрите новую версию и решите ещё раз.', nothing_to_approve: 'Товар уже проверен.', nothing_to_reject: 'Товар уже проверен.', not_published: 'Товар не в продаже.', not_blocked: 'Товар не заблокирован.',
   login_taken: 'Этот логин уже занят.', login_reserved: 'Этот логин служебный, его занять нельзя.', bad_login: 'Логин: от 3 до 16 символов, латиница, цифры и _.',
   phone_taken: 'Этот телефон уже у другого аккаунта.', email_taken: 'Эта почта уже у другого аккаунта с той же ролью.', email_unreadable: 'Почта в заявке не открывается. Отклоните заявку и попросите отправить её снова.', bad_birth: 'Проверьте дату рождения.', nothing_to_change: 'Вы ничего не изменили.', sex_patient_only: 'Пол указывается только у пациента.',
   fs_not_found: 'Файл или папка не найдены.', fs_denied: 'Нет прав на это действие.', fs_exists: 'Файл или папка с таким именем уже есть.', fs_bad_name: 'Недопустимое имя.',
@@ -581,7 +582,7 @@ const can = (m, p) => own(m) || m.permissions.includes(p);
 const staffOk = (m) => own(m) || !!m.head;
 // Каждая функция живёт на одной странице. Страница = набор одинаковых блоков (заголовок, пояснение, содержимое, кнопки внизу).
 const PAGE_DEFS = {
-  demo776: { title: 'Демо-аккаунты', icon: 'users', ok: own },
+  demo776: { title: 'Демо аккаунты', icon: 'users', ok: own },
   accounts: { title: 'Аккаунты', icon: 'users', ok: (m) => can(m, 'accounts') },
   clinics: { title: 'Медцентры', icon: 'doc', ok: staffOk },
   records: { title: 'Записи', icon: 'calendar', ok: (m) => can(m, 'records') },
@@ -783,54 +784,48 @@ const foldList = (items, open = false) => {
   return h('div', {}, list, btn);
 };
 async function pgDemo776(el) {
-  const d = await api('GET', '/demo776');
-  const box = h('div', { class: 'card' });
-  const active = d.profiles.length > 0;
+  const d = await api('GET', '/demo776'), active = d.profiles.length > 0;
   let busy = false;
-  const control = (action, label, explanation) => h('button', {
-    class: 'btn ' + (action === 'remove' ? 'danger' : 'primary'),
-    onclick: async () => {
-      if (busy) return;
-      busy = true;
-      try {
-        const reason = await askReason(label, explanation, { danger: action === 'remove', okLabel: label });
-        if (!reason) return;
-        await act(() => api('POST', '/demo776', {
-          batch: d.batch, revision: d.revision, action, confirm: true, reason
-        }), 'Сохранено');
-        if (state.page === 'demo776' && state.me) await render();
-      } finally { busy = false; }
-    }
-  }, label);
-  box.append(h('h2', {}, 'Демо-аккаунты'), pill(!active ? 'Не созданы' : d.visible ? 'Видны в поиске' : 'Скрыты', d.visible ? 'green' : 'gray'),
-    h('p', { class: 'muted' }, d.batch + ' · 16 медцентров, 160 врачей, 600 пациентов'),
-    h('p', {}, 'В поиске отображаются только врачи и медцентры с пометкой «Демо». Пациенты видны только здесь. Вход, запись, переписка, уведомления и HealKoin отключены. Статистика платформы не меняется.'));
-  const actions = h('div', { class: 'row', style: 'flex-wrap:wrap;gap:8px' });
-  if (!active) actions.append(control('create', 'Создать 776 профилей', 'Группа будет скрыта до включения показа.'));
-  else actions.append(d.visible ? control('hide', 'Скрыть из поиска', 'Все демо-профили останутся в панели.') :
-    control('show', 'Показать в поиске', 'Пользователи приложения увидят 176 демонстрационных профилей.'),
-    control('remove', 'Удалить группу', 'Будут удалены только 776 демо-профилей ' + d.batch + '. Настоящие аккаунты сохранятся.'));
-  box.append(actions);
-  el.append(box);
+  const run = (action, label, text) => async () => {
+    if (busy) return;
+    busy = true;
+    try {
+      const reason = await askReason(label, text, { danger: action === 'remove', okLabel: label });
+      if (!reason) return;
+      await act(() => api('POST', '/demo776', { batch: d.batch, revision: d.revision, action, confirm: true, reason }), 'Сохранено');
+      if (state.page === 'demo776' && state.me) await render();
+    } finally { busy = false; }
+  };
+  el.append(block('Показ в приложении', {
+    aside: pill(!active ? 'Не созданы' : d.visible ? 'Видны' : 'Скрыты', d.visible ? 'green' : 'gray'),
+    desc: 'Вымышленные 16 медцентров, 160 врачей и 600 пациентов. В «Поиске» медцентры и врачи выглядят как настоящие, но с меткой «Демо»: записаться, написать и позвонить им нельзя. Пациенты видны только здесь. В статистику никто из них не входит.',
+    actions: !active ? [btnP('Создать', run('create', 'Создать', 'Группа будет скрыта до включения показа.'))] : [
+      d.visible ? btnP('Скрыть', run('hide', 'Скрыть', 'Все демо аккаунты останутся в панели.')) : btnP('Показать', run('show', 'Показать', 'Пользователи приложения увидят 176 демо аккаунтов.')),
+      btnD('Удалить', run('remove', 'Удалить', 'Будут удалены только демо аккаунты. Настоящие останутся.'))],
+  }));
   if (!active) return;
-  const filter = h('select', { 'aria-label': 'Тип профиля' }, ...[['','Все'],['clinic','Медцентры'],['doctor','Врачи'],['patient','Пациенты']].map(([value,label]) => h('option',{ value },label)));
-  const query = h('input', { type: 'search', placeholder: 'Имя, город, специальность или ID' });
-  const list = h('div', { class: 'list' }), nav = h('div', { class: 'row sp' });
-  el.append(h('div', { class: 'card' }, query, filter, nav, list));
-  function draw(page = 0) {
-    const term = query.value.toLowerCase().trim();
-    const rows = d.profiles.filter(p => (!filter.value || filter.value === p.role) &&
-      [p.name,p.city,p.specialty,p.workplace,p.id].join(' ').toLowerCase().includes(term));
-    const offset = page * 20;
-    nav.replaceChildren(h('button', { class: 'btn', disabled: !page, onclick: () => draw(page - 1) }, 'Назад'),
-      h('small', {}, rows.length ? (offset + 1) + '-' + Math.min(rows.length, offset + 20) + ' из ' + rows.length : 'Нет совпадений'),
-      h('button', { class: 'btn', disabled: offset + 20 >= rows.length, onclick: () => draw(page + 1) }, 'Далее'));
-    list.replaceChildren(...rows.slice(offset, offset + 20).map(p => h('details', { style: 'padding:12px 0;overflow-wrap:anywhere' },
-      h('summary', { style: 'cursor:pointer' }, h('img', { src: API + '/demo776/' + p.id + '/avatar', alt: '', loading: 'lazy', style: 'width:42px;height:42px;border-radius:50%;vertical-align:middle;margin-right:8px' }), p.name,
-        h('div',{ class:'muted' }, [p.specialty || ROLE_RU[p.role],p.city,p.workplace].filter(Boolean).join(' · '))),
-      h('p', {}, [p.bio,p.hours,p.years && 'Стаж (лет) - ' + p.years].filter(Boolean).join(' ')), h('small',{},p.id))));
-  }
-  query.oninput = filter.onchange = () => draw();
+  const KINDS = [['', 'Все'], ['clinic', 'Медцентры'], ['doctor', 'Врачи'], ['patient', 'Пациенты']], PER = 20;
+  const f = { kind: '', q: '' }, out = h('div');
+  const photo = (p, cls) => accAvatar(`/demo776/${p.id}/avatar`, p.name, cls);
+  const sub = (p) => [p.specialty || ROLE_RU[p.role], p.city].filter(Boolean).join(' · ');
+  const open = (p) => modal((close) => [
+    h('div', { class: 'pv-head' }, photo(p, 'avatar pv-ava'), h('div', {}, h('h2', {}, p.name), h('p', { class: 'muted' }, sub(p)))),
+    p.bio ? h('p', { class: 'pv-bio' }, p.bio) : null,
+    h('div', { class: 'pv-info' }, [['Место работы', p.workplace], ['Стаж, лет', p.years], ['Часы работы', p.hours]].filter(([, v]) => v).map(([k, v]) => h('div', { class: 'pv-row' }, h('small', {}, k), h('span', {}, String(v))))),
+    h('div', { class: 'pv-foot' }, h('button', { class: 'btn', onclick: () => close(true) }, 'Закрыть'))]);
+  const draw = (page = 0) => {
+    const q = f.q.toLowerCase(), at = page * PER;
+    const rows = d.profiles.filter((p) => (!f.kind || f.kind === p.role) && (!q || [p.name, p.city, p.cityWords, p.specialty, p.workplace].join(' ').toLowerCase().includes(q)));
+    out.replaceChildren(...(rows.length ? [
+      h('div', { class: 'cards' }, rows.slice(at, at + PER).map((p) => listRow({ avatar: photo(p), title: p.name, sub: sub(p), badge: pill('Демо', 'gray'), onclick: () => open(p) }))),
+      rows.length > PER ? h('div', { class: 'row sp', style: 'margin-top:14px;flex-wrap:nowrap' }, h('button', { class: 'btn', disabled: !page, onclick: () => turn(page - 1) }, 'Назад'),
+        h('small', { class: 'muted' }, `${at + 1}…${Math.min(rows.length, at + PER)} из ${rows.length}`), h('button', { class: 'btn', disabled: at + PER >= rows.length, onclick: () => turn(page + 1) }, 'Далее')) : null,
+    ].filter(Boolean) : [h('p', { class: 'muted' }, 'Ничего не найдено')]));
+    requestAnimationFrame(() => fitRowText(out));
+  };
+  const turn = (page) => { draw(page); out.scrollIntoView({ block: 'start' }); };   // новая страница списка с начала
+  el.append(searchBox('Имя, город или специальность', (v) => { f.q = v; draw(); }),
+    chips(KINDS, f.kind, (k) => { f.kind = k; el.querySelectorAll('.tabsub:not(.pages) .chip').forEach((c, i) => c.classList.toggle('on', KINDS[i][0] === k)); draw(); }), out);
   draw();
 }
 
@@ -1724,10 +1719,10 @@ async function pgModeration(el) {
             return Object.entries(d.page).map(([k, v]) => line(L[k] || k, txt(k, now[k]), txt(k, v) || '(пусто)'));
           })() : []),
           r.remove_photo ? h('div', { class: 'reg-line' }, h('span', { class: 'muted' }, 'Фото'), h('b', {}, 'убрать фото')) : null),
-        r.has_photo ? h('div', { style: 'margin:8px 0' }, h('span', { class: 'muted' }, 'Новое фото'), h('img', { src: `${BASE}/api/panel/profile-changes/${r.id}/photo`, alt: 'Новое фото', style: 'display:block;width:120px;height:120px;object-fit:cover;border-radius:50%;margin-top:6px' })) : null,
+        r.has_photo ? h('div', { style: 'margin:8px 0' }, h('span', { class: 'muted' }, 'Новое фото'), h('img', { src: `${BASE}/api/panel/profile-changes/${r.id}/photo?v=${r.version}`, alt: 'Новое фото', style: 'display:block;width:120px;height:120px;object-fit:cover;border-radius:50%;margin-top:6px' })) : null,
         h('div', { class: 'row two' },
-          h('button', { class: 'btn primary', onclick: async () => { const ok = await confirmModal('Одобрить изменения?', `Данные «${r.display_name || ''}» изменятся в приложении и на странице.`, 'Одобрить').catch(() => null); if (ok) act(() => api('POST', `/profile-changes/${r.id}/approve`, {}), 'Изменения одобрены').then(reload); } }, 'Одобрить'),
-          h('button', { class: 'btn', onclick: async () => { const reason = await askReason('Отклонить изменения', 'Причину человек увидит в приложении.', { danger: true, okLabel: 'Отклонить' }); if (reason) act(() => api('POST', `/profile-changes/${r.id}/reject`, { reason }), 'Изменения отклонены').then(reload); } }, 'Отклонить')));
+          h('button', { class: 'btn primary', onclick: async () => { const ok = await confirmModal('Одобрить изменения?', `Данные «${r.display_name || ''}» изменятся в приложении и на странице.`, 'Одобрить').catch(() => null); if (ok) act(() => api('POST', `/profile-changes/${r.id}/approve`, { version: r.version }), 'Изменения одобрены').then(reload); } }, 'Одобрить'),
+          h('button', { class: 'btn', onclick: async () => { const reason = await askReason('Отклонить изменения', 'Причину человек увидит в приложении.', { danger: true, okLabel: 'Отклонить' }); if (reason) act(() => api('POST', `/profile-changes/${r.id}/reject`, { version: r.version, reason }), 'Изменения отклонены').then(reload); } }, 'Отклонить')));
     })) : h('p', { class: 'muted' }, 'Заявок на изменение данных нет'));
   } else if (state.sub === 'diplomas') {
     // Дипломы и сертификаты, которые врачи и медцентры загрузили сами: одобренный появляется на их странице вместе с фото.
@@ -1779,10 +1774,10 @@ async function pgModeration(el) {
           JSON.stringify(dr.photos) !== JSON.stringify(p.photos) ? h('div', {}, h('div', { class: 'muted' }, 'Фото после изменений'), h('div', { class: 'mk-phs' }, dr.photos.map(photo))) : null) : null,
         h('div', { class: 'row two' },
           state.mk === 'queue' ? [
-            h('button', { class: 'btn primary', onclick: async () => { const ok = await confirmModal(dr ? 'Одобрить изменения?' : 'Опубликовать товар?', dr ? 'Покупатели увидят новую версию.' : `«${p.title}» появится в HealMarket.`, 'Одобрить').catch(() => null); if (ok) act(() => api('POST', `/market/${p.id}/approve`, {}), dr ? 'Изменения одобрены' : 'Товар опубликован').then(reload); } }, 'Одобрить'),
-            h('button', { class: 'btn', onclick: async () => { const reason = await askReason(dr ? 'Отклонить изменения' : 'Отклонить товар', 'Причину продавец увидит в приложении. ' + (dr ? 'Останется прежняя версия.' : 'Он сможет исправить и отправить снова.'), { danger: true, okLabel: 'Отклонить' }); if (reason) act(() => api('POST', `/market/${p.id}/reject`, { reason }), 'Отклонено').then(reload); } }, 'Отклонить')]
+            h('button', { class: 'btn primary', onclick: async () => { const ok = await confirmModal(dr ? 'Одобрить изменения?' : 'Опубликовать товар?', dr ? 'Покупатели увидят новую версию.' : `«${p.title}» появится в HealMarket.`, 'Одобрить').catch(() => null); if (ok) act(() => api('POST', `/market/${p.id}/approve`, { version: p.version }), dr ? 'Изменения одобрены' : 'Товар опубликован').then(reload); } }, 'Одобрить'),
+            h('button', { class: 'btn', onclick: async () => { const reason = await askReason(dr ? 'Отклонить изменения' : 'Отклонить товар', 'Причину продавец увидит в приложении. ' + (dr ? 'Останется прежняя версия.' : 'Он сможет исправить и отправить снова.'), { danger: true, okLabel: 'Отклонить' }); if (reason) act(() => api('POST', `/market/${p.id}/reject`, { version: p.version, reason }), 'Отклонено').then(reload); } }, 'Отклонить')]
           : p.status === 'published' ? h('button', { class: 'btn', onclick: async () => { const reason = await askReason('Заблокировать товар', 'Товар пропадёт из витрины. Продавец увидит причину и сможет исправить товар, и он снова уйдёт на проверку.', { danger: true, okLabel: 'Заблокировать' }); if (reason) act(() => api('POST', `/market/${p.id}/block`, { reason }), 'Товар заблокирован').then(reload); } }, 'Заблокировать')
-          : p.status === 'blocked' ? h('button', { class: 'btn', onclick: async () => { const reason = await askReason('Снять блокировку', 'Товар вернётся в витрину в прежнем виде.', { okLabel: 'Снять блокировку' }); if (reason) act(() => api('POST', `/market/${p.id}/unblock`, { reason }), 'Блокировка снята').then(reload); } }, 'Снять блокировку') : null),
+          : p.status === 'blocked' ? h('button', { class: 'btn', onclick: async () => { const reason = await askReason('Снять блокировку', 'Товар вернётся в витрину в прежнем виде.', { okLabel: 'Снять блокировку' }); if (reason) act(() => api('POST', `/market/${p.id}/unblock`, { version: p.version, reason }), 'Блокировка снята').then(reload); } }, 'Снять блокировку') : null),
         staffOk(state.me) ? h('div', { class: 'row', style: 'margin-top:8px' }, btnD('Удалить', async () => { const reason = await askReason('Удалить товар навсегда', `«${p.title}» исчезнет из HealMarket, корзин и избранного и не восстановится. Заказы сохранятся. Продавец увидит причину.`, { danger: true, okLabel: 'Удалить' }); if (reason) act(() => api('POST', `/market/${p.id}/delete`, { reason, confirm: true }), 'Товар удалён').then(reload); })) : null);
     })) : h('p', { class: 'muted' }, state.mk === 'queue' ? 'Товаров на проверке нет' : 'Пусто'));
   } else if (state.sub === 'posts') {
@@ -1792,7 +1787,7 @@ async function pgModeration(el) {
     const rows = await api('GET', '/posts?status=' + state.pst);
     el.append(h('div', { class: 'tabsub' }, F.map(([id, t]) => h('button', { class: 'chip ' + (state.pst === id ? 'on' : ''), onclick: () => { state.pst = id; reload(); } }, t))));
     el.append(note('Проверьте, что в посте нет данных пациентов, рекламы рецептурных лекарств, обещаний гарантированного излечения и чужих фото. Кому доступны посты, задаёт тариф.'));
-    const decide = (r, act_, title, text, ok, danger) => async () => { const reason = await askReason(title, text, { danger, okLabel: ok }); if (reason) act(() => api('POST', `/posts/${r.id}/${act_}`, { reason }), 'Готово').then(reload); };
+    const decide = (r, act_, title, text, ok, danger) => async () => { const reason = await askReason(title, text, { danger, okLabel: ok }); if (reason) act(() => api('POST', `/posts/${r.id}/${act_}`, { version: r.version, reason }), 'Готово').then(reload); };
     el.append(rows.length ? h('div', { class: 'list reg-list' }, rows.map((r) => h('div', { class: 'card reg-card' },
       h('div', { class: 'row sp', style: 'flex-wrap:nowrap;gap:10px' },
         h('span', { style: 'min-width:0' }, h('b', { style: 'display:block;overflow-wrap:anywhere' }, r.name || ''), h('small', { class: 'muted' }, (r.role === 'clinic' ? 'Медцентр' : 'Врач') + (r.login ? ' · @' + r.login : '') + ' · ' + fmt(r.publishedAt || r.submittedAt))),
@@ -1803,7 +1798,7 @@ async function pgModeration(el) {
       r.note ? h('div', { class: 'reg-line' }, h('span', { class: 'muted' }, 'Причина'), h('span', {}, r.note)) : null,
       h('div', { class: 'row two' },
         r.status === 'pending' ? [
-          h('button', { class: 'btn primary', disabled: !r.plan || !r.active, onclick: async () => { const ok = await confirmModal('Опубликовать пост?', 'Он появится в общей ленте и на странице автора.', 'Опубликовать').catch(() => null); if (ok) act(() => api('POST', `/posts/${r.id}/approve`, {}), 'Опубликовано').then(reload); } }, 'Одобрить'),
+          h('button', { class: 'btn primary', disabled: !r.plan || !r.active, onclick: async () => { const ok = await confirmModal('Опубликовать пост?', 'Он появится в общей ленте и на странице автора.', 'Опубликовать').catch(() => null); if (ok) act(() => api('POST', `/posts/${r.id}/approve`, { version: r.version }), 'Опубликовано').then(reload); } }, 'Одобрить'),
           h('button', { class: 'btn', onclick: decide(r, 'reject', 'Отклонить пост', 'Причину увидит автор. Он сможет исправить пост и отправить его снова.', 'Отклонить', true) }, 'Отклонить')]
           : r.status === 'published' ? h('button', { class: 'btn', onclick: decide(r, 'block', 'Снять пост', 'Пост пропадёт из ленты, автор увидит причину.', 'Снять', true) }, 'Снять с публикации')
           : r.status === 'blocked' ? h('button', { class: 'btn', onclick: decide(r, 'unblock', 'Вернуть пост', 'Пост снова появится в ленте.', 'Вернуть', false) }, 'Вернуть в ленту') : null)))) : h('p', { class: 'muted' }, state.pst === 'pending' ? 'Постов на проверке нет' : 'Пусто'));
@@ -2856,7 +2851,7 @@ const ACTION_RU = {
   'app.2fa_enable': 'Второй шаг входа включён', 'app.2fa_disable': 'Второй шаг входа выключен', 'app.2fa_backup_regen': 'Созданы новые запасные коды', 'account.2fa_reset': 'Второй шаг входа сброшен',
   'backup.s3_fetch': 'Копия загружена из S3', 'review.publish': 'Отзыв опубликован', 'review.reject': 'Отзыв отклонён',
   'workplace.accept': 'Место работы принято', 'workplace.decline': 'Место работы отклонено', 'workplace.approve': 'Место работы одобрено', 'workplace.reject': 'Место работы отклонено',
-  'demo.create': 'Созданы демо данные', 'demo.delete': 'Стёрты демо данные', 'post.approve': 'Пост опубликован', 'post.reject': 'Пост отклонён', 'post.block': 'Пост снят', 'post.unblock': 'Пост возвращён в ленту', 'market.approve': 'Товар одобрен', 'market.reject': 'Товар отклонён', 'market.block': 'Товар заблокирован', 'market.delete': 'Товар удалён навсегда', 'market.doctors_removed': 'Товары врачей удалены из HealMarket', 'market.unblock': 'Блокировка товара снята',
+  'demo.create': 'Созданы демо данные', 'demo.show': 'Демо аккаунты показаны', 'demo.hide': 'Демо аккаунты скрыты', 'demo.remove': 'Демо аккаунты удалены', 'demo.delete': 'Стёрты демо данные', 'post.approve': 'Пост опубликован', 'post.reject': 'Пост отклонён', 'post.block': 'Пост снят', 'post.unblock': 'Пост возвращён в ленту', 'market.approve': 'Товар одобрен', 'market.reject': 'Товар отклонён', 'market.block': 'Товар заблокирован', 'market.delete': 'Товар удалён навсегда', 'market.doctors_removed': 'Товары врачей удалены из HealMarket', 'market.unblock': 'Блокировка товара снята',
   'clinic.create': 'Создан медцентр', 'clinic.connect': 'Кабинет медцентра подключён', 'clinic.edit': 'Данные медцентра изменены', 'clinic.status': 'Статус медцентра изменён', 'clinic.owner': 'Назначен владелец медцентра', 'clinic.key': 'Выдан ключ сотруднику медцентра', 'clinic.key_revoke': 'Ключ сотрудника медцентра отозван', 'clinic.reset': 'Вход сотрудника медцентра сброшен', 'clinic.device': 'Действие с устройством медцентра',
   'panel.login': 'Вход в панель', 'panel.stepup': 'Подтверждение ключом', 'app.login': 'Вход в приложение', 'app.register': 'Регистрация в приложении', 'key.added': 'Добавлен ключ доступа',
   'owner.init': 'Настройка владельца', 'recovery.start': 'Заявка на восстановление', 'recovery.complete': 'Восстановление: ключи заменены', 'recovery.cancel': 'Восстановление отменено', 'recovery.keys_replaced': 'Новые ключи после восстановления',

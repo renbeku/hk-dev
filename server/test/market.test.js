@@ -1,7 +1,7 @@
 // HealMarket: кто публикует, модерация новых товаров и изменений, видимость по тарифу, заказы и их статусы.
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { setup, Client, ENV, Authenticator, cli, tokenFrom } from './helpers.js';
+import { setup, Client, ENV, Authenticator, cli, tokenFrom, decide } from './helpers.js';
 import { hmac } from '../src/crypto.js';
 import { tx } from '../src/lib.js';
 import { purgeUser } from '../src/purge.js';
@@ -96,8 +96,8 @@ test('модерация: только право «moderate»; одобрени
   assert.equal((await M.get(`/api/panel/market/photo/${q[0].photos[0]}`)).status, 200);
   const inbox = (await M.get('/api/panel/inbox')).json.items;
   assert.ok(inbox.some((x) => x.sub === 'market' && x.n === 1));
-  assert.equal((await M.post(`/api/panel/market/${U.p1}/reject`, {})).status, 400, 'отказ без причины нельзя');
-  assert.equal((await M.post(`/api/panel/market/${U.p1}/reject`, { reason: 'Нет фото товара' })).status, 200);
+  assert.equal((await decide(M, 'market', U.p1, 'reject')).status, 400, 'отказ без причины нельзя');
+  assert.equal((await decide(M, 'market', U.p1, 'reject', { reason: 'Нет фото товара' })).status, 200);
   const my = (await D.get('/api/app/market/my')).json.products[0];
   assert.equal(my.status, 'rejected'); assert.equal(my.note, 'Нет фото товара');
   const n = (await D.get('/api/app/notifications')).json.items[0];
@@ -105,7 +105,7 @@ test('модерация: только право «moderate»; одобрени
   // исправил — снова на проверку, одобрили — в витрине
   const ph = await photo(D);
   assert.equal((await D.put(`/api/app/market/products/${U.p1}`, item([ph]))).json.status, 'pending');
-  assert.equal((await M.post(`/api/panel/market/${U.p1}/approve`)).status, 200);
+  assert.equal((await decide(M, 'market', U.p1, 'approve')).status, 200);
   const pub = (await new Client(app).get('/api/public/market')).json.products;
   assert.equal(pub.length, 1); assert.equal(pub[0].seller.uid, U['Клиника'].id); assert.equal(pub[0].promo, false, 'Light — не в бегущей строке');
   assert.equal((await app.inject({ method: 'GET', url: `/api/public/market/photo/${pub[0].photos[0]}` })).statusCode, 200);
@@ -125,14 +125,14 @@ test('изменения опубликованного товара: в вит�
   const my = (await D.get('/api/app/market/my')).json.products[0];
   assert.equal(my.draft.title, 'Ирригатор Pro');
   // отказ изменений — остаётся прежняя версия
-  await M.post(`/api/panel/market/${U.p1}/reject`, { reason: 'Цена без обоснования' });
+  await decide(M, 'market', U.p1, 'reject', { reason: 'Цена без обоснования' });
   pub = (await G.get('/api/public/market')).json.products[0];
   assert.equal(pub.title, 'Ирригатор для зубов');
   assert.equal((await D.get('/api/app/market/my')).json.products[0].draft, null);
   // снова изменения — одобрение применяет
   const ph3 = await photo(D);
   await D.put(`/api/app/market/products/${U.p1}`, item([ph3, old.photos[0]], { title: 'Ирригатор Pro', price: 14000 }));
-  assert.equal((await M.post(`/api/panel/market/${U.p1}/approve`)).status, 200);
+  assert.equal((await decide(M, 'market', U.p1, 'approve')).status, 200);
   pub = (await G.get('/api/public/market')).json.products[0];
   assert.equal(pub.title, 'Ирригатор Pro'); assert.equal(pub.price, 14000); assert.deepEqual(pub.photos, [ph3, old.photos[0]]);
 });
@@ -165,7 +165,7 @@ test('видимость следует за правами продавца: т
   assert.equal((await M.post(`/api/panel/market/${U.p1}/block`, { reason: 'Жалоба: подделка' })).status, 200);
   assert.equal(await count(), 0);
   assert.equal((await D.get('/api/app/notifications')).json.items[0].kind, 'product_blocked');
-  assert.equal((await M.post(`/api/panel/market/${U.p1}/unblock`, { reason: 'Проверили документы' })).status, 200);
+  assert.equal((await decide(M, 'market', U.p1, 'unblock', { reason: 'Проверили документы' })).status, 200);
   assert.equal(await count(), 1);
 });
 
@@ -176,7 +176,7 @@ test('лимит после смены тарифа: видны только п�
     const kind = t.startsWith('Чекап') ? 'checkup' : 'product';
     ids.push((await C.post('/api/app/market/products', item([await photo(C)], { title: t, kind, category: 'Витамины', oldPrice: null }))).json.id);
   }
-  for (const id of ids) await M.post(`/api/panel/market/${id}/approve`);
+  for (const id of ids) await decide(M, 'market', id, 'approve');
   const mine = () => G.get('/api/public/market').then((r) => r.json.products.filter((p) => p.seller.uid === U['Медцентр'].id));
   const all = await mine();
   assert.equal(all.length, 3); assert.ok(all.every((p) => p.promo), 'Pro — в бегущей строке');

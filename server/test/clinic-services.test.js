@@ -1,7 +1,7 @@
 // Каталог услуг медцентра: цены, свои цены врача и филиала, история, массовое и отложенное изменение, страница медцентра через проверку.
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { setup, cli, tokenFrom, Authenticator, Client, openAlways } from './helpers.js';
+import { setup, cli, tokenFrom, Authenticator, Client, openAlways, decide } from './helpers.js';
 import { applyRule, pricePlansTick, publicServices } from '../src/routes/clinic-services.js';
 import { addDays, dowOf, localDay, momentOf, toMin } from '../src/zone.js';
 
@@ -91,7 +91,7 @@ test('страница медцентра меняется только посл
   const page = async () => (await db.query('SELECT services FROM profiles WHERE user_id = $1', [clinic])).rows[0].services;
   assert.deepEqual(await page(), []);
   const r = (await db.query(`SELECT id FROM profile_change_requests WHERE user_id = $1 AND status = 'pending'`, [clinic])).rows[0].id;
-  good(await hk.post(`/api/panel/profile-changes/${r}/approve`, {}));
+  good(await decide(hk, 'profile-changes', r, 'approve'));
   const p = await page(); assert.deepEqual(p.map((g) => g.title), ['Кардиология', 'Кардиология: Приём']);
   assert.deepEqual([p[0].items[0].price, p[0].items[0].from, p[0].items[0].cur, p[1].items[0].price], [8800, true, 'AMD', 16500]);
   assert.equal((await list()).page.differs, false);
