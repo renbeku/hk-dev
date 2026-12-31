@@ -1,5 +1,7 @@
 package site.healk.app
 
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -29,41 +31,45 @@ import java.time.LocalDate
 @Composable fun SettingsScreen() {
     val me = Hk.me; val pro = Hk.pro; val appts = load("appts") { Hk.api.get("/app/appointments").items() }; val fresh = load("me") { Hk.api.get("/app/me") }; val orders = load("orders") { Hk.api.get("/app/orders").list("orders") }; val dir = load("dir") { directory() }; val coins = load("coins") { Hk.api.get("/app/coins") }
     var out by remember { mutableStateOf(false) }; var del by remember { mutableStateOf(false) }; var photo by remember { mutableStateOf(false) }; val pick = avatarPicker { fresh.reload() }
-    Column(Modifier.fillMaxSize().scroll()) {
-        val m = fresh.value ?: me; val card = dir.value?.find { it.str("id") == me.str("id") }
+    val m = fresh.value ?: me; val card = dir.value?.find { it.str("id") == me.str("id") }
+    // Верх стоит на месте: содержимое уходит под него, как в ленте.
+    Column(Modifier.fillMaxSize()) {
         Top(tr("Настройки"), false) { if (pro) IconBtn(R.drawable.ic_share, tr("Поделиться")) { sharePage(me) } }
-        Column(Modifier.fillMaxWidth().padding(23.dp, 24.dp, 23.dp, 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(Modifier.tap(label = tr("Фото профиля")) { photo = true }) { Avatar(m.text("name"), m.str("photo"), 167.dp, pro, online = true) }; Gap(11.dp)
-            Row(verticalAlignment = Alignment.CenterVertically) { Txt(m.text("name"), 21.sp, weight = FontWeight.Bold, align = TextAlign.Center, modifier = Modifier.weight(1f, false)); card?.let { Badge(it.ticked(), it.text("plan"), it.bool("celebrity"), 27.dp) } }
-            if (m.text("login").isNotEmpty()) Txt("@" + m.text("login"), 14.sp, Blue, FontWeight.Medium, Modifier.padding(top = 4.dp, bottom = 9.dp))
-            if (card != null) { Txt(card.specs().ifEmpty { listOf("Врач") }.joinToString(", ") { tr(it) } + (card.int("experience")?.takeIf { it > 0 }?.let { ", " + plural(it, "стаж {1} год", "стаж {1} года", "стаж {1} лет") } ?: ""), 16.sp, Color(0xFFF0F0F0), FontWeight.Medium, align = TextAlign.Center); Gap(7.dp); RateLine(card, 14f, "Рейтинга пока нет") }
-            else if (m.text("city").isNotEmpty()) Txt(tr(m.text("city")), 16.sp, Color(0xFFF0F0F0), FontWeight.Medium)
-        }
-        Column(Modifier.padding(horizontal = 23.dp)) {
-            if (pro) WorkRows()
-            val n = orders.value?.size ?: 0; val sum = if (orders.value == null) "" else if (n == 0) tr("Пока нет") else plural(n, "{1} заказ", "{1} заказа", "{1} заказов")
-            Title(tr("Моё")); Block {
-                if (!pro) { val next = appts.value.orEmpty().count { it.str("status") == "booked" && !it.bool("past") }; val docs = load("docs") { Hk.api.get("/app/me/documents").list("items") }
-                    SetRow(R.drawable.ic_calendar, tr("Мои записи"), value = if (appts.value == null) "" else if (next > 0) plural(next, "{1} предстоящая", "{1} предстоящие", "{1} предстоящих") else tr("Нет предстоящих")) { Nav.go(Route.Appts) }
-                    SetRow(R.drawable.ic_folder, tr("Мои документы"), value = docs.value?.size?.toString().orEmpty()) { Nav.go(Route.Docs) }
-                    SetRow(R.drawable.ic_heart, tr("Избранные врачи"), value = "${Favs.ids.size}") { Nav.go(Route.Favs) } }
-                SetRow(R.drawable.ic_bag, tr("Мои заказы"), value = sum) { Nav.go(Route.Orders) }
-                SetRow(R.drawable.ic_coin, "HealPay", value = coins.value.str("balance").orEmpty(), last = true) { Nav.go(Route.HealPay) }
+        val at = rememberScrollState()
+        Column(Modifier.weight(1f).underTop { at.value }.verticalScroll(at)) {
+            Column(Modifier.fillMaxWidth().padding(23.dp, 24.dp, 23.dp, 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(Modifier.tap(label = tr("Фото профиля")) { photo = true }) { Avatar(m.text("name"), m.str("photo"), 167.dp, pro, online = true) }; Gap(11.dp)
+                Row(verticalAlignment = Alignment.CenterVertically) { Txt(m.text("name"), 21.sp, weight = FontWeight.Bold, align = TextAlign.Center, modifier = Modifier.weight(1f, false)); card?.let { Badge(it.ticked(), it.text("plan"), it.bool("celebrity"), 27.dp) } }
+                if (m.text("login").isNotEmpty()) Txt("@" + m.text("login"), 14.sp, Blue, FontWeight.Medium, Modifier.padding(top = 4.dp, bottom = 9.dp))
+                if (card != null) { Txt(card.specs().ifEmpty { listOf("Врач") }.joinToString(", ") { tr(it) } + (card.int("experience")?.takeIf { it > 0 }?.let { ", " + plural(it, "стаж {1} год", "стаж {1} года", "стаж {1} лет") } ?: ""), 16.sp, Color(0xFFF0F0F0), FontWeight.Medium, align = TextAlign.Center); Gap(7.dp); RateLine(card, 14f, "Рейтинга пока нет") }
+                else if (m.text("city").isNotEmpty()) Txt(tr(m.text("city")), 16.sp, Color(0xFFF0F0F0), FontWeight.Medium)
             }
-            Title(tr("Аккаунт")); Block {
-                SetRow(R.drawable.ic_idcard, tr("Изменить данные")) { Nav.go(Route.Edit) }
-                if (pro) SetRow(R.drawable.ic_badge, tr("Подписка"), value = PLAN[card?.text("plan")].orEmpty()) { Nav.go(Route.Subscription) }
-                SetRow(R.drawable.ic_lock, tr("Пароль и безопасность")) { Nav.go(Route.Security) }; SetRow(R.drawable.ic_shield, tr("Шифрование переписки")) { Nav.go(Route.Encryption) }
-                SetRow(R.drawable.ic_user, tr("Конфиденциальность")) { Nav.go(Route.Privacy) }; SetRow(R.drawable.ic_devices, tr("Связанные устройства"), last = true) { Nav.go(Route.Devices) }
+            Column(Modifier.padding(horizontal = 23.dp)) {
+                if (pro) WorkRows()
+                val n = orders.value?.size ?: 0; val sum = if (orders.value == null) "" else if (n == 0) tr("Пока нет") else plural(n, "{1} заказ", "{1} заказа", "{1} заказов")
+                Title(tr("Моё")); Block {
+                    if (!pro) { val next = appts.value.orEmpty().count { it.str("status") == "booked" && !it.bool("past") }; val docs = load("docs") { Hk.api.get("/app/me/documents").list("items") }
+                        SetRow(R.drawable.ic_calendar, tr("Мои записи"), value = if (appts.value == null) "" else if (next > 0) plural(next, "{1} предстоящая", "{1} предстоящие", "{1} предстоящих") else tr("Нет предстоящих")) { Nav.go(Route.Appts) }
+                        SetRow(R.drawable.ic_folder, tr("Мои документы"), value = docs.value?.size?.toString().orEmpty()) { Nav.go(Route.Docs) }
+                        SetRow(R.drawable.ic_heart, tr("Избранные врачи"), value = "${Favs.ids.size}") { Nav.go(Route.Favs) } }
+                    SetRow(R.drawable.ic_bag, tr("Мои заказы"), value = sum) { Nav.go(Route.Orders) }
+                    SetRow(R.drawable.ic_coin, "HealPay", value = coins.value.str("balance").orEmpty(), last = true) { Nav.go(Route.HealPay) }
+                }
+                Title(tr("Аккаунт")); Block {
+                    SetRow(R.drawable.ic_idcard, tr("Изменить данные")) { Nav.go(Route.Edit) }
+                    if (pro) SetRow(R.drawable.ic_badge, tr("Подписка"), value = PLAN[card?.text("plan")].orEmpty()) { Nav.go(Route.Subscription) }
+                    SetRow(R.drawable.ic_lock, tr("Пароль и безопасность")) { Nav.go(Route.Security) }; SetRow(R.drawable.ic_shield, tr("Шифрование переписки")) { Nav.go(Route.Encryption) }
+                    SetRow(R.drawable.ic_user, tr("Конфиденциальность")) { Nav.go(Route.Privacy) }; SetRow(R.drawable.ic_devices, tr("Связанные устройства"), last = true) { Nav.go(Route.Devices) }
+                }
+                Title(tr("Приложение")); Block {
+                    SetRow(R.drawable.ic_bell, tr("Уведомления")) { Nav.go(Route.PushPrefs) }; SetRow(R.drawable.ic_globe, tr("Язык"), value = I18n.LANGS.first { it.first == I18n.lang }.second) { Nav.go(Route.Language) }
+                    SwitchRow(R.drawable.ic_haptic, tr("Виброотклик"), on = Hk.haptics, last = true) { Hk.haptics = it; Hk.pref("haptics", if (it) null else "off") }
+                }
+                Title(tr("Документы")); Block { SetRow(R.drawable.ic_docs, tr("Условия использования")) { Nav.go(Route.Legal("terms")) }; SetRow(R.drawable.ic_shield, tr("Политика конфиденциальности"), last = true) { Nav.go(Route.Legal("privacy")) } }
+                AboutBlock()
+                Gap(18.dp); Danger(tr("Выйти из аккаунта")) { out = true }; Gap(12.dp); Danger(tr("Удалить аккаунт")) { del = true }
+                Gap(134.dp)
             }
-            Title(tr("Приложение")); Block {
-                SetRow(R.drawable.ic_bell, tr("Уведомления")) { Nav.go(Route.PushPrefs) }; SetRow(R.drawable.ic_globe, tr("Язык"), value = I18n.LANGS.first { it.first == I18n.lang }.second) { Nav.go(Route.Language) }
-                SwitchRow(R.drawable.ic_haptic, tr("Виброотклик"), on = Hk.haptics, last = true) { Hk.haptics = it; Hk.pref("haptics", if (it) null else "off") }
-            }
-            Title(tr("Документы")); Block { SetRow(R.drawable.ic_docs, tr("Условия использования")) { Nav.go(Route.Legal("terms")) }; SetRow(R.drawable.ic_shield, tr("Политика конфиденциальности"), last = true) { Nav.go(Route.Legal("privacy")) } }
-            AboutBlock()
-            Gap(18.dp); Danger(tr("Выйти из аккаунта")) { out = true }; Gap(12.dp); Danger(tr("Удалить аккаунт")) { del = true }
-            Gap(134.dp)
         }
     }
     if (out) Ask(tr("Выйти из аккаунта?"), tr("Вы сможете войти снова в любое время."), tr("Выйти"), onNo = { out = false }) { Hk.act { Hk.signOut() } }
@@ -101,7 +107,7 @@ import java.time.LocalDate
     LaunchedEffect(box.value) { if (box.value?.any { !it.bool("read") } == true) { runCatching { Hk.api.post("/app/notifications/read") }; Hk.unreadNotes = 0 } }
     Column(Modifier.fillMaxSize()) {
         Top(tr("Уведомления")) { if (!box.value.isNullOrEmpty()) IconBtn(R.drawable.ic_trash, tr("Очистить")) { wipe = true } }
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(14.dp, 4.dp, 14.dp, 130.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        TopList(Modifier.fillMaxSize(), contentPadding = PaddingValues(14.dp, 4.dp, 14.dp, 130.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(asks, { it.id }) { c -> Block { SetRow(R.drawable.ic_chat, "@" + c.nick, note = tr("Запрос на переписку"), last = true) { Nav.go(Route.Room(c.id)) } } }
             items(due.value.orEmpty(), { "d" + it.text("id") }) { d -> Block { Row(Modifier.fillMaxWidth().tap { Nav.go(Route.Review(d.text("type"), d.text("id"), d.text("name"))) }.padding(12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Avatar(d.text("name"), d.str("avatar"), 44.dp, true); Column(Modifier.weight(1f)) { Txt(d.text("name"), 15.sp, weight = FontWeight.SemiBold, lines = 1); Txt(tr(if (d.str("type") == "order") "Оцените заказ" else "Оцените приём"), 13.5.sp, Blue) }; Stars(0, 13.dp) } } }
             val l = box.value
@@ -135,7 +141,7 @@ private fun noteIcon(k: String) = if (k.startsWith("appt") || k.startsWith("sche
         Top(tr("Мои записи")) { IconBtn(R.drawable.ic_plus, tr("Новая запись")) { Nav.tab(1) } }; Tabs(listOf(tr("Предстоящие"), tr("Прошедшие")), if (past) 1 else 0, Modifier.padding(23.dp, 14.dp, 23.dp, 14.dp)) { past = it == 1 }
         box.Show { all -> val l = all.filter { (it.str("status") != "booked" || it.bool("past")) == past }.let { x -> if (past) x.sortedByDescending { it.text("at") } else x.sortedBy { it.text("at") } }
             if (l.isEmpty()) Box(Modifier.padding(horizontal = 23.dp)) { Nothing(tr(if (past) "Прошедших записей пока нет" else "Предстоящих записей нет"), tr("Выберите врача и удобное время"), tr("Найти врача")) { Nav.tab(1) } }
-            else LazyColumn(contentPadding = PaddingValues(23.dp, 0.dp, 23.dp, 130.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { items(l, { it.text("id") }) { a ->
+            else TopList(contentPadding = PaddingValues(23.dp, 0.dp, 23.dp, 130.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { items(l, { it.text("id") }) { a ->
                 val doc = a.at("doctor"); val d = dir.value?.find { it.str("id") == doc.str("id") }; val off = a.str("status") == "cancelled"
                 Block { Column(Modifier.padding(16.dp)) {
                     Row(Modifier.tap(d != null) { Nav.go(Route.Person(doc.text("id"))) }, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Avatar(doc.text("name"), d?.str("avatar"), 50.dp, true); Column(Modifier.weight(1f)) { Row(verticalAlignment = Alignment.CenterVertically) { Txt(d?.title() ?: docName(doc.text("role"), doc.text("name")), 15.5.sp, weight = FontWeight.SemiBold, lines = 1, modifier = Modifier.weight(1f, false)); d?.let { Badge(it.ticked(), it.text("plan"), it.bool("celebrity"), 15.dp) } }; d?.let { Txt(about(it), 12.5.sp, Muted, lines = 1) } } }
@@ -184,7 +190,7 @@ private fun noteIcon(k: String) = if (k.startsWith("appt") || k.startsWith("sche
         Top(tr("Мои документы")) { if (busy == "+") Spin() else IconBtn(R.drawable.ic_plus, tr("Добавить документ")) { add = true } }
         if (st == E2ee.State.RESTORE) Block(Modifier.padding(14.dp, 4.dp)) { SetRow(R.drawable.ic_lock, tr("Откройте переписку на этом устройстве"), note = tr("Документы зашифрованы тем же ключом, что и переписка"), last = true) { Nav.go(Route.Encryption) } }
         Gap(4.dp); Chips(listOf("" to tr("Все"), "xray" to tr("Рентген"), "photo" to tr("Фото"), "file" to tr("Файлы")), f) { f = it }; Gap(8.dp)
-        box.Show { all -> val l = all.filter { f.isEmpty() || it.str("kind") == f }; if (l.isEmpty()) Empty(tr("Документов пока нет"), tr("Нажмите плюс, чтобы добавить снимок, фото или файл")) else LazyColumn(contentPadding = PaddingValues(14.dp, 4.dp, 14.dp, 130.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { items(l, { it.text("id") }) { d -> val m = remember(d, st) { meta(d) }
+        box.Show { all -> val l = all.filter { f.isEmpty() || it.str("kind") == f }; if (l.isEmpty()) Empty(tr("Документов пока нет"), tr("Нажмите плюс, чтобы добавить снимок, фото или файл")) else TopList(contentPadding = PaddingValues(14.dp, 4.dp, 14.dp, 130.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { items(l, { it.text("id") }) { d -> val m = remember(d, st) { meta(d) }
             Row(Modifier.fillMaxWidth().tap(busy.isEmpty()) { show(d) }.glass(RoundedCornerShape(24.dp)).padding(12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Box(Modifier.size(46.dp).glass(RoundedCornerShape(15.dp)), Alignment.Center) { if (busy == d.text("id")) Spin(20.dp) else Ic(when (d.str("kind")) { "xray" -> R.drawable.ic_xray; "photo" -> R.drawable.ic_image; else -> R.drawable.ic_file }, 22.dp, Blue) }
                 Column(Modifier.weight(1f)) { Txt(m?.name ?: d.str("name")?.ifEmpty { null } ?: tr("Зашифрованный документ"), 15.sp, weight = FontWeight.Medium, lines = 1); Txt(tr(mapOf("xray" to "Рентген", "photo" to "Фото")[d.text("kind")] ?: "Файл") + " · " + (instant(d.str("createdAt"))?.let { dayName(it.day()) }.orEmpty()) + " · " + fileSize(m?.size ?: d.num("size")?.toLong() ?: 0), 12.5.sp, Muted, lines = 1) }
                 Box(Modifier.size(40.dp).tap(label = tr("Действия")) { pick = d }, Alignment.Center) { Ic(R.drawable.ic_more, 20.dp, Muted) } } } } }

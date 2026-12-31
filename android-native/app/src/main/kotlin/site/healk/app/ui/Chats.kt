@@ -54,17 +54,20 @@ private fun Chat.title() = docName(role, name)
 @Composable fun ChatsScreen() {
     val list by Hk.chats.list.collectAsState(); var calls by remember { mutableStateOf(false) }; var q by remember { mutableStateOf("") }; val st by Hk.e2ee.state.collectAsState()
     val hk = load("hkbox") { Hk.api.get("/app/hk/inbox").items() }; val dir = load("dir") { directory() }; LaunchedEffect(Unit) { runCatching { Hk.chats.refresh() } }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 110.dp)) {
-        item { Top(tr("Сообщения"), false) { Bell()
-            Row(Modifier.height(44.dp).glass(Pill)) { listOf(R.drawable.ic_chat to tr("Чаты"), R.drawable.ic_phone to tr("Звонки")).forEachIndexed { i, (ic, t) -> Box(Modifier.size(53.dp, 44.dp).tap(label = t) { calls = i == 1 }, Alignment.Center) { Ic(ic, 25.dp, if ((i == 1) == calls) Blue else White) } } } } }
-        if (st == E2ee.State.RESTORE) item { Block(Modifier.padding(14.dp, 0.dp, 14.dp, 10.dp)) { SetRow(R.drawable.ic_lock, tr("Откройте переписку на этом устройстве"), note = tr("Ключ переписки остался на другом устройстве"), last = true) { Nav.go(Route.Encryption) } } }
-        if (calls) item { Calls(list.orEmpty()) } else {
-            item { SearchField(q, tr("Поиск по чатам"), Modifier.padding(14.dp, 6.dp, 14.dp, 14.dp)) { q = it } }
-            val found = list.orEmpty().filter { q.isBlank() || it.title().contains(q.trim(), true) || it.nick.contains(q.trim().removePrefix("@"), true) }
-            hk.value?.firstOrNull()?.takeIf { q.isBlank() }?.let { m -> item { ChatRow("HealKap", null, false, false, tr("Официальный аккаунт"), m.text("body"), instant(m.str("created_at")), hk.value.count { it.str("read_at") == null }, null, badge = { Badge(true, "pro", false) }) { Nav.go(Route.Hk) } } }
-            if (list == null) item { Box(Modifier.fillMaxWidth().padding(60.dp), Alignment.Center) { Spin() } } else if (found.isEmpty() && (q.isNotBlank() || hk.value.isNullOrEmpty())) item { if (q.isBlank()) Empty(tr("Чатов пока нет"), tr("Напишите врачу или медцентру из их профиля"), action = tr("Найти врача")) { Nav.tab(1) } else Empty(tr("Ничего не найдено")) }
-            items(found, { it.id }) { c -> val d = dir.value?.find { it.str("id") == c.peer }
-                ChatRow(if (c.hidden) "@" + c.nick else c.title(), c.avatar, c.role != "patient", c.online, "", if (c.request) tr("Запрос на переписку") else c.last?.let { (if (it.me && it.type != "call") tr("Вы") + ": " else "") + preview(it) }.orEmpty(), c.at, c.unread, if (c.last?.me == true) c.last else null, badge = { d?.let { Badge(it.ticked(), it.text("plan"), it.bool("celebrity"), 15.dp) } }) { Nav.go(Route.Room(c.id)) } }
+    // Верх стоит на месте: содержимое уходит под него, как в ленте.
+    Column(Modifier.fillMaxSize()) {
+        Top(tr("Сообщения"), false) { Bell()
+            Row(Modifier.height(44.dp).glass(Pill)) { listOf(R.drawable.ic_chat to tr("Чаты"), R.drawable.ic_phone to tr("Звонки")).forEachIndexed { i, (ic, t) -> Box(Modifier.size(53.dp, 44.dp).tap(label = t) { calls = i == 1 }, Alignment.Center) { Ic(ic, 25.dp, if ((i == 1) == calls) Blue else White) } } } }
+        if (!calls) SearchField(q, tr("Поиск по чатам"), Modifier.padding(14.dp, 0.dp, 14.dp, 6.dp)) { q = it }
+        TopList(Modifier.weight(1f), PaddingValues(top = 8.dp, bottom = 110.dp), fresh = { q to calls }) {
+            if (st == E2ee.State.RESTORE) item { Block(Modifier.padding(14.dp, 0.dp, 14.dp, 10.dp)) { SetRow(R.drawable.ic_lock, tr("Откройте переписку на этом устройстве"), note = tr("Ключ переписки остался на другом устройстве"), last = true) { Nav.go(Route.Encryption) } } }
+            if (calls) item { Calls(list.orEmpty()) } else {
+                val found = list.orEmpty().filter { q.isBlank() || it.title().contains(q.trim(), true) || it.nick.contains(q.trim().removePrefix("@"), true) }
+                hk.value?.firstOrNull()?.takeIf { q.isBlank() }?.let { m -> item { ChatRow("HealKap", null, false, false, tr("Официальный аккаунт"), m.text("body"), instant(m.str("created_at")), hk.value.count { it.str("read_at") == null }, null, badge = { Badge(true, "pro", false) }) { Nav.go(Route.Hk) } } }
+                if (list == null) item { Box(Modifier.fillMaxWidth().padding(60.dp), Alignment.Center) { Spin() } } else if (found.isEmpty() && (q.isNotBlank() || hk.value.isNullOrEmpty())) item { if (q.isBlank()) Empty(tr("Чатов пока нет"), tr("Напишите врачу или медцентру из их профиля"), action = tr("Найти врача")) { Nav.tab(1) } else Empty(tr("Ничего не найдено")) }
+                items(found, { it.id }) { c -> val d = dir.value?.find { it.str("id") == c.peer }
+                    ChatRow(if (c.hidden) "@" + c.nick else c.title(), c.avatar, c.role != "patient", c.online, "", if (c.request) tr("Запрос на переписку") else c.last?.let { (if (it.me && it.type != "call") tr("Вы") + ": " else "") + preview(it) }.orEmpty(), c.at, c.unread, if (c.last?.me == true) c.last else null, badge = { d?.let { Badge(it.ticked(), it.text("plan"), it.bool("celebrity"), 15.dp) } }) { Nav.go(Route.Room(c.id)) } }
+            }
         }
     }
 }

@@ -14,10 +14,11 @@ if [ -z "${HK_TRY:-}" ]; then
     rc=0; HK_TRY=$n bash "$0" "$@" || rc=$?
     [ $rc = 75 ] || exit $rc   # 75: упал сам эмулятор
     last=$(grep -ao 'HkWalk *: .*' shots/logcat.txt | tail -1 || true)
-    echo "::warning::Эмулятор упал сам, попытка $n из 2. Последний снимок пути: ${last:-ещё не было}"
+    why='Пропала связь с эмулятором'; [ ! -e shots/dead ] || why='Эмулятор упал сам'
+    echo "::warning::$why. Попытка $n из 2, последний снимок пути: ${last:-ещё не было}"
     if [ $n = 1 ]; then mv shots shots.1; mkdir shots; mv shots.1 shots/1; fi
   done
-  echo "Эмулятор упал дважды. Если последний снимок один и тот же, дело может быть в этом экране, иначе запустите сборку ещё раз"; exit 1
+  echo "Эмулятор подвёл дважды. Если последний снимок один и тот же, дело может быть в этом экране, иначе запустите сборку ещё раз"; exit 1
 fi
 mkdir -p shots
 avdmanager create avd -n hk -k "$IMG" -d pixel_6 --force </dev/null
@@ -29,6 +30,7 @@ finish() {
   if [ $rc != 0 ] && ! alive; then
     # Эмулятора нет. Винить его можно, только если до этого не упали ни шаг, ни приложение
     grep -qsE '^FAILURES|^Error in|Process crashed' shots/result.txt || grep -qsaE "Process: $PKG\\b" shots/logcat.txt || rc=75
+    kill -0 $EMU 2>/dev/null || touch shots/dead
   fi
   for p in $LOG $FEED $EMU; do kill $p 2>/dev/null; done
   [ -z "$LOG" ] || pkill -P $LOG 2>/dev/null

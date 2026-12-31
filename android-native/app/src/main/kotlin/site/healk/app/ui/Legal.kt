@@ -36,7 +36,7 @@ object Legal {
 @Composable fun LegalView(kind: String, onBack: () -> Unit) = Column(Modifier.fillMaxSize().background(Color.Black)) {
     val d = Legal.doc(kind)
     Row(Modifier.statusBarsPadding().padding(12.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) { IconBtn(R.drawable.ic_back, tr("Назад"), onClick = onBack); Txt(d.text("t"), 19.sp, weight = FontWeight.Bold, lines = 1, modifier = Modifier.padding(start = 14.dp)) }
-    LazyColumn(Modifier.fillMaxSize().navigationBarsPadding(), contentPadding = PaddingValues(20.dp, 8.dp, 20.dp, 40.dp)) {
+    TopList(Modifier.fillMaxSize().navigationBarsPadding(), contentPadding = PaddingValues(20.dp, 8.dp, 20.dp, 40.dp)) {
         item { Txt(Legal.date, 13.sp, Muted) }
         d.list("s").forEach { s -> val (h, ps) = s.jsonArray.let { it[0].jsonPrimitive.content to it[1].jsonArray }
             item { Txt(h, 17.sp, weight = FontWeight.SemiBold, modifier = Modifier.fillMaxWidth().padding(top = 22.dp, bottom = 6.dp)) }
