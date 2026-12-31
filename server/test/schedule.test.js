@@ -202,3 +202,32 @@ test('пациент видит свободные дни до конца отк
   for (const n of [14, 90, 180]) { const d = await last(n); assert.equal(d.at(-1).day, on(n)); assert.ok(d.length >= n, 'без пропусков'); }
   const d = await last(90); assert.equal((await P.post('/api/app/appointments', { doctorId: D.id, at: d.at(-1).slots[0].at, service: 'Консультация' })).status, 200);
 });
+
+test('личный календарь: пропуск времени весной, повтор осенью и сохранённый приём', async (t) => {
+  const { calendar } = await import('../src/booking.js');
+  const { localDay, localTime } = await import('../src/zone.js');
+  const doc = (await db.query("INSERT INTO users(role, status, display_name) VALUES('doctor','active','Врач') RETURNING id")).rows[0].id;
+  await db.query("INSERT INTO clinics(user_id, legal_name, status, timezone) VALUES($1,'Тест','active','Europe/Berlin')", [doc]);
+  const week = { 0: [['01:30', '03:00']], 6: [['01:30', '03:00']] };
+  await db.query('INSERT INTO doctor_schedules(user_id, rules) VALUES($1,$2)', [doc, { ...rules, week, slot: 30 }]);
+  t.mock.method(Date, 'now', () => Date.parse('2027-03-20T12:00Z'));
+  const slots = async (day, tz = 'Europe/Berlin') => {
+    const list = (await calendar(db, doc, day, 1, { own: true })).days[0].slots;
+    for (const s of list) {
+      assert.equal(localDay(new Date(s.at), tz), day);
+      assert.equal(localTime(s.at, tz), s.t);
+    }
+    return list;
+  };
+  const ordinary = ['01:30', '02:00', '02:30'];
+  assert.deepEqual((await slots('2027-03-27')).map((s) => s.t), ordinary);
+  assert.deepEqual((await slots('2027-03-28')).map((s) => [s.t, s.status]), [['01:30', 'free']]);
+  await db.query(`INSERT INTO appointments(doctor_id, patient_id, starts_at, minutes, service, kind, status)
+    VALUES($1,$2,'2027-03-28T01:00Z',30,'Консультация','online','confirmed')`, [doc, U['Пациент'].id]);
+  assert.deepEqual((await slots('2027-03-28')).map((s) => [s.t, s.status]), [['01:30', 'free'], ['03:00', 'booked']]);
+  assert.deepEqual((await slots('2027-10-31')).map((s) => s.at), ['2027-10-30T23:30:00.000Z', '2027-10-31T01:00:00.000Z', '2027-10-31T01:30:00.000Z']);
+  for (const tz of ['Asia/Yerevan', 'Asia/Kathmandu', 'Australia/Lord_Howe']) {
+    await db.query('UPDATE clinics SET timezone = $2 WHERE user_id = $1', [doc, tz]);
+    assert.deepEqual((await slots('2027-10-03', tz)).map((s) => s.t), tz === 'Australia/Lord_Howe' ? ['01:30', '02:30'] : ordinary);
+  }
+});
