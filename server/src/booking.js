@@ -65,8 +65,11 @@ export async function calendar(q, uid, from, days, { own = false, except = null,
   if (base) for (let i = 0; i < days; i++) {
     const day = addDays(from, i);
     for (const m of dayTimes(rules, day, special.get(day))) {
-      const at = +momentOf(day, m, tz);
-      if (!away.some((s) => s.a < at + lenAt() && s.b > at)) grid.set(at, { day, t: hmOf(m) });   // в это время врач на смене в медцентре
+      const start = momentOf(day, m, tz), t = hmOf(m);
+      // При переводе часов вперёд местного начала может не быть. Для повторного часа сохраняем выбор momentOf.
+      if (localTime(start, tz) !== t || localDay(start, tz) !== day) continue;
+      const at = +start;
+      if (!away.some((s) => s.a < at + lenAt() && s.b > at)) grid.set(at, { day, t });   // в это время врач на смене в медцентре
     }
   }
   for (const sh of shifts) {

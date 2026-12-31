@@ -46,8 +46,18 @@ test('после сохранения: порядок, отмена, слома�
   const log = [], add = (x) => () => log.push(x);
   await tx(db, async (q) => { afterCommit(q, add('a')); afterCommit(q, add('b')); await q.query('SELECT 1'); await wait(20); assert.deepEqual(log, [], 'до сохранения ничего не уходит'); });
   await wait(); assert.deepEqual(log, ['a', 'b']);
-  await assert.rejects(tx(db, async (q) => { afterCommit(q, add('нет')); throw new Error('стоп'); }));
-  await tx(db, async (q) => { afterCommit(q, add('нет')); await q.query('SELECT 1/0').catch(() => {}); });   // COMMIT сломанной транзакции её отменяет
+  const stop = new Error('стоп');
+  await assert.rejects(tx(db, async (q) => { afterCommit(q, add('нет')); throw stop; }), (e) => e === stop);
+  const id = await user('patient');
+  const rename = (q, name) => q.query('UPDATE users SET display_name = $2 WHERE id = $1', [id, name]);
+  assert.equal(await tx(db, async (q) => { await rename(q, 'Первый'); return 'saved'; }), 'saved');
+  await assert.rejects(tx(db, async (q) => {
+    afterCommit(q, add('нет'));
+    await rename(q, 'Второй');
+    await q.query('SELECT 1/0').catch(() => {});
+    return 'saved';
+  }), /ROLLBACK/);
+  assert.equal((await db.query('SELECT display_name FROM users WHERE id = $1', [id])).rows[0].display_name, 'Первый');
   await tx(db, async (q) => { afterCommit(q, add('нет')); forgetLater(q); afterCommit(q, add('c')); });
   await wait(); assert.deepEqual(log, ['a', 'b', 'c'], 'и соединение не хранит чужую очередь');
   afterCommit(db, add('d')); await wait(); assert.deepEqual(log, ['a', 'b', 'c', 'd']);
