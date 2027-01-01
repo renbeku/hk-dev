@@ -382,11 +382,29 @@ const revWord = n => n % 10 === 1 && n % 100 !== 11 ? 'отзыв' : n % 10 >= 2
 
 /* Справочник с сервера: одобренные врачи и медцентры. Индекс в DOCS — id в интерфейсе, uid — id на сервере. */
 const PLAN_MAP = { free: 'free', light: 'standard', pro: 'pro' };
-let dirAt = 0;
+let dirAt = 0, dirFlight = null;
 async function loadDirectory(force) {
   if (!force && Date.now() - dirAt < 30000) return;
-  let rows;
-  try { const r = await fetch('/api/app/directory', { credentials: 'same-origin', headers: { 'x-hk-csrf': '1' } }); if (!r.ok) return; rows = await r.json(); } catch (_) { return; }
+  const session = localStorage.getItem('hk_session');
+  if (dirFlight && dirFlight.session === session) return;
+  const flight = { session }; dirFlight = flight;
+  let rows = [];
+  try {
+    let cursor = null; const seen = new Set(), byId = new Map();
+    do {
+      const r = await fetch('/api/app/directory?paged=true&limit=2000' + (cursor ? '&cursor=' + encodeURIComponent(cursor) : ''), { credentials: 'same-origin', headers: { 'x-hk-csrf': '1' } });
+      if (!r.ok || dirFlight !== flight || localStorage.getItem('hk_session') !== session) return;
+      const page = await r.json();
+      if (Array.isArray(page)) { rows = page; break; } // old server
+      if (!Array.isArray(page?.items)) return;
+      for (const x of page.items) if (x?.id) byId.set(x.id, x);
+      cursor = page.next || null;
+      if (cursor && (typeof cursor !== 'string' || seen.has(cursor))) return;
+      if (cursor) seen.add(cursor);
+      if (!cursor) rows = [...byId.values()];
+    } while (cursor);
+  } catch (_) { return; } finally { if (dirFlight === flight) dirFlight = null; }
+  if (localStorage.getItem('hk_session') !== session) return;
   dirAt = Date.now();
   const first = !DOCS.length;
   const cur = curDoc && curDoc.uid, idx = new Map();
@@ -502,20 +520,23 @@ function fillProfile(d) {
   if (window.hkProfilePosts) hkProfilePosts(d);
   loadPage(d);
 
-  // Отзывы — настоящие, прошедшие модерацию: их оставляют пациенты и покупатели по окончании приёма или заказа.
-  const rvBox = $id('reviews');
-  const RV_PHOTO = /^\/api\/app\/(profile-media|user-avatar)\/[0-9a-f-]{36}(\?v=\d+)?$/;   // фото автора отзыва: только адреса нашего сервера
+  // Отзывы: итоговый рейтинг берём по всем опубликованным, а список загружаем порциями.
+  const rvBox = $id('reviews'), rvRequest = Symbol(); rvBox._reviewRequest = rvRequest;
+  const RV_PHOTO = /^\/api\/app\/(profile-media|user-avatar)\/[0-9a-f-]{36}(\?v=\d+)?$/;
   rvBox.innerHTML = d.uid ? '<div class="empty glass"><small>Загружаем отзывы…</small></div>' : '';
-  if (d.uid) fetch(`/api/public/profiles/${d.uid}/reviews`).then(r => (r.ok ? r.json() : [])).catch(() => []).then(list => {
-    if (curDoc !== d) return;
-    if (list.length && list.length !== d.reviews) {
-      d.reviews = list.length; d.rating = Math.round(list.reduce((a, r) => a + r.rating, 0) / list.length * 10) / 10;
-      $id('pRating').innerHTML = `<b>${d.reviews.toLocaleString('en-US')} ${revWord(d.reviews)}</b><small>Средний рейтинг: <em>${d.rating} ${icon('star')}</em></small>`;
-    }
+  if (d.uid) {
+    const list = [], seen = new Set(), cursors = new Set(); let next = null, busy = false, started = false, failed = false;
+    const live = () => curDoc === d && rvBox._reviewRequest === rvRequest;
+    const paintRating = (total, rating) => {
+      d.reviews = total; d.rating = rating;
+      $id('pRating').innerHTML = total ? `<b>${total.toLocaleString('en-US')} ${revWord(total)}</b><small>Средний рейтинг: <em>${rating} ${icon('star')}</em></small>` : `<b>Отзывов пока нет</b><small>${isLab(d) ? 'Отзыв можно оставить после визита или заказа' : d.org && !isCenter(d) ? 'Отзыв можно оставить после заказа' : 'Отзыв можно оставить после приёма или заказа'}</small>`;
+    };
     const ago = t => { const n = Math.max(0, Math.floor((Date.now() - new Date(t)) / 864e5)); return n === 0 ? 'сегодня' : n === 1 ? 'вчера' : n < 30 ? `${n} дн. назад` : new Date(t).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' }); };
     const E = v => String(v || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const offBtn = window.hkOfflineReview && window.hkOfflineReview.can(d) ? `<button type="button" class="rvo-open glass" id="rvoOpen"><b>Были на приёме вне HealKap?</b><small>Оставьте отзыв и приложите консультативный лист. После проверки он появится здесь</small></button>` : '';
-    rvBox.innerHTML = offBtn + (list.length ? list.map(r => `
+    function renderReviews() {
+      if (!live()) return;
+      const entries = list.length ? list.map(r => `
     <article class="review glass" data-review="${r.id}">
       <div class="review-head">
         <span class="ava">${(i => (RV_PHOTO.test(r.photo || '') ? phAva(r.photo, ' alt="" loading="lazy"', i) : i))(`<i class="rv-ini">${E((r.author || '?')[0])}</i>`)}</span>
@@ -523,9 +544,33 @@ function fillProfile(d) {
       </div>
       <p data-no-i18n>${E(r.body).replace(/\n/g, '<br>')}</p>
       <div class="review-foot"><span>${ago(r.created_at)}</span>${stars(r.rating, 'Оценка:')}</div>
-    </article>`).join('') : `<div class="empty glass"><b>Отзывов пока нет</b><small>${isLab(d) ? 'Отзыв появится после визита или заказа и проверки HealKap' : d.org && !isCenter(d) ? 'Отзыв появится после заказа и проверки HealKap' : 'Отзыв появится после приёма или заказа и проверки HealKap'}</small></div>`);
-    const ob = $id('rvoOpen'); if (ob) ob.onclick = () => window.hkOfflineReview.open(d);
-  });
+    </article>`).join('') : failed ? '' : `<div class="empty glass"><b>Отзывов пока нет</b><small>${isLab(d) ? 'Отзыв появится после визита или заказа и проверки HealKap' : d.org && !isCenter(d) ? 'Отзыв появится после заказа и проверки HealKap' : 'Отзыв появится после приёма или заказа и проверки HealKap'}</small></div>`;
+      rvBox.innerHTML = offBtn + entries + (failed ? '<div class="empty glass"><b>Не удалось загрузить. Проверьте интернет.</b></div><button class="appt-btn glass" data-review-retry>Повторить</button>' : next ? '<button class="appt-btn glass" data-review-more>Показать ещё</button>' : '');
+      const ob = $id('rvoOpen'); if (ob) ob.onclick = () => window.hkOfflineReview.open(d);
+      const more = rvBox.querySelector('[data-review-more],[data-review-retry]'); if (more) more.onclick = () => loadReviews();
+    }
+    async function loadReviews() {
+      if (!live() || busy || (started && !next && !failed)) return;
+      busy = true;
+      const more = rvBox.querySelector('[data-review-more],[data-review-retry]'); if (more) more.disabled = true;
+      try {
+        const r = await fetch(`/api/public/profiles/${d.uid}/reviews?paged=true&limit=100${next ? '&cursor=' + encodeURIComponent(next) : ''}`);
+        if (!r.ok) throw new Error('reviews'); const page = await r.json(); if (!live()) return;
+        if (Array.isArray(page)) { // старый сервер: не заменяем общий рейтинг выборкой последних 100 отзывов
+          if (page.length < 100) paintRating(page.length, page.length ? Math.round(page.reduce((a, x) => a + x.rating, 0) / page.length * 10) / 10 : 0);
+          for (const x of page) if (!seen.has(x.id)) { seen.add(x.id); list.push(x); }
+          next = null;
+        } else {
+          if (!Array.isArray(page.items) || !Number.isInteger(page.total) || !Number.isFinite(page.rating) || (page.next && cursors.has(page.next))) throw new Error('reviews');
+          for (const x of page.items) if (!seen.has(x.id)) { seen.add(x.id); list.push(x); }
+          next = page.next || null; if (next) cursors.add(next); paintRating(page.total, page.rating);
+        }
+        started = true; failed = false;
+      } catch (_) { if (live()) failed = true; }
+      finally { busy = false; if (live()) renderReviews(); }
+    }
+    loadReviews();
+  }
 
   if (d.org && !isCenter(d)) {
     // Аптека и лаборатория: вместо врачей филиалы с часами, они приходят вместе со страницей (loadPage).
@@ -979,16 +1024,31 @@ function loadMarket(force) {
   return marketBusy = fetchMarket().finally(() => { marketBusy = null; window.HK_MARKET_BUSY = false; window.dispatchEvent(new Event('hk-market')); });
 }
 async function fetchMarket() {
-  const stop = new AbortController(), t = setTimeout(() => stop.abort(), 20000);   // зависший запрос не держит корзину на «Загрузка»
+  const productMap = new Map(), places = {}, seen = new Set();
+  let next = null, categories = null;
   try {
-    const r = await fetch('/api/public/market', { credentials: 'same-origin', signal: stop.signal });
-    if (!r.ok) return;
-    const j = await r.json();
-    PRODUCTS = (j.products || []).map(inLang); window.HK_PLACES = j.places || {}; window.HK_MARKET_LOADED = true;
-    if (j.categories) cats = ['Все', ...j.categories];
+    do {
+      const stop = new AbortController(), t = setTimeout(() => stop.abort(), 20000);
+      let j;
+      try {
+        const r = await fetch('/api/public/market?paged=true&limit=500' + (next ? '&cursor=' + encodeURIComponent(next) : ''), { credentials: 'same-origin', signal: stop.signal });
+        if (!r.ok) return;
+        j = await r.json();
+      } finally { clearTimeout(t); }
+      if (!Array.isArray(j.products)) throw new Error('bad_answer');
+      for (const p of j.products) productMap.set(p.id,p);
+      Object.assign(places,j.places || {});
+      categories = j.categories || categories;
+      next = j.next || null;
+      if (next && (seen.has(next) || !j.products.length)) throw new Error('bad_answer');
+      if (next) seen.add(next);
+    } while (next);
+    // Replace the catalogue only after every page has arrived; partial refresh must not empty carts.
+    PRODUCTS = [...productMap.values()].map(inLang); window.HK_PLACES = places; window.HK_MARKET_LOADED = true;
+    if (categories) cats = ['Все', ...categories];
     marketAt = Date.now();
     renderPromo(); renderMarket();
-  } catch (_) {} finally { clearTimeout(t); }
+  } catch (_) {}
 }
 addEventListener('online', () => { if (!window.HK_MARKET_LOADED) loadMarket(); });
 window.hkLoadMarket = loadMarket;

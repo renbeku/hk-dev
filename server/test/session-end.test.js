@@ -15,7 +15,9 @@ const PINS = 'hk_e2ee_pins:@maria';
 function page(store, { me = 200, reply = () => 200, photos = null } = {}) {
   const on = {}, log = { reload: 0, sent: [], cover: false, toast: [], closed: 0 }, session = {};
   const box = (s) => ({ getItem: (k) => s[k] ?? null, setItem: (k, v) => { s[k] = String(v); }, removeItem: (k) => { delete s[k]; } });
-  const w = { log, setTimeout, clearTimeout, console, Promise, layer: { classList: { remove() {} } }, applyAcct: (a) => { w.HK_UID = a.uid; }, toast: (t) => log.toast.push(t),
+  const background = { inert: false }, alreadyInert = { inert: true }, layer = { hidden: true, classList: { remove() {}, contains() { return false; } } };
+  layer.parentElement = { children: [background, alreadyInert, layer] };
+  const w = { log, setTimeout, clearTimeout, console, Promise, layer, background, alreadyInert, applyAcct: (a) => { w.HK_UID = a.uid; }, toast: (t) => log.toast.push(t),
     localStorage: box(store), sessionStorage: box(session),
     location: { origin: 'https://x', pathname: '/', replace: () => { log.reload++; }, reload: () => { log.reload++; } },
     navigator: { serviceWorker: { getRegistration: async () => ({ getNotifications: async () => [{ close: () => { log.closed++; } }] }) } },
@@ -29,7 +31,7 @@ function page(store, { me = 200, reply = () => 200, photos = null } = {}) {
     fetch: async (url, o = {}) => { log.sent.push(url); const status = url.endsWith('/app/me') ? me : reply(url, o); return { url: 'https://x' + url, status, ok: status === 200, json: async () => ({}) }; } };
   w.window = w; vm.createContext(w);
   vm.runInContext(`const LS = { get: (k) => JSON.parse(localStorage.getItem(k)), set: (k, v) => localStorage.setItem(k, JSON.stringify(v)) }; const accts = () => LS.get('hk_accts') || {}; const roleAt = () => ''; const lk = { hidden: true }, knowNp = async () => {}, mustLock = () => false, keepCode = () => {};
-    ${cut('  let own = LS.get', '  function open() {')}\n${cut('  window.hkLogout = ', "  document.addEventListener('submit'")}\nwindow.login = login;`, w);
+    ${cut('  // Невидимые шаги и приложение под входом', '  let sw0 = null;')}\n${cut('  let own = LS.get', '  function open() {')}\n${cut('  window.hkLogout = ', "  document.addEventListener('submit'")}\nwindow.login = login; window.authShow = authShow; window.authHide = authHide;`, w);
   return { w, log, fire: (t, e) => (on[t] || []).forEach((f) => f(e)) };
 }
 const signedIn = (a) => ({ hk_session: JSON.stringify(a.phone), hk_accts: JSON.stringify({ [a.phone]: a }), hk_lock: '{}', hk_lang: 'ru', [PINS]: '{}' });
@@ -86,3 +88,5 @@ test('код пароль: простые коды не принимаются, 
   for (const v of ['111111', '000000', '123456', '654321', '890123', '321098', '121212', '123123']) assert.equal(w.weak(v), true, v);
   for (const v of ['482915', '112233', '100000', '135790', '123457']) assert.equal(w.weak(v), false, v);
 });
+
+test('экран входа ограничивает фокус, а после закрытия восстанавливает прежнее состояние', () => { const p = page({}); p.w.authShow(); assert.equal(p.w.layer.hidden, false); assert.equal(p.w.background.inert, true); assert.equal(p.w.alreadyInert.inert, true); p.w.authHide(); assert.equal(p.w.layer.hidden, true); assert.equal(p.w.background.inert, false); assert.equal(p.w.alreadyInert.inert, true); });

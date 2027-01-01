@@ -143,3 +143,25 @@ test('пациент записывается только на консульт
   // Услугу и длительность ставит медцентр: окно следующих пациентов сразу меняется.
   good(await O.patch(`${A}/appts/${b.id}`, { v: c.v, minutes: 60, serviceId: id, service: 'Долгий приём' })); assert.deepEqual(await slots(), ['09:00', '10:30']);
 });
+
+test('exact decimal percentage uses correct half-step rounding', () => {
+  assert.equal(applyRule({ percent: 15, round: 100 }, 101000), 116200);
+  assert.equal(applyRule({ percent: -15, round: 100 }, 101000), 85900);
+  assert.equal(applyRule({ percent: 0.125, round: 1 }, 400), 401);
+  assert.equal(applyRule({ percent: 1e-7, round: 1 }, 10000000000), 10000000010);
+  assert.equal(applyRule({ amount: 50, round: 100 }, 1000), 1100);
+});
+
+test('restore of a complex requires all component services active', async () => {
+  const p = good(await O.post(S, { ...base, name: 'Синтетическая часть' })).id;
+  const b = { ...base, name: 'Синтетический комплекс', parts: [p] };
+  const id = good(await O.post(S, b)).id;
+  good(await O.post(S + '/' + id + '/archive', { on: true }));
+  good(await O.post(S + '/' + p + '/archive', { on: true }));
+  bad(await O.post(S + '/' + id + '/archive', { on: false }), 409, 'bad_parts');
+  assert.ok((await of(id)).archived);
+  bad(await O.post(S, { ...b, name: 'Второй комплекс' }), 400, 'bad_parts');
+  good(await O.post(S + '/' + p + '/archive', { on: false }));
+  good(await O.post(S + '/' + id + '/archive', { on: false }));
+  assert.equal((await of(id)).archived, false);
+});

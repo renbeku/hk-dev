@@ -20,6 +20,7 @@
   const ERR = {
     not_pro: 'Публиковать товары могут только медцентры', account_inactive: 'Аккаунт заблокирован, публикация недоступна',
     not_in_plan: 'Публикация товаров не входит в ваш тариф', items_limit: 'Достигнут лимит товаров вашего тарифа',
+    pharmacy_checkup: 'Аптеки не публикуют чекапы', checkup_category: 'Выберите тип «Чекап» или другую категорию',
     contacts_not_allowed: 'Уберите телефоны, ссылки и мессенджеры: покупатели пишут вам в чат HealKap', bad_old_price: '«Старая цена» должна быть больше цены',
     bad_photos: 'Фото не загрузились, добавьте их заново', bad_media: 'Это не фото (подойдут JPG, PNG, WebP до 2 МБ)', no_ship_option: 'Выберите доставку или самовывоз',
     too_many_photos: 'Слишком много фото без товара, попробуйте позже', bad_transition: 'Статус заказа уже изменился', reason_required: 'Укажите причину', bad_price: 'Укажите цену числом', currency_changed: 'Валюта изменилась. Откройте форму ещё раз',
@@ -39,6 +40,7 @@
   }
   const retry = window.hkRetry(loadMy);
   const ST = p => {
+    if (p.policyBlocked) return ['Не виден покупателям','off','Тип товара запрещён правилами HealMarket'];
     if (!MY.can) return ['Не виден покупателям', 'off', 'Публикация недоступна на вашем тарифе. Товар сохранён и вернётся в витрину, когда она снова станет доступна.'];
     if (p.status === 'pending') return ['На проверке', 'wait', 'HealKap проверит товар. О решении придёт уведомление.'];
     if (p.status === 'rejected') return ['Не прошёл проверку', 'off', p.note ? 'Причина: ' + p.note + '. Исправьте товар, и он снова уйдёт на проверку.' : ''];
@@ -103,6 +105,7 @@
     F = p ? { id: p.id, kind: d.kind, title: d.title, category: d.category, ...priceOf(d, d.currency || p.currency), descr: d.descr || '',
       specs: (d.specs && d.specs.length ? d.specs : [['', '']]).map(x => [...x]), inStock: d.in_stock ?? d.inStock, delivery: d.delivery, pickup: d.pickup,
       photos: [...(d.photos || [])], published: p.status === 'published' } : blank();
+    if (MY.canCheckups === false && F.kind === 'checkup') { F.kind = 'product'; F.category = ''; }
     window.openSheet(p ? 'Изменить товар' : 'Новый товар', formHTML(), 'pform');
     $('sheet').classList.add('tall');
   }
@@ -111,7 +114,7 @@
     const ch = F.kind === 'checkup';
     return `<form class="mf" id="mfForm" autocomplete="off" novalidate>
       ${F.published ? '<p class="mf-note">Изменения увидят покупатели после проверки HealKap. До этого в витрине остаётся текущая версия.</p>' : '<p class="mf-note">После отправки товар проверит HealKap. О решении придёт уведомление.</p>'}
-      <div class="ct-seg mf-kind"><button type="button" class="${ch ? '' : 'on'}" data-mf-kind="product">Товар</button><button type="button" class="${ch ? 'on' : ''}" data-mf-kind="checkup">Чекап</button></div>
+      <div class="ct-seg mf-kind"><button type="button" class="${ch ? '' : 'on'}" data-mf-kind="product">Товар</button>${MY.canCheckups !== false ? `<button type="button" class="${ch ? 'on' : ''}" data-mf-kind="checkup">Чекап</button>` : ''}</div>
       <h4 class="st-h">Фото <small>до 6, первое станет обложкой</small></h4>
       <div class="mf-photos" id="mfPhotos">${photosHTML()}</div>
       <h4 class="st-h">Название</h4>

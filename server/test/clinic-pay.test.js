@@ -123,6 +123,8 @@ test('премия, удержание, выплата и аванс: остат
   assert.deepEqual(row(await pay(C.manager, last), 'Санитарка Ольга').sums, [{ currency: 'AMD', base: 12000000, bonus: 1000000, deduction: 500000, paid: 10000000, before: 0, accrued: 12500000, left: 2500000 }]);
   assert.equal(row(await pay(C.manager, now), 'Санитарка Ольга').sums[0].before, 2500000);
   const op = randomUUID(); for (let i = 0; i < 2; i++) good(await entry(C.manager, P.olga, 'payout', 700000, { month: now, op }));
+  assert.equal(good(await C.manager.get(`${A}/pay/person/${P.olga}`)).entries.filter(e => e.op === op).length, 1);
+  assert.ok(good(await C.owner.get(`${A}/pay/person/${P.olga}`)).entries.every(e => e.op !== op));
   assert.equal(row(await pay(C.manager, now), 'Санитарка Ольга').sums[0].left, 1800000);
   bad(await entry(C.manager, P.olga, 'payout', 5, { month: shift(now, 1) }), 400, 'bad_month'); bad(await entry(C.manager, P.olga, 'payout', 5, { currency: 'USD' }), 400, 'bad_currency'); bad(await entry(C.manager, P.olga, 'payout', 0), 400);
   // Медцентр сменил валюту: прежние суммы остаются в своей, долг можно выплатить в ней же.

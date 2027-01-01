@@ -51,8 +51,8 @@ export default async function (app) {
   app.addContentTypeParser('application/octet-stream', { parseAs: 'buffer', bodyLimit: MAX_IMG + 1024 }, (req, body, done) => done(null, body));
   const owner = (o = {}) => app.panel({ owner: true, noCooldown: true, ...o });
   const params = { schema: { params: { type: 'object', properties: { id: uuid } } } };
-  const loadProfile = async (q, id) => {
-    const p = (await q.query(`SELECT p.*, u.display_name, u.city, u.status, u.login FROM profiles p JOIN users u ON u.id = p.user_id WHERE p.user_id = $1`, [id])).rows[0];
+  const loadProfile = async (q, id, lock = false) => {
+    const p = (await q.query(`SELECT p.*, u.display_name, u.city, u.status, u.login FROM users u JOIN profiles p ON p.user_id = u.id WHERE p.user_id = $1${lock ? ' FOR NO KEY UPDATE OF u, p' : ''}`, [id])).rows[0];
     if (!p) throw new HttpError(404, 'not_found');
     return p;
   };
@@ -69,25 +69,30 @@ export default async function (app) {
   app.put('/panel/profiles/:id/page', { preHandler: owner(), schema: { params: params.schema.params, body: pageBody } }, async (req) => {
     const b = req.body, reason = validateReason(b.reason);
     return tx(db, async (q) => {
-      const p = await loadProfile(q, req.params.id);
+      // Lock before reading values used by validation and the audit record.
+      const p = await loadProfile(q, req.params.id, true);
       // Ник — это логин: у аккаунта с логином адрес страницы всегда совпадает с ним и отдельно не меняется.
-      const nick = p.login ? (nickAllowed(p.login) ? p.login : null) : b.nick == null || b.nick === '' ? null : b.nick.trim().toLowerCase();
+      let nick = p.nick;
+      if (b.nick !== undefined) {
+        nick = p.login ? (nickAllowed(p.login) ? p.login : null) : (b.nick || '').trim().toLowerCase() || null;
+      }
+      const published = b.published ?? p.published;
       if (nick && !nickAllowed(nick)) throw new HttpError(400, 'bad_nick');
-      if (b.published && (!nick || p.status !== 'active')) throw new HttpError(400, 'cannot_publish');
+      if ((b.published === true && (!nick || p.status !== 'active')) || (published && b.nick !== undefined && !nick)) throw new HttpError(400, 'cannot_publish');
       if (b.publicPhone && p.kind !== 'clinic') throw new HttpError(400, 'phone_clinic_only');   // номер для связи есть только у медцентра
       try {
         // Содержимое страницы (описание, стаж, адрес, телефон, график, языки, услуги) заполняет сам врач или медцентр в приложении —
         // через модерацию. Здесь меняются только переданные поля: ник, публикация, отметка, образование.
         const has = (k) => b[k] !== undefined;
-        await q.query(`UPDATE profiles SET nick=$2, bio=CASE WHEN $14 THEN $3 ELSE bio END, experience_years=CASE WHEN $15 THEN $4 ELSE experience_years END,
+        await q.query(`UPDATE profiles SET nick=CASE WHEN $22 THEN $2 ELSE nick END, bio=CASE WHEN $14 THEN $3 ELSE bio END, experience_years=CASE WHEN $15 THEN $4 ELSE experience_years END,
             address=CASE WHEN $16 THEN $5 ELSE address END, public_phone=CASE WHEN $17 THEN $6 ELSE public_phone END, hours=CASE WHEN $18 THEN $7 ELSE hours END,
             languages=CASE WHEN $19 THEN $8 ELSE languages END, education=CASE WHEN $20 THEN $9::jsonb ELSE education END, services=CASE WHEN $21 THEN $10::jsonb ELSE services END,
-            published=$11, specialty=$12, celebrity=COALESCE($13, celebrity), updated_at=now() WHERE user_id=$1`,
-          [p.user_id, nick, clean(b.bio), b.experienceYears ?? null, clean(b.address), clean(b.publicPhone), clean(b.hours), (b.languages || []).map(clean), JSON.stringify(b.education || []), JSON.stringify(b.services || []), !!b.published, clean(b.specialty ?? p.specialty), typeof b.celebrity === 'boolean' ? b.celebrity : null,
-            has('bio'), has('experienceYears'), has('address'), has('publicPhone'), has('hours'), has('languages'), has('education'), has('services')]);
+            published=COALESCE($11, published), specialty=COALESCE($12, specialty), celebrity=COALESCE($13, celebrity), updated_at=now() WHERE user_id=$1`,
+          [p.user_id, nick, clean(b.bio), b.experienceYears ?? null, clean(b.address), clean(b.publicPhone), clean(b.hours), (b.languages || []).map(clean), JSON.stringify(b.education || []), JSON.stringify(b.services || []), b.published ?? null, has('specialty') ? clean(b.specialty) : null, typeof b.celebrity === 'boolean' ? b.celebrity : null,
+            has('bio'), has('experienceYears'), has('address'), has('publicPhone'), has('hours'), has('languages'), has('education'), has('services'), has('nick')]);
       } catch (e) { if (e.code === '23505') throw new HttpError(409, 'nick_taken'); throw e; }
       if (b.city != null) await q.query('UPDATE users SET city = $2 WHERE id = $1', [p.user_id, clean(cityName(b.city))]);
-      await audit(q, { req, action: 'profile.page_update', targetType: 'profile', targetId: p.user_id, before: { nick: p.nick, published: p.published, celebrity: p.celebrity }, after: { nick, published: !!b.published, celebrity: typeof b.celebrity === 'boolean' ? b.celebrity : p.celebrity }, reason });
+      await audit(q, { req, action: 'profile.page_update', targetType: 'profile', targetId: p.user_id, before: { nick: p.nick, published: p.published, celebrity: p.celebrity }, after: { nick, published, celebrity: typeof b.celebrity === 'boolean' ? b.celebrity : p.celebrity }, reason });
       return { ok: true };
     });
   });
@@ -210,12 +215,31 @@ export default async function (app) {
   });
 
   // ---- Приложение: справочник врачей и медцентров для поиска (только одобренные и активные аккаунты) ----
-  app.get('/app/directory', { preHandler: app.appAuth(), config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async (req, reply) => {
+  // The old array response is retained for installed clients. New ones walk bounded
+  // ranked pages with a composite cursor, instead of silently omitting profiles after 2000.
+  const dirOrder = `CASE WHEN p.user_id = $1 THEN 0 ELSE 1 END, u.demo, -coalesce(pl.rank, 0), NOT p.verified, NOT p.celebrity,
+    -coalesce(rv.avg, 0), -coalesce(rv.n, 0), u.display_name, u.id`;
+  const dirKey = (r, uid) => [r.id === uid ? 0 : 1, !!r.demo, -Number(r.directory_rank), !r.verified, !r.celebrity, -Number(r.rating), -Number(r.reviews), r.name, r.id];
+  function dirCursor(raw) {
+    if (!raw) return null;
+    try {
+      const k = JSON.parse(Buffer.from(raw, 'base64url').toString('utf8'));
+      if (!Array.isArray(k) || k.length !== 9 || ![0,1].includes(k[0]) || typeof k[1] !== 'boolean' || !Number.isSafeInteger(k[2]) ||
+          typeof k[3] !== 'boolean' || typeof k[4] !== 'boolean' || !Number.isFinite(k[5]) || !Number.isSafeInteger(k[6]) ||
+          typeof k[7] !== 'string' || k[7].length > 1000 || typeof k[8] !== 'string' ||
+          !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(k[8])) throw new Error('cursor');
+      return k;
+    } catch { throw new HttpError(400, 'bad_request'); }
+  }
+  app.get('/app/directory', { preHandler: app.appAuth(), config: { rateLimit: { max: 60, timeWindow: '1 minute' } },
+    schema: { querystring: { type: 'object', properties: { paged: { type: 'boolean' }, limit: { type: 'integer', minimum: 1, maximum: 2000 }, cursor: { type: 'string', maxLength: 3000 } } } } }, async (req, reply) => {
+    const uid = req.auth.user.id, paged = req.query.paged === true, limit = paged ? req.query.limit || 2000 : 2000;
+    const cursor = paged ? dirCursor(req.query.cursor) : null;
     const rows = (await db.query(
       `WITH cur AS (SELECT DISTINCT ON (user_id) user_id, plan_id FROM subscriptions WHERE effective_at <= now() ORDER BY user_id, effective_at DESC),
             rv AS (SELECT profile_id, count(*)::int n, round(avg(rating)::numeric, 1)::float avg FROM reviews WHERE status = 'published' GROUP BY profile_id)
        SELECT p.user_id AS id, p.kind, ${ORG('u')} AS org, u.display_name AS name, u.demo, u.city, ${ONLINE('u')} AS online, p.nick, p.published, p.specialty, p.specialties_extra, p.experience_years, p.address, p.public_phone, p.hours, p.bio, p.education || ${diplomaEdu('p', '/api/app/diplomas/')} AS education,
-              p.verified, p.celebrity, coalesce(cur.plan_id, 'free') AS plan, coalesce(rv.n, 0) AS reviews, coalesce(rv.avg, 0) AS rating,
+              p.verified, p.celebrity, coalesce(pl.rank, 0) AS directory_rank, coalesce(cur.plan_id, 'free') AS plan, coalesce(rv.n, 0) AS reviews, coalesce(rv.avg, 0) AS rating,
               ${AVATAR_URL('u')} AS avatar, jsonb_array_length(p.services) > 0 AS has_services,
               EXISTS (SELECT 1 FROM profile_media m WHERE m.profile_id = p.user_id AND m.kind = 'gallery') AS has_gallery,
               CASE WHEN p.kind = 'clinic' THEN (SELECT coalesce(array_agg(s.doctor_id ORDER BY s.doctor_id), '{}') FROM clinic_staff s JOIN users du ON du.id = s.doctor_id AND du.status = 'active' AND du.is_open WHERE s.clinic_id = p.user_id) END AS staff,
@@ -228,13 +252,15 @@ export default async function (app) {
           AND NOT EXISTS (SELECT 1 FROM clinics hc WHERE hc.user_id = u.id AND hc.status <> 'active')   -- новый медцентр виден после подтверждения HealKap
         -- Порядок в поиске: сам врач (медцентр) — всегда первым у себя; дальше — логика платформы:
         -- настоящие раньше демо, выше тариф, отметка «Проверено», «Знаменитость», рейтинг, число отзывов; при равенстве — по имени.
-        ORDER BY (p.user_id = $1) DESC, u.demo, coalesce(pl.rank, 0) DESC, p.verified DESC, p.celebrity DESC,
-                 coalesce(rv.avg, 0) DESC, coalesce(rv.n, 0) DESC, u.display_name LIMIT 2000`, [req.auth.user.id])).rows;
+        ${cursor ? `AND ROW(${dirOrder}) > ROW($3::int,$4::boolean,$5::int,$6::boolean,$7::boolean,$8::float8,$9::int,$10::text,$11::uuid)` : ''}
+        ORDER BY ${dirOrder} LIMIT $2`, [uid, limit + (paged ? 1 : 0), ...(cursor || [])])).rows;
     reply.header('Cache-Control', 'no-store');
-    const demo = await demoDirectory(db);   // после настоящих
-    return rows.map((r) => ({ id: r.id, kind: r.kind, ...(r.org ? { org: r.org } : {}), name: r.name, demo: r.demo, city: r.city || '', cityWords: cityWords(r.city), nick: r.nick || '', page: !!(r.published && r.nick), specialty: r.specialty || '', specialtiesExtra: r.specialties_extra || [], experience: r.experience_years,
+    const page = paged ? rows.slice(0, limit) : rows, more = paged && rows.length > limit;
+    const demo = more ? [] : await demoDirectory(db);   // file-backed demo only after all DB profiles
+    const items = page.map((r) => ({ id: r.id, kind: r.kind, ...(r.org ? { org: r.org } : {}), name: r.name, demo: r.demo, city: r.city || '', cityWords: cityWords(r.city), nick: r.nick || '', page: !!(r.published && r.nick), specialty: r.specialty || '', specialtiesExtra: r.specialties_extra || [], experience: r.experience_years,
       address: r.address || '', phone: r.kind === 'clinic' ? r.public_phone || '' : '', hours: r.hours || '', bio: r.bio || '', education: r.education || [], verified: r.verified, celebrity: r.celebrity, plan: r.plan,
-      reviews: r.reviews, rating: r.rating, avatar: r.avatar || null, staff: r.staff || [], cabinet: r.cabinet, hasPosts: r.has_posts, hasServices: r.has_services, hasGallery: r.has_gallery, me: r.id === req.auth.user.id, online: !!r.online })).concat(demo);
+      reviews: r.reviews, rating: r.rating, avatar: r.avatar || null, staff: r.staff || [], cabinet: r.cabinet, hasPosts: r.has_posts, hasServices: r.has_services, hasGallery: r.has_gallery, me: r.id === uid, online: !!r.online })).concat(demo);
+    return paged ? { items, next: more ? Buffer.from(JSON.stringify(dirKey(page.at(-1), uid))).toString('base64url') : null } : items;
   });
   // Услуги с ценами и галерея одной страницы: в справочнике только отметки, что они есть, само содержимое грузится при открытии профиля.
   app.get('/app/profiles/:id/page', { preHandler: app.appAuth(), config: { rateLimit: { max: 120, timeWindow: '1 minute' } }, ...params }, async (req, reply) => {

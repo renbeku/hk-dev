@@ -43,8 +43,11 @@ export default async function (app) {
     const t = Buffer.isBuffer(req.body) && req.body.length <= PHOTO_MAX ? sniff(req.body, 'x.jpg') : null;
     if (!t || t.kind !== 'image' || t.mime === 'image/gif') throw new HttpError(400, 'bad_media');
     await db.query(`DELETE FROM user_post_photos WHERE post_id IS NULL AND created_at < now() - interval '1 day'`);
-    if ((await db.query('SELECT count(*)::int n FROM user_post_photos WHERE owner_id = $1 AND post_id IS NULL', [id])).rows[0].n >= 30) throw new HttpError(429, 'too_many_photos');
-    return { id: (await db.query('INSERT INTO user_post_photos(owner_id, mime, data) VALUES($1,$2,$3) RETURNING id', [id, t.mime, req.body])).rows[0].id };
+    return tx(db, async (q) => {
+      await q.query('SELECT pg_advisory_xact_lock(hashtext($1))', ['posts:' + id]);
+      if ((await q.query('SELECT count(*)::int n FROM user_post_photos WHERE owner_id = $1 AND post_id IS NULL', [id])).rows[0].n >= 30) throw new HttpError(429, 'too_many_photos');
+      return { id: (await q.query('INSERT INTO user_post_photos(owner_id, mime, data) VALUES($1,$2,$3) RETURNING id', [id, t.mime, req.body])).rows[0].id };
+    });
   });
   app.get('/app/posts/photo/:id', { preHandler: auth(), config: { rateLimit: { max: 600, timeWindow: '1 minute' } }, schema: byId }, async (req, reply) => {
     const r = (await db.query('SELECT mime, data FROM user_post_photos WHERE id = $1 AND owner_id = $2', [req.params.id, req.auth.user.id])).rows[0];
@@ -76,9 +79,12 @@ export default async function (app) {
   }));
   // Править можно, пока пост не опубликован: у вышедшего поста уже есть лайки и комментарии к прежнему тексту.
   app.put('/app/posts/:id', { preHandler: auth(), config: { rateLimit: { max: 20, timeWindow: '1 minute' } }, schema: { ...byId, body } }, (req) => tx(db, async (q) => {
-    const text = clean(req.body), p = await own(q, req);
-    await allow(q, req.auth.user.id);
+    const text = clean(req.body), me = req.auth.user.id;
+    await q.query('SELECT pg_advisory_xact_lock(hashtext($1))', ['posts:' + me]);
+    const p = await own(q, req);
+    await allow(q, me);
     if (!['pending', 'rejected'].includes(p.status)) throw new HttpError(409, 'already_published');
+    if (p.status === 'rejected' && (await q.query("SELECT count(*)::int n FROM user_posts WHERE author_id = $1 AND status = 'pending'", [me])).rows[0].n >= WAITING) throw new HttpError(429, 'too_many_waiting');
     await q.query(`UPDATE user_posts SET body = $2, status = 'pending', note = NULL, submitted_at = now() WHERE id = $1`, [p.id, text]);
     await setPhotos(q, p.id, req.auth.user.id, req.body.photos);
     return { ok: true };

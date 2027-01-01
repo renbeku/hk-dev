@@ -75,6 +75,7 @@ import androidx.media3.ui.PlayerView
 import coil3.compose.AsyncImage
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import site.healk.core.HkError
 import site.healk.core.at
 import site.healk.core.bool
 import site.healk.core.instant
@@ -87,7 +88,20 @@ import site.healk.core.str
 import site.healk.core.text
 import site.healk.core.toJson
 
-suspend fun directory(): List<JsonElement> = Hk.api.get("/app/directory").items()
+suspend fun directory(): List<JsonElement> {
+    val result = linkedMapOf<String, JsonElement>()
+    val seen = hashSetOf<String>()
+    var cursor: String? = null
+    do {
+        val page = Hk.api.get("/app/directory?paged=true&limit=2000" + (cursor?.let { "&cursor=" + Uri.encode(it) } ?: ""))
+        if (page is kotlinx.serialization.json.JsonArray) return page.items() // older server
+        if (page.at("items") !is kotlinx.serialization.json.JsonArray) throw HkError("bad_answer")
+        for (item in page.list("items")) item.str("id")?.let { result[it] = item }
+        cursor = page.str("next")
+        if (cursor != null && !seen.add(cursor)) throw HkError("bad_answer")
+    } while (cursor != null)
+    return result.values.toList()
+}
 
 @Composable fun Bell() = IconBtn(R.drawable.ic_bell, tr("Уведомления"), dot = Hk.unreadNotes, dotColor = Red) { Nav.go(Route.Notes) }
 
@@ -98,7 +112,15 @@ suspend fun directory(): List<JsonElement> = Hk.api.get("/app/directory").items(
     LaunchedEffect(n) { try { posts = Hk.api.get("/app/hk/feed?limit=20").items().also { Cache.put("feed", it); end = it.size < 20 }; error = null } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { error = errText(e) } finally { busy = false } }
     LaunchedEffect(state) { snapshotFlow { state.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }.collect { i ->
         val now = posts ?: return@collect
-        if (!end && i >= now.size - 3) runCatching { Hk.api.get("/app/hk/feed?limit=20&before=" + Uri.encode(now.last().text("created_at"))).items() }.getOrNull()?.let { more -> end = more.isEmpty(); posts = (now + more).distinctBy { it.text("id") } }
+        if (!end && now.isNotEmpty() && i >= now.size - 3) {
+            val anchor = now.last(); val gen = n
+            val cursor = anchor.str("feedCursor")?.let { "&cursor=" + Uri.encode(it) }.orEmpty()
+            runCatching { Hk.api.get("/app/hk/feed?limit=20&before=" + Uri.encode(anchor.text("created_at")) + cursor).items() }.getOrNull()?.let { more ->
+                if (gen == n && posts?.lastOrNull()?.str("id") == anchor.str("id")) {
+                    end = more.size < 20; posts = (now + more).distinctBy { it.text("id") }
+                }
+            }
+        }
     } }
     Views(posts)
     // Капсулы сразу под часами и не двигаются: посты уходят под них, верх экрана при листании не меняется.
@@ -216,9 +238,27 @@ fun sharePage(d: JsonElement) { if (d.text("nick").isNotEmpty() && d.bool("page"
     AndroidView({ PlayerView(it).apply { this.player = player; setShowNextButton(false); setShowPreviousButton(false) } }, modifier)
 }
 
+/** Histories use an exact server cursor; older servers still return an array. */
+private suspend fun hkHistory(path: String, ascending: Boolean): List<JsonElement> {
+    val result = mutableListOf<JsonElement>()
+    val ids = hashSetOf<String>()
+    val cursors = hashSetOf<String>()
+    var next: String? = null
+    do {
+        val page = Hk.api.get(path + "?paged=true&limit=100" + (next?.let { "&cursor=" + Uri.encode(it) } ?: ""))
+        if (page is kotlinx.serialization.json.JsonArray) return page.items()
+        if (page.at("items") !is kotlinx.serialization.json.JsonArray) throw HkError("bad_answer")
+        val rows = page.list("items").filter { ids.add(it.text("id")) }
+        if (ascending) result.addAll(0, rows) else result.addAll(rows)
+        next = page.str("next")
+        if (next != null && !cursors.add(next)) throw HkError("bad_answer")
+    } while (next != null)
+    return result
+}
+
 /** Пост целиком и комментарии к нему. */
 @Composable fun PostScreen(id: String) {
-    val dir = load("dir") { directory() }; val post = load("post$id") { Hk.api.get("/app/hk/posts/$id") }; val com = load("com$id") { Hk.api.get("/app/hk/posts/$id/comments").items() }
+    val dir = load("dir") { directory() }; val post = load("post$id") { Hk.api.get("/app/hk/posts/$id") }; val com = load("com$id") { hkHistory("/app/hk/posts/$id/comments", true) }
     var changed by remember { mutableStateOf<JsonElement?>(null) }; var text by remember { mutableStateOf("") }; var reply by remember { mutableStateOf<JsonElement?>(null) }; var busy by remember { mutableStateOf(false) }
     fun send() = Access.gate { if (text.isBlank() || busy) return@gate; busy = true; Hk.act({ busy = false }) { Hk.api.post("/app/hk/posts/$id/comments", obj("body" to text.trim(), "replyTo" to reply.str("id"))); text = ""; reply = null; com.reload(); post.reload(); changed = null } }
     val talk = post.value != null && !post.value.bool("demo")   // под демо постом комментариев нет
@@ -252,7 +292,7 @@ fun sharePage(d: JsonElement) { if (d.text("nick").isNotEmpty() && d.bool("page"
 
 /** Сообщения от HealKap: обычный список, отвечать на них нельзя. */
 @Composable fun HealKapScreen() {
-    val box = load("hkbox") { Hk.api.get("/app/hk/inbox").items() }
+    val box = load("hkbox-full") { hkHistory("/app/hk/inbox", false) }
     LaunchedEffect(box.value) { box.value.orEmpty().filter { it.str("read_at") == null }.forEach { m -> runCatching { Hk.api.post("/app/hk/inbox/${m.text("id")}/read") } } }
     Column(Modifier.fillMaxSize()) {
         Top("HealKap"); Txt(tr("Официальный аккаунт"), 13.sp, Muted, modifier = Modifier.padding(start = 70.dp, bottom = 8.dp))

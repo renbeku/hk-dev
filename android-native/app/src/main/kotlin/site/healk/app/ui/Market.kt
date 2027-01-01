@@ -64,7 +64,24 @@ object Cart {
     private fun note(id: String, vararg f: Pair<String, Any?>) { val was = (changes[id] as? kotlinx.serialization.json.JsonObject).orEmpty(); changes[id] = kotlinx.serialization.json.JsonObject(was + obj("id" to id, *f)); later() }
 }
 
-internal suspend fun market() = Hk.api.get("/public/market").also { Cart.counted() }
+internal suspend fun market(): JsonElement {
+    val result = linkedMapOf<String, JsonElement>()
+    val places = linkedMapOf<String, JsonElement>()
+    val cursors = hashSetOf<String>()
+    var next: String? = null
+    var first: kotlinx.serialization.json.JsonObject? = null
+    do {
+        val page = Hk.api.get("/public/market?paged=true&limit=500" + (next?.let { "&cursor=" + android.net.Uri.encode(it) } ?: ""))
+        if (page !is kotlinx.serialization.json.JsonObject || page.at("products") !is kotlinx.serialization.json.JsonArray) throw HkError("bad_answer")
+        if (first == null) first = page
+        for (r in page.list("products")) r.str("id")?.let { result[it] = r }
+        (page.at("places") as? kotlinx.serialization.json.JsonObject)?.let { places.putAll(it) }
+        next = page.str("next")
+        if (next != null && !cursors.add(next)) throw HkError("bad_answer")
+    } while (next != null)
+    Cart.counted()
+    return kotlinx.serialization.json.JsonObject(first.orEmpty() + mapOf("products" to kotlinx.serialization.json.JsonArray(result.values.toList()), "places" to kotlinx.serialization.json.JsonObject(places)))
+}
 @Composable private fun goods(m: JsonElement?) = remember(m, I18n.lang) { m.list("products").map { it.inLang() } }
 private val seen = java.util.Collections.synchronizedSet(HashSet<String>())
 private fun JsonElement.photo(i: Int = 0) = (list("photos").getOrNull(i) as? JsonPrimitive)?.let { Hk.url("/api/public/market/photo/" + it.content) }
@@ -154,6 +171,16 @@ private fun JsonElement.photo(i: Int = 0) = (list("photos").getOrNull(i) as? Jso
     val m = load("market") { market() }; LaunchedEffect(Unit) { runCatching { Cart.refresh() } }; val all = goods(m.value)
     val known = Cart.qty.keys.mapNotNull { id -> all.find { it.str("id") == id } }; val ok = known.filter { it.bool("inStock") }; val off = known.filter { !it.bool("inStock") }; val gone = if (m.value == null) emptyList() else Cart.qty.keys.filter { id -> all.none { it.str("id") == id } }
     var pay by remember { mutableStateOf(false) }; var ship by remember { mutableStateOf("delivery") }; var addr by remember { mutableStateOf("") }; var note by remember { mutableStateOf("") }; var busy by remember { mutableStateOf(false) }; var done by remember { mutableStateOf<List<JsonElement>?>(null) }
+    LaunchedEffect(Hk.me.str("id")) {
+        val uid = Hk.me.str("id") ?: return@LaunchedEffect
+        val key = "market-intent:$uid"
+        val intent = Hk.pref(key) ?: return@LaunchedEffect
+        val receipt = runCatching { Hk.api.get("/app/orders/intents/$intent").list("orders") }.getOrNull().orEmpty()
+        if (receipt.isNotEmpty() && !busy && Hk.me.str("id") == uid && Hk.pref(key) == intent) {
+            Hk.pref(key, null); done = receipt; Cache.drop("orders")
+            runCatching { Cart.refresh() }
+        }
+    }
     fun q(p: JsonElement) = Cart.qty[p.text("id")] ?: 0
     val total = ok.groupBy { it.text("currency") }.map { (c, l) -> money(l.sumOf { (it.num("price") ?: 0.0) * q(it) }, c) }.joinToString(" + "); val count = ok.sumOf { q(it) }; val orders = ok.map { it.at("seller").text("uid") + it.text("currency") }.distinct().size
     val can = { k: String -> ok.isNotEmpty() && ok.all { it.bool(k) } }; if (!can(ship)) ship = if (can("delivery")) "delivery" else "pickup"
@@ -174,8 +201,20 @@ private fun JsonElement.photo(i: Int = 0) = (list("photos").getOrNull(i) as? Jso
         }
     } else Page(tr("Оформление"), bottom = { val need = ship == "delivery" && addr.trim().length < 5
         Btn(tr(if (need) "Укажите адрес доставки" else if (choose) "Выберите филиал" else "Подтвердить заказ"), Modifier.fillMaxWidth(), busy = busy, enabled = !need && !choose) { busy = true; Hk.scope.launch0({ busy = false }) {
-            try { val r = Hk.api.post("/app/orders", obj("items" to ok.map { obj("id" to it.text("id"), "qty" to q(it), "price" to it.num("price"), "currency" to it.str("currency")) }, "ship" to ship, "addr" to addr.trim().takeIf { ship == "delivery" }, "places" to from.map { (s, _) -> obj("seller" to s.text("uid"), "branch" to place[s.text("uid")]) }.takeIf { ship == "pickup" && it.isNotEmpty() }, "comment" to note.trim()))
-                done = r.list("orders"); Cache.drop("orders"); Cart.refresh() } catch (e: HkError) { m.reload(); if (e.code in listOf("price_changed", "product_unavailable", "out_of_stock")) pay = false; throw e } } }
+            // Keep the unresolved ID in the encrypted device store; no address/comment is stored.
+            val uid = Hk.me.str("id") ?: throw HkError("unauthorized", 401)
+            val key = "market-intent:$uid"
+            val intent = Hk.pref(key) ?: java.util.UUID.randomUUID().toString().also { Hk.pref(key, it) }
+            fun clearIntent() { if (Hk.pref(key) == intent) Hk.pref(key, null) }
+            try { val r = Hk.api.post("/app/orders", obj("intent" to intent, "items" to ok.map { obj("id" to it.text("id"), "qty" to q(it), "price" to it.num("price"), "currency" to it.str("currency")) }, "ship" to ship, "addr" to addr.trim().takeIf { ship == "delivery" }, "places" to from.map { (s, _) -> obj("seller" to s.text("uid"), "branch" to place[s.text("uid")]) }.takeIf { ship == "pickup" && it.isNotEmpty() }, "comment" to note.trim()))
+                val receipt = r.list("orders")
+                check(receipt.isNotEmpty()) { "incomplete order receipt" }
+                clearIntent(); if (Hk.me.str("id") == uid) { done = receipt; Cache.drop("orders"); Cart.refresh() }
+            } catch (e: HkError) {
+                val prior = e.data.list("orders")
+                if (e.code == "order_intent_conflict" && prior.isNotEmpty()) {
+                    clearIntent(); if (Hk.me.str("id") == uid) { done = prior; Cache.drop("orders"); Cart.refresh() }
+                } else { m.reload(); if (e.code in listOf("price_changed", "product_unavailable", "out_of_stock")) pay = false; throw e } } } }
         Link(tr("Назад в корзину"), Modifier.fillMaxWidth(), Muted) { pay = false }
     }) {
         Title(tr("Получение")); Block {

@@ -67,8 +67,16 @@ export default async function (app) {
     return { status: c.status, endReason: c.end_reason };
   });
   app.post('/app/hk/call/:id/answer', { preHandler: auth(), schema: { params: idParams, body: { type: 'object', required: ['answer'], additionalProperties: false, properties: { answer: sdp } } } }, async (req) => {
-    const r = await db.query(`UPDATE hk_calls SET status = 'active', answer = $3, answered_session = $4, answered_at = now() WHERE id = $1 AND user_id = $2 AND status = 'ringing' RETURNING id`, [req.params.id, req.auth.user.id, req.body.answer, req.auth.session.id]);
-    if (!r.rowCount) throw new HttpError(409, 'call_ended');
+    const args = [req.params.id, req.auth.user.id];
+    const answered = await tx(db, async (q) => {
+      const r = await q.query(`UPDATE hk_calls SET status = 'active', answer = $3, answered_session = $4, answered_at = now()
+        WHERE id = $1 AND user_id = $2 AND status = 'ringing' AND created_at > clock_timestamp() - make_interval(secs => ${RING_SEC}) RETURNING id`, [...args, req.body.answer, req.auth.session.id]);
+      if (r.rowCount) return true;
+      await q.query(`UPDATE hk_calls SET status = 'ended', end_reason = 'missed', ended_at = now()
+        WHERE id = $1 AND user_id = $2 AND status = 'ringing' AND created_at <= clock_timestamp() - make_interval(secs => ${RING_SEC})`, args);
+      return false;
+    });
+    if (!answered) throw new HttpError(409, 'call_ended');
     return { ok: true };
   });
   // После ответа завершить разговор может только устройство, которое ответило (см. chat-calls.js).

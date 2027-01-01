@@ -11,6 +11,7 @@ function state(p, my) {
   const why = p.note ? tr`Причина: ${p.note}. Исправьте товар, и он снова уйдёт на проверку.` : '';
   if (p.status === 'rejected') return [tr('Отклонён'), 'red', why];
   if (p.status === 'blocked') return [tr('Снят HealKap'), 'red', why];
+  if (p.policyBlocked) return [tr('Не виден покупателям'), 'red', tr('Тип товара запрещён правилами HealMarket')];
   if (!my.can) return [tr('Не виден покупателям'), '', ''];
   if (p.status === 'pending') return [tr('На проверке'), 'blue', tr('HealKap проверит товар. О решении придёт уведомление.')];
   if (p.hidden) return [tr('Снят с продажи'), '', p.draft ? tr('Изменения на проверке') : ''];
@@ -60,13 +61,14 @@ function goodsForm(el, my, p, done) {
   const d = p ? p.draft || p : null, was = d && (d.currency || p.currency) !== my.currency ? money(d.price, d.currency || p.currency) : '';
   const text = (n) => (n == null || was ? '' : String(n).replace('.', ','));   // цену в прежней валюте не подставляем
   const f = from?.f || { kind: d?.kind || 'product', photos: [...(d?.photos || [])], specs: (d?.specs || []).map((x) => [...x]) };
+  if (my.canCheckups === false && f.kind === 'checkup') f.kind = 'product';
   shown = f;
   let dirty = !!from;   // f.busy: идёт загрузка фото, f.sending: ждём ответа. Лежат в f, потому что ответ может прийти, когда страница товара уже открыта заново
   const box = () => html`${f.photos.map((id, i) => html`<span class="shot ${i ? '' : 'cover'}"><button type="button" class="pick" data-cover="${id}" title="Сделать обложкой" aria-label="Сделать обложкой"><img src="${own(id)}" alt=""></button>${!i && html`<em>обложка</em>`}<button type="button" class="round" data-rm="${id}" aria-label="Убрать фото">${icon('x')}</button></span>`)}${f.photos.length < MAX && html`<label class="btn small file">${f.busy ? tr('Загружаем…') : tr('Добавить фото')}<input type="file" accept="image/jpeg,image/png,image/webp" multiple hidden></label>`}`;
   const specs = () => html`${f.specs.map(([k, v], i) => html`<div class="spec"><input data-sk="${i}" maxlength="80" placeholder="Параметр" aria-label="Параметр" value="${k}"><input data-sv="${i}" maxlength="80" placeholder="Значение" aria-label="Значение" value="${v}"><button type="button" class="round" data-spec-rm="${i}" aria-label="Убрать">${icon('x')}</button></div>`)}${f.specs.length < 12 && html`<button type="button" class="btn small" data-spec-add>Добавить характеристику</button>`}`;
   const on = (v) => (v === false ? '' : 'checked'), live = p?.status === 'published';
   draw(el, html`<form class="goods-form" novalidate><header class="head"><button type="button" class="btn" data-back>Назад</button><h2>${p ? tr('Изменить товар') : tr('Новый товар')}</h2></header>
-    <div class="cols"><section class="card"><div class="chips" role="group" aria-label="Что вы продаёте"><button type="button" class="chip" data-kind="product">Товар</button><button type="button" class="chip" data-kind="checkup">Чекап</button></div>
+    <div class="cols"><section class="card"><div class="chips" role="group" aria-label="Что вы продаёте"><button type="button" class="chip" data-kind="product">Товар</button>${my.canCheckups !== false && html`<button type="button" class="chip" data-kind="checkup">Чекап</button>`}</div>
         <h3>Фото</h3><p class="muted small">До 6 фото, первое станет обложкой. Чтобы сменить обложку, нажмите на другое фото</p><div class="shots" data-shots></div>
         <label>Название<input name="title" maxlength="120" value="${d?.title || ''}"></label>
         <label data-goods>Категория<select name="category"><option value="">Выберите категорию</option>${my.categories.filter((c) => c !== my.checkups).map((c) => html`<option value="${c}" ${d?.category === c ? 'selected' : ''}>${word(c)}</option>`)}</select></label>

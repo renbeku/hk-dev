@@ -21,3 +21,31 @@ test('настройки: обязательные поля и адрес тол
   assert.equal(c.keep, 5);
   assert.equal(c.prefix, 'backups/');
 });
+
+test('S3 interrupted download rejects, removes partial and preserves previous file; complete download replaces it', async () => {
+  const {createServer} = await import('node:http');
+  const {mkdtemp, writeFile, readFile, readdir, rm, stat} = await import('node:fs/promises');
+  const {tmpdir} = await import('node:os');
+  const {join} = await import('node:path');
+  const {get} = await import('../src/s3.js');
+  const dir = await mkdtemp(join(tmpdir(), 'hk-s3-test-')), dest = join(dir, 'synthetic.enc');
+  await writeFile(dest, 'earlier complete copy');
+  let breakTransfer = true;
+  const srv = createServer((req, res) => {
+    res.writeHead(200, {'content-length': 4096, 'last-modified':'Thu, 31 Dec 2026 10:00:00 GMT'});
+    if (breakTransfer) { res.write(Buffer.alloc(100, 1)); setTimeout(() => res.destroy(), 30); }
+    else res.end(Buffer.alloc(4096, 2));
+  });
+  await new Promise(resolve => srv.listen(0, '127.0.0.1', resolve));
+  const c = s3Config({...ENV, HK_S3_ENDPOINT: 'http://127.0.0.1:' + srv.address().port});
+  try {
+    await assert.rejects(get(c, 'synthetic.enc', dest));
+    assert.equal(await readFile(dest, 'utf8'), 'earlier complete copy');
+    assert.deepEqual(await readdir(dir), ['synthetic.enc']);
+    breakTransfer = false;
+    await get(c, 'synthetic.enc', dest);
+    assert.deepEqual(await readFile(dest), Buffer.alloc(4096, 2));
+    assert.equal((await stat(dest)).mtime.toISOString(), '2026-12-31T10:00:00.000Z');
+    assert.deepEqual(await readdir(dir), ['synthetic.enc']);
+  } finally { await new Promise(resolve => srv.close(resolve)); await rm(dir, {recursive:true,force:true}); }
+});

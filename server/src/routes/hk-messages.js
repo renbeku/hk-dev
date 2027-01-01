@@ -13,6 +13,8 @@ import { VISIBLE, COUNTS } from './hk-social.js';
 import { AVATAR_URL } from './app-avatar.js';
 import { pubName } from '../names.js';
 import { demoCursor, demoFeed, demoPhoto, demoPost } from '../demo-content.js';
+import { validDay } from '../zone.js';
+import { historyQuery, historyStamp, historyPage, historyResult } from '../history-page.js';
 
 const uuid = { type: 'string', format: 'uuid' };
 const ROLES = ['patient', 'doctor', 'clinic', 'admin'];
@@ -317,27 +319,52 @@ export default async function (app) {
   });
 
   // ---- Для приложения: входящие в чат «HealKap» и лента. Показываем только то, что адресовано этому пользователю. ----
-  const postSql = (channel) => `SELECT p.id, p.channels, p.body, p.location, p.created_at, d.read_at,
+  const inboxWhere = `FROM hk_deliveries d JOIN hk_posts p ON p.id = d.post_id WHERE d.user_id = $1
+    AND 'chat' = ANY(p.channels) AND NOT EXISTS (SELECT 1 FROM hk_post_hidden h WHERE h.post_id = p.id)`;
+  const postSql = (paged) => `SELECT p.id, p.channels, p.body, p.location, p.created_at, d.read_at,
+      ${paged ? historyStamp('p') + ' AS history_at,' : ''}
       coalesce((SELECT json_agg(json_build_object('id', m.id, 'kind', m.kind, 'mime', m.mime, 'name', m.name, 'size', m.size) ORDER BY pm.pos)
                   FROM hk_post_media pm JOIN hk_media m ON m.id = pm.media_id WHERE pm.post_id = p.id), '[]') AS media
-    FROM hk_deliveries d JOIN hk_posts p ON p.id = d.post_id WHERE d.user_id = $1 AND '${channel}' = ANY(p.channels) AND NOT EXISTS (SELECT 1 FROM hk_post_hidden h WHERE h.post_id = p.id) ORDER BY p.created_at DESC LIMIT 50`;
-  const shape = (rows) => rows.map((r) => ({ ...r, sender: r.author ? undefined : SENDER, author: r.author ? { ...r.author, name: pubName(r.author.name, r.author.role) } : undefined }));
-  app.get('/app/hk/inbox', { preHandler: auth() }, async (req) => shape((await db.query(postSql('chat'), [req.auth.user.id])).rows));
+    ${inboxWhere} ${paged ? 'AND ($2::timestamptz IS NULL OR (p.created_at,p.id) < ($2::timestamptz,$3::uuid)) ORDER BY p.created_at DESC,p.id DESC LIMIT $4' : 'ORDER BY p.created_at DESC,p.id DESC LIMIT 50'}`;
+  const shape = (rows) => rows.map(({ feed_at, feed_demo, ...r }) => ({ ...r,
+    ...(feed_at ? { feedCursor: `${feed_demo ? 'd' : 'r'}|${feed_at}|${r.id}` } : {}),
+    sender: r.author ? undefined : SENDER, author: r.author ? { ...r.author, name: pubName(r.author.name, r.author.role) } : undefined }));
+  app.get('/app/hk/inbox', { preHandler: auth(), schema: { querystring: historyQuery } }, async (req) => {
+    const uid = req.auth.user.id;
+    if (!req.query.paged) return shape((await db.query(postSql(false), [uid])).rows);
+    const page = historyPage(req.query), rows = (await db.query(postSql(true), [uid, page.at, page.id, page.limit + 1])).rows;
+    const result = historyResult(rows, page.limit);
+    const stats = (await db.query(`SELECT count(*)::int AS total, count(*) FILTER (WHERE d.read_at IS NULL)::int AS unread ${inboxWhere}`, [uid])).rows[0];
+    return { items: shape(result.items), next: result.next, ...stats };
+  });
   // Лента: публикации «всем» видны и тем, кто зарегистрировался позже. С лайками, комментариями и просмотрами.
   // Порциями по 20, от новых к старым; ?before=<время последнего показанного> — следующая порция, и так до самого первого поста.
   // Сначала все посты HealKap и настоящих людей, потом демо. Если последний показанный пост демо, настоящие уже показаны и продолжаются только демо.
-  const POST = `SELECT p.id, p.channels, p.body, p.location, p.created_at, ${COUNTS('p')},
+  const DEMO_POST = 'EXISTS (SELECT 1 FROM users da WHERE da.id = p.author_id AND da.demo)';
+  const POST = `SELECT p.id, p.channels, p.body, p.location, p.created_at,
+       to_char(p.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS feed_at, ${DEMO_POST} AS feed_demo, ${COUNTS('p')},
        (SELECT json_build_object('id', a.id, 'name', a.display_name, 'role', a.role, 'org', ${ORG('a')}, 'avatar', ${AVATAR_URL('a')}) FROM users a WHERE a.id = p.author_id) AS author,
        coalesce((SELECT json_agg(json_build_object('id', m.id, 'kind', m.kind, 'mime', m.mime, 'name', m.name, 'size', m.size) ORDER BY pm.pos)
                    FROM hk_post_media pm JOIN hk_media m ON m.id = pm.media_id WHERE pm.post_id = p.id), '[]') AS media
        FROM hk_posts p WHERE ${VISIBLE('p', '$1')} AND $2::uuid = $1`;
-  app.get('/app/hk/feed', { preHandler: auth(), schema: { querystring: { type: 'object', properties: { before: { type: 'string', format: 'date-time' }, limit: { type: 'integer', minimum: 1, maximum: 50 }, author: { type: 'string', format: 'uuid' } } } } }, async (req) => {
+  app.get('/app/hk/feed', { preHandler: auth(), schema: { querystring: { type: 'object', properties: { before: { type: 'string', format: 'date-time' }, cursor: { type: 'string', maxLength: 80, pattern: '^[rdf]\\|[0-9T:.Z-]+\\|[0-9a-fA-F-]{36}$' }, limit: { type: 'integer', minimum: 1, maximum: 50 }, author: { type: 'string', format: 'uuid' } } } } }, async (req) => {
     const before = req.query.before || null, uid = req.auth.user.id, limit = req.query.limit || 20, author = req.query.author || null;
-    // Время приходит с точностью до миллисекунд. Настоящий пост того же времени важнее: лента продолжится с него.
+    // New clients send a stable group + exact timestamp + UUID cursor.
+    // Keep the old timestamp-only request working for previously released clients.
+    const cursor = req.query.cursor?.split('|');
+    if (cursor) {
+      const [group, at, id] = cursor;
+      if (!/^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3,6}Z$/.test(at) ||
+          !validDay(at.slice(0,10)) || Number(at.slice(0,4)) < 1 || !Number.isFinite(Date.parse(at)) || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id))
+        throw new HttpError(400, 'bad_request');
+      const rows = group === 'f' ? [] : shape(await withRatio(db, (await db.query(
+        `${POST} AND ((p.created_at,p.id) < ($3::timestamptz,$7::uuid) OR (NOT $6 AND ${DEMO_POST})) AND (NOT $6 OR ${DEMO_POST}) AND ($5::uuid IS NULL OR p.author_id = $5)
+          ORDER BY ${DEMO_POST}, p.created_at DESC, p.id DESC LIMIT $4`, [uid, uid, at, limit, author, group === 'd', id])).rows));
+      return [...rows, ...await demoFeed(db, uid, { beforeId: group === 'f' ? id : null, author, limit: limit - rows.length })];
+    }
+    // Legacy timestamp clients: preserve existing behavior and demo ordering.
     const demo = !before ? false : (await db.query(`SELECT bool_and(coalesce(a.demo, false)) AS demo FROM hk_posts p LEFT JOIN users a ON a.id = p.author_id WHERE 'feed' = ANY(p.channels) AND p.created_at >= $1::timestamptz AND p.created_at < $1::timestamptz + interval '1 millisecond'`, [before])).rows[0].demo;
-    // Демо группа из панели (demo-content.js) идёт последней: дальше в ней продолжаем, только если последним показали её пост, а настоящего поста того же времени нет.
     const only = demo === null && await demoCursor(db, before);
-    const DEMO_POST = 'EXISTS (SELECT 1 FROM users da WHERE da.id = p.author_id AND da.demo)';
     const rows = only ? [] : shape(await withRatio(db, (await db.query(
       `${POST} AND ($3::timestamptz IS NULL OR p.created_at < $3 OR (NOT $6 AND ${DEMO_POST})) AND (NOT $6 OR ${DEMO_POST}) AND ($5::uuid IS NULL OR p.author_id = $5)
         ORDER BY ${DEMO_POST}, p.created_at DESC, p.id DESC LIMIT $4`, [uid, uid, before, limit, author, demo === true])).rows));

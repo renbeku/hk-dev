@@ -22,7 +22,8 @@ async function finish(q, where, args, reason) {
   const rows = (await q.query(`UPDATE chat_calls SET status = 'ended', ended_at = now(),
       end_reason = ${reason} WHERE status <> 'ended' AND (${where})
     RETURNING id, chat_id, caller_id, callee_id, answered_member, caller_member, caller_session, video, answered_at, end_reason, extract(epoch FROM (now() - answered_at))::int AS dur`, args)).rows;
-  for (const c of rows) {
+  // Keep the chat-row lock order stable when several call records finish together.
+  for (const c of rows.sort((a, b) => a.chat_id.localeCompare(b.chat_id))) {
     const m = (await q.query(`INSERT INTO chat_messages(chat_id, sender_id, type, duration, call, created_at) VALUES($1,$2,'call',$3,$4, now()) RETURNING id`,
       [c.chat_id, c.caller_id, c.answered_at ? c.dur : 0, { video: c.video, result: c.answered_at ? 'answered' : c.end_reason }])).rows[0];
     await q.query('UPDATE chat_calls SET message_id = $2 WHERE id = $1', [c.id, m.id]);
@@ -49,13 +50,13 @@ export default async function (app) {
 
   // Не взяли трубку за минуту — пропущенный; участник пропал во время разговора — звонок прерван;
   // разговор длится час — звонок завершается (нужно перезвонить).
-  const expire = (q, uid) => finish(q,
-    `($1 IN (caller_id, callee_id)) AND ((status = 'ringing' AND created_at < now() - make_interval(secs => ${RING_SEC}))
-      OR (status = 'active' AND least(caller_seen, callee_seen) < now() - make_interval(secs => ${LOST_SEC}))
-      OR (status = 'active' AND answered_at < now() - make_interval(secs => ${MAX_SEC}))
-      OR (status = 'ringing' AND caller_seen < now() - make_interval(secs => ${LOST_SEC})))`,
-    [uid], `CASE WHEN status = 'ringing' AND created_at < now() - make_interval(secs => ${RING_SEC}) THEN 'missed' WHEN status = 'ringing' THEN 'cancelled'
-      WHEN answered_at < now() - make_interval(secs => ${MAX_SEC}) THEN 'limit' ELSE 'lost' END`);
+  const EXPIRED = `((status = 'ringing' AND created_at <= clock_timestamp() - make_interval(secs => ${RING_SEC}))
+      OR (status = 'active' AND least(caller_seen, callee_seen) <= clock_timestamp() - make_interval(secs => ${LOST_SEC}))
+      OR (status = 'active' AND answered_at <= clock_timestamp() - make_interval(secs => ${MAX_SEC}))
+      OR (status = 'ringing' AND caller_seen <= clock_timestamp() - make_interval(secs => ${LOST_SEC})))`;
+  const expire = (q, uid) => finish(q, `($1 IN (caller_id, callee_id)) AND ${EXPIRED}`,
+    [uid], `CASE WHEN status = 'ringing' AND created_at <= clock_timestamp() - make_interval(secs => ${RING_SEC}) THEN 'missed' WHEN status = 'ringing' THEN 'cancelled'
+      WHEN answered_at <= clock_timestamp() - make_interval(secs => ${MAX_SEC}) THEN 'limit' ELSE 'lost' END`);
   const busy = async (q, uid) => (await q.query(`SELECT 1 FROM chat_calls WHERE status <> 'ended' AND $1 IN (caller_id, callee_id)
       UNION ALL SELECT 1 FROM hk_calls WHERE status <> 'ended' AND user_id = $1 LIMIT 1`, [uid])).rowCount > 0;
 
@@ -131,24 +132,44 @@ export default async function (app) {
 
   // Состояние звонка; заодно отмечает, что этот участник на связи.
   app.get('/app/calls/:id', { preHandler: auth(), config: { rateLimit: { max: 90, timeWindow: '1 minute' } }, schema: { params: idParams } }, async (req) => {
-    const me = req.auth.user.id;
-    const c = (await db.query(`UPDATE chat_calls SET caller_seen = CASE WHEN caller_id = $2 AND (caller_session IS NULL OR caller_session = $3) THEN now() ELSE caller_seen END,
-        callee_seen = CASE WHEN callee_id = $2 AND (answered_session IS NULL OR answered_session = $3) THEN now() ELSE callee_seen END
-      WHERE id = $1 AND $2 IN (caller_id, callee_id) RETURNING caller_id, callee_id, coalesce(caller_session = $3, true) AS mine`, [req.params.id, me, req.auth.session.id])).rows[0];
-    if (!c) throw new HttpError(404, 'not_found');
-    await tx(db, (q) => expire(q, me));
-    const s = (await db.query('SELECT status, answer, end_reason, answered_at FROM chat_calls WHERE id = $1', [req.params.id])).rows[0];
+    const me = req.auth.user.id, args = [req.params.id, me, req.auth.session.id];
+    const found = await tx(db, async (q) => {
+      const c = (await q.query(`SELECT caller_id, callee_id, coalesce(caller_session = $3, true) AS mine FROM chat_calls WHERE id = $1 AND $2 IN (caller_id, callee_id)`, args)).rows[0];
+      if (!c) return null;
+      // Проверяем прежнее время связи до записи нового, иначе поздний GET оживляет истёкший звонок.
+      await expire(q, me);
+      const beat = await q.query(`UPDATE chat_calls SET caller_seen = CASE WHEN caller_id = $2 AND (caller_session IS NULL OR caller_session = $3) THEN now() ELSE caller_seen END,
+          callee_seen = CASE WHEN callee_id = $2 AND (answered_session IS NULL OR answered_session = $3) THEN now() ELSE callee_seen END
+        WHERE id = $1 AND $2 IN (caller_id, callee_id) AND status <> 'ended' AND NOT ${EXPIRED}`, args);
+      if (!beat.rowCount) await expire(q, me);   // мог истечь во время ожидания блокировки
+      const s = (await q.query('SELECT status, answer, end_reason, answered_at FROM chat_calls WHERE id = $1', [req.params.id])).rows[0];
+      return s ? { c, s } : null;
+    });
+    if (!found) throw new HttpError(404, 'not_found');
+    const { c, s } = found;
     return { status: s.status, answer: s.status === 'active' && c.caller_id === me && c.mine ? s.answer : null, endReason: s.end_reason, answeredAt: s.answered_at,
       ...(s.status === 'ended' && !s.answered_at && c.caller_id === me && await isOrg(db, c.callee_id) ? { phones: await phonesOf(db, c.callee_id, me) } : {}) };
   });
 
   app.post('/app/calls/:id/answer', { preHandler: auth(), schema: { params: idParams, body: { type: 'object', required: ['answer'], additionalProperties: false, properties: { answer: sdp } } } }, async (req) => {
-    const member = req.auth.member?.id || null;
-    // Один человек не ведёт два разговора: второй звонок возьмёт свободный.
-    if (req.auth.user.role === 'clinic' && await talking(db, req.auth.user.id, seatOf(req.auth))) throw new HttpError(409, 'busy');
-    const r = await db.query(`UPDATE chat_calls SET status = 'active', answer = $3, answered_session = $4, answered_member = $5, answered_at = now(), callee_seen = now(), caller_seen = now()
-      WHERE id = $1 AND callee_id = $2 AND status = 'ringing' RETURNING id`, [req.params.id, req.auth.user.id, req.body.answer, req.auth.session.id, member]);
-    if (!r.rowCount) throw new HttpError(409, 'call_ended');
+    const member = req.auth.member?.id || null, args = [req.params.id, req.auth.user.id];
+    const result = await tx(db, async (q) => {
+      // Ответ — самостоятельное действие: не полагаемся на предварительный опрос GET.
+      const timedOut = `created_at <= clock_timestamp() - make_interval(secs => ${RING_SEC})`;
+      const lost = `caller_seen <= clock_timestamp() - make_interval(secs => ${LOST_SEC})`;
+      const endExpired = () => finish(q, `id = $1 AND callee_id = $2 AND status = 'ringing' AND (${timedOut} OR ${lost})`, args,
+        `CASE WHEN ${timedOut} THEN 'missed' ELSE 'cancelled' END`);
+      if ((await endExpired()).length) return 'ended';
+      // Один человек не ведёт два разговора: второй звонок возьмёт свободный.
+      if (req.auth.user.role === 'clinic' && await talking(q, req.auth.user.id, seatOf(req.auth))) return 'busy';
+      const r = await q.query(`UPDATE chat_calls SET status = 'active', answer = $3, answered_session = $4, answered_member = $5, answered_at = now(), callee_seen = now(), caller_seen = now()
+        WHERE id = $1 AND callee_id = $2 AND status = 'ringing' AND NOT (${timedOut} OR ${lost}) RETURNING id`, [...args, req.body.answer, req.auth.session.id, member]);
+      if (r.rowCount) return 'ok';
+      // Если срок вышел во время ожидания замка, итог всё равно сохраняется ровно один раз.
+      await endExpired(); return 'ended';
+    });
+    // Ошибку возвращаем после commit, иначе завершение просроченного звонка откатилось бы.
+    if (result !== 'ok') throw new HttpError(409, result === 'busy' ? 'busy' : 'call_ended');
     return { ok: true };
   });
 

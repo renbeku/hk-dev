@@ -29,8 +29,22 @@ const canon = (c) => JSON.stringify([c.price, c.sale, c.prices.map((p) => [p.doc
 /** Новая цена по правилу: проценты или сумма, затем округление до шага. */
 export function applyRule(rule, v) {
   if (v == null) return null;
-  const x = rule.percent != null ? v * (1 + rule.percent / 100) : v + rule.amount, step = rule.round || 1;
-  return Math.max(0, Math.round(x / step) * step);
+  // Work in integer hundredths and an exact decimal ratio. Floating-point multiplication
+  // can turn an exact half-step (e.g. 101000 × 1.15 / 100) into 1161.4999999999998.
+  const step = BigInt(rule.round || 1);
+  let num, den = 1n;
+  if (rule.percent != null) {
+    const [mantissa, exponent = '0'] = String(rule.percent).toLowerCase().split('e');
+    const decimals = (mantissa.split('.')[1] || '').length - Number(exponent);
+    const digits = BigInt(mantissa.replace('.', ''));
+    const scale = 10n ** BigInt(Math.max(0, decimals));
+    const pct = digits * 10n ** BigInt(Math.max(0, -decimals));
+    den = 100n * scale;
+    num = BigInt(v) * (den + pct);
+  } else num = BigInt(v) + BigInt(rule.amount);
+  if (num <= 0n) return 0;
+  const unit = den * step;
+  return Number(((2n * num + unit) / (2n * unit)) * step);
 }
 
 /** Отправить каталог на проверку. Возвращает false, если на странице уже то же самое. */
@@ -104,7 +118,7 @@ export default async function (app) {
   });
 
   /** Врачи, филиалы и составные части должны быть из этого медцентра. */
-  async function check(q, clinic, b, id) {
+  async function check(q, clinic, b, id, archived = false) {
     if (b.sale != null && b.sale >= b.price) throw new HttpError(400, 'bad_sale');
     const has = async (sql, list) => !list.length || (await q.query(sql, [clinic, [...new Set(list)]])).rows[0].n === new Set(list).size;
     const prices = b.prices || [], some = (k) => prices.map((p) => p[k]).filter(Boolean);
@@ -112,7 +126,7 @@ export default async function (app) {
     if (!(await has('SELECT count(*)::int n FROM clinic_staff WHERE clinic_id = $1 AND doctor_id = ANY($2)', [...(b.doctors || []), ...some('doctorId')]))) throw new HttpError(400, 'doctor_not_found');
     if (!(await has('SELECT count(*)::int n FROM clinic_branches WHERE clinic_id = $1 AND id = ANY($2)', [...(b.branches || []), ...some('branchId')]))) throw new HttpError(400, 'branch_not_found');
     // Комплексная услуга состоит из простых: сама в себя и в другой комплекс она не входит.
-    if ((b.parts || []).includes(id) || !(await has(`SELECT count(*)::int n FROM clinic_services WHERE clinic_id = $1 AND id = ANY($2) AND parts = '{}'`, b.parts || []))) throw new HttpError(400, 'bad_parts');
+    if ((b.parts || []).includes(id) || !(await has(`SELECT count(*)::int n FROM clinic_services WHERE clinic_id = $1 AND id = ANY($2) AND parts = '{}' AND (archived_at IS NULL OR ${archived ? 'true' : 'false'})`, b.parts || []))) throw new HttpError(400, 'bad_parts');
     if (id && b.parts?.length && (await q.query('SELECT 1 FROM clinic_services WHERE clinic_id = $1 AND $2 = ANY(parts)', [clinic, id])).rowCount) throw new HttpError(400, 'bad_parts');
   }
   const keyOf = (s) => [s.category, s.subcategory || '', s.name].map((x) => x.trim().toLowerCase()).join('\n');
@@ -126,7 +140,7 @@ export default async function (app) {
     const old = id ? await one(q, clinic, id) : null, keep = old?.lost && (!b.doctors?.length || String(b.doctors) === String(old.doctors));
     // Врачи услуги ушли, новых не отметили: она остаётся скрытой, а не становится услугой всех врачей.
     if (keep) b = { ...b, doctors: old.doctors };
-    await check(q, clinic, keep ? { ...b, doctors: [] } : b, id);
+    await check(q, clinic, keep ? { ...b, doctors: [] } : b, id, !!old?.archived_at);
     const v = [clinic, b.category.trim(), (b.subcategory || '').trim(), b.name.trim(), (b.descr || '').trim(), b.minutes, b.price, b.sale ?? null, b.doctors || [], b.branches || [], b.parts || [], b.public !== false, b.online !== false, b.confirm !== false, (b.prep || '').trim(), b.readyDays ?? null, !!b.walkIn];
     if (!v[1] || !v[3]) throw new HttpError(400, 'bad_request');
     if (single && (!old || (!old.archived_at && keyOf(old) !== keyOf(b)))) await unique(q, clinic, b, id);   // прежние одинаковые услуги править можно
@@ -156,7 +170,10 @@ export default async function (app) {
     await lock(q, cid(req));
     const s = await one(q, cid(req), req.params.id), on = req.body.on;
     if (on && (await q.query('SELECT 1 FROM clinic_services WHERE clinic_id = $1 AND $2 = ANY(parts) AND archived_at IS NULL', [cid(req), s.id])).rowCount) throw new HttpError(409, 'service_in_complex');
-    if (!on && s.archived_at) await unique(q, cid(req), s, s.id);
+    if (!on && s.archived_at) {
+      await unique(q, cid(req), s, s.id);
+      if (s.parts.length && (await q.query("SELECT count(*)::int n FROM clinic_services WHERE clinic_id=$1 AND id=ANY($2) AND archived_at IS NULL AND parts='{}'", [cid(req), s.parts])).rows[0].n !== s.parts.length) throw new HttpError(409, 'bad_parts');
+    }
     await q.query('UPDATE clinic_services SET archived_at = CASE WHEN $2 THEN coalesce(archived_at, now()) END, updated_at = now() WHERE id = $1', [s.id, on]);
     await clinicAudit(q, { req, action: on ? 'service.archive' : 'service.restore', target: s.name });
     return { ok: true };

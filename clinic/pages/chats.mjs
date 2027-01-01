@@ -71,7 +71,7 @@ export default async function (el, { me, can, go, arg, alive, refreshCounts }) {
     if (m.type === 'call') return html`<div class="sys">${callText(m)}, ${clock(m.created_at)}</div>`;
     const body = m.locked ? html`<em>${LOCKED[m.locked] || ((E2.linkNow()?.all ?? null) !== null && tr('Сообщение ещё загружается с другого компьютера')) || tr('Зашифрованное сообщение. На этом компьютере нет ключа к нему')}</em>`
       : html`${m.fwd && html`<small>Пересланное сообщение</small>`}${m.reply && html`<blockquote><b>${m.reply.who}</b>${m.reply.text}</blockquote>`}${media(m)}${m.type === 'geo' && m.location && html`<span>${m.location.label || tr('Место на карте')}<br><small>${m.location.lat}, ${m.location.lng}</small></span>`}${m.body && html`<span class="txt">${m.body}</span>`}${m.unsure && html`<small class="unsure">${UNSURE}</small>`}`;
-    const st = !m.me ? '' : m.waiting ? tr('Ожидает собеседника') : cur.readAt && cur.readAt >= m.created_at ? tr('Прочитано') : cur.gotAt && cur.gotAt >= m.created_at ? tr('Доставлено') : tr('Отправлено');
+    const st = !m.me ? '' : m.waiting ? tr('Ожидает собеседника') : (cur.cursor != null ? m.read_at : cur.readAt && cur.readAt >= m.created_at) ? tr('Прочитано') : (cur.cursor != null ? m.delivered_at : cur.gotAt && cur.gotAt >= m.created_at) ? tr('Доставлено') : tr('Отправлено');
     return html`<div class="msg ${m.me ? 'me' : ''}">${body}<small class="meta">${cur.hearts.has(m.id) && '❤ '}${clock(m.created_at)}${st && ', ' + st}</small></div>`;
   }
   function renderMsgs(stick) {
@@ -97,31 +97,47 @@ export default async function (el, { me, can, go, arg, alive, refreshCounts }) {
   const grow = () => { const t = $('.composer textarea', el); if (t) { t.style.height = 'auto'; t.style.height = Math.min(140, t.scrollHeight + 2) + 'px'; t.style.overflowY = t.scrollHeight > 138 ? 'auto' : 'hidden'; } };
 
   async function openChat(c) {
-    const my = ++turn; cur = Object.assign(c, { msgs: [], box: [], hearts: new Set(), loaded: false });
+    const my = ++turn; cur = Object.assign(c, { msgs: [], box: [], hearts: new Set(), loaded: false, cursor: null, pendingReads: new Set(), reading: false });
     $('.chats', el).classList.add('open'); renderList(); renderThread(c);
     try { await fetchMsgs(my); } catch (e) { if (my === turn && alive()) draw($('#msgs', el), empty(errText(e))); }
   }
   async function fetchMsgs(my) {
     const c = cur, last = c.loaded && c.msgs.at(-1);
-    const d = await get(`/app/chats/${c.id}/messages${last ? '?after=' + encodeURIComponent(new Date(last.created_at).toISOString()) : ''}`);
+    const query = c.loaded && c.cursor != null ? '&cursor=' + encodeURIComponent(c.cursor) : last ? '&after=' + encodeURIComponent(new Date(last.created_at).toISOString()) : '';
+    const d = await get(`/app/chats/${c.id}/messages?sync=true${query}`);
     if (state === 'ready') for (const m of d.messages) await openMsg(c.id, c.peer.id, m);
     if (state === 'ready') c.keyChanged = !!(await E2.peerKey(c.peer.id).catch(() => null))?.changed;
     await restoreBox(c);
     if (my !== turn || !alive()) return;
     const had = new Set(c.msgs.map((m) => m.id)), fresh = d.messages.filter((m) => !had.has(m.id));
     const hearts = new Set(d.hearts.map((h) => h.id)), k = (x) => [x.readAt, x.gotAt, [...x.hearts].join()].join('|'), was = k(c), first = !c.loaded;
-    c.msgs.push(...fresh); Object.assign(c, { readAt: d.peerReadAt, gotAt: d.peerDeliveredAt, hearts, loaded: true });
+    c.msgs.push(...fresh); Object.assign(c, { readAt: d.peerReadAt, gotAt: d.peerDeliveredAt, hearts, loaded: true, cursor: typeof d.cursor === 'string' ? d.cursor : null });
+    let receiptChanged = false;
+    if (c.cursor != null) {
+      for (const m of d.messages) if (!m.me && !m.read_at) c.pendingReads.add(m.id);
+      c.msgs.sort((a,b) => a.streamSeq && b.streamSeq ? (BigInt(a.streamSeq) < BigInt(b.streamSeq) ? -1 : BigInt(a.streamSeq) > BigInt(b.streamSeq) ? 1 : 0) : new Date(a.created_at)-new Date(b.created_at));
+      const receipts = new Map((d.receipts || []).map(x => [x.id,x]));
+      for (const m of c.msgs) { const r = receipts.get(m.id); if (r) { if (m.read_at !== r.read_at || m.delivered_at !== r.delivered_at) receiptChanged = true; Object.assign(m,{read_at:r.read_at,delivered_at:r.delivered_at}); } }
+    }
     $('#seen', el).textContent = seenText(d); keyBanner(c);
-    if (first || fresh.length || was !== k(c)) renderMsgs(first);
+    if (first || fresh.length || receiptChanged || was !== k(c)) renderMsgs(first);
     if (!!d.request !== !!c.request) { await loadList(); const n = list.find((x) => x.id === c.id); if (n && my === turn) openChat(n); return; }
-    if (c.unread || fresh.some((m) => !m.me)) markRead(c);
+    if (c.pendingReads?.size || c.unread || fresh.some((m) => !m.me)) markRead(c);
     flushBox(c);
   }
   // Прочитано отмечаем, только когда окно действительно перед глазами.
-  function markRead(c) {
-    if (!document.hasFocus()) { c.unread = c.unread || 1; return; }
-    c.unread = 0; const row = list.find((x) => x.id === c.id); if (row) row.unread = 0; renderList();
-    post(`/app/chats/${c.id}/read`).then(refreshCounts).catch(() => {});
+  async function markRead(c) {
+    if (cur !== c || !document.hasFocus()) { c.unread = c.unread || 1; return; }
+    if (c.reading) return;
+    c.reading = true;
+    try {
+      if (c.cursor == null) await post(`/app/chats/${c.id}/read`);
+      else while (cur === c && document.hasFocus() && c.pendingReads?.size) {
+        const ids = [...c.pendingReads].slice(0,300); await post(`/app/chats/${c.id}/read`,{ids}); ids.forEach(id => c.pendingReads.delete(id));
+      }
+      if (cur === c && !c.pendingReads?.size) { c.unread = 0; const row = list.find((x) => x.id === c.id); if (row) row.unread = 0; renderList(); }
+      await refreshCounts();
+    } catch {} finally { c.reading = false; }
   }
 
   // ---- Отправка ----
@@ -239,7 +255,7 @@ export default async function (el, { me, can, go, arg, alive, refreshCounts }) {
     if (busy || document.hidden) return; busy = true;
     try { if (cur?.loaded) await fetchMsgs(turn); if (++n % 4 === 0) await loadList(); } catch {} finally { busy = false; }
   };
-  const t = setInterval(tick, 4000), onFocus = () => { if (cur?.unread) markRead(cur); };
+  const t = setInterval(tick, 4000), onFocus = () => { if (cur?.unread || cur?.pendingReads?.size) markRead(cur); };
   addEventListener('focus', onFocus); addEventListener('hk-moved', afterKey);
   return () => { clearInterval(t); removeEventListener('focus', onFocus); removeEventListener('hk-moved', afterKey); };
 }

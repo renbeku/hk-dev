@@ -11,6 +11,7 @@ const NAME_OK = /^[\p{L}][\p{L} .'\-]{0,78}[\p{L}.]$/u;   // как на сер�
 const ccSelect = (iso = 'AM') => h('select', { 'data-no-i18n': '' }, PH.LIST.map((r) => h('option', { value: r[0], selected: r[0] === iso }, PH.label(r[0]))));
 const ccPhone = (cc, input) => { input.placeholder = input.placeholder || PH.hint(cc.value); cc.addEventListener('change', () => { if (!input.dataset.mask) input.placeholder = PH.hint(cc.value); }); return cc; };
 const ERR = {
+  pharmacy_checkup: 'Аптеки не публикуют чекапы.', checkup_category: 'Категория «Чекапы» допустима только для чекапа.',
   demo_cli_exists: 'Уже есть демо данные, созданные командой на сервере. Сначала сотрите их.', demo_changed: 'Демо аккаунты изменились. Откройте раздел ещё раз.',
   clinic_email_locked: 'Почту медцентра меняет супер админ или главный админ.',
   clinic_owner_locked: 'Владелец уже подключался. Его ключ, сброс входа и передачу прав делает только супер админ.', identity_required: 'Сначала проверьте личность владельца.', owner_contact_required: 'Укажите телефон или почту владельца.', clinic_status_page: 'Статус этого медцентра меняется в разделе «Учреждения».',
@@ -34,7 +35,7 @@ const ERR = {
   feature_protected: 'Эта возможность защищена от изменений.', clinical_data_forbidden: 'Клинические данные панели недоступны.', preview_mismatch: 'Текст или аудитория изменились. Повторите предпросмотр.',
   gallery_full: 'В галерее уже 60 фото. Удалите ненужные, чтобы загрузить новые.', background_in_use: 'Это фото сейчас стоит фоном. Сначала поставьте другое.', bad_background: 'Фото не найдено. Обновите страницу.',
   preview_stale: 'Цены изменились, пока окно было открыто. Проверьте список ещё раз.', nothing_to_change: 'Менять нечего: эта валюта уже стоит, цен для перевода нет.', not_last_run: 'Отменить можно только последнюю смену валюты.', bad_rate: 'Курс не подходит: сумма выходит слишком маленькой или слишком большой.', currency_changed: 'Валюта платформы изменилась. Обновите страницу.', bad_amount: 'У драма нет сотых: укажите целую сумму.',
-  coin_no_legal: 'Включить нельзя: в документах приложения ещё нет правил о монетах.', coin_limits: 'Лимит в сутки не может быть больше лимита за 30 дней.', coin_off: 'HealKoin выключен.', coin_invite_decided: 'Это приглашение уже проверено.', coin_low_balance: 'У человека меньше монет, чем вы хотите списать.',
+  coin_no_legal: 'Включить нельзя: в документах приложения ещё нет правил о монетах.', coin_limits: 'Лимит в сутки не может быть больше лимита за 30 дней.', coin_off: 'HealKoin выключен.', coin_invite_decided: 'Это приглашение уже проверено.', coin_low_balance: 'У человека меньше монет, чем вы хотите списать.', coin_op_conflict: 'Предыдущее исправление уже записано. Проверьте журнал, прежде чем добавить новое.',
   login_failed: 'Не удалось войти по ключу.', invalid_token: 'Ссылка недействительна или устарела.', stepup_failed: 'Проверка личности не пройдена.', bad_background: 'Недопустимое значение фона.', bad_image: 'Подходят только JPG, PNG или WebP до 3 МБ.',
   bad_transition: 'Этот переход статуса недопустим.', account_not_deletable: 'Этот аккаунт нельзя удалить: он отозван.', phone_exists: 'Этот номер уже зарегистрирован.', name_exists: 'Роль с таким названием уже есть.', role_in_use: 'Роль назначена админам: сначала смените им роль.',
   slot_unavailable: 'Это время уже занято или прошло. Выберите другое.', patient_busy: 'Пациент в это время уже записан к другому врачу.', patient_closed: 'Карточка пациента в этом медцентре закрыта по его просьбе. Записаться он может только сам.', not_connected: 'К этому врачу нельзя записать: он не подключён к медцентру.', booking_off: 'Запись к этому врачу выключена в его подписке или настройках.', clinic_booking: 'Эту запись переносит сам медцентр в своём расписании.', doctor_has_appts: 'У врача есть будущие записи в этом медцентре. Сначала перенесите или отмените их.',
@@ -1318,10 +1319,16 @@ async function profilePageEditor(a) {
     field('Образование и сертификаты (проверяет модератор)', edu),
     h('div', { class: 'row', style: 'margin:8px 0' }, pickPhoto('Главное фото', 'avatar'), pickPhoto('В галерею', 'gallery')), photos,
     h('label', { class: 'chk' }, pub, 'Показывать страницу публично'), h('label', { class: 'chk' }, cel, 'Синяя галочка: медийная личность')], 'Сохранить', () => {
-    if (pub.checked && !nick.value.trim()) throw new Error('Для публикации нужен ник');
-    return { nick: nick.value.trim() || null, celebrity: cel.checked, education: linesToEdu(edu.value).filter((x) => x.title), published: pub.checked };
+    // Пока форма открыта, другая сессия может изменить страницу.
+    const changes = {};
+    const nextNick = nick.value.trim() || null;
+    if (!p.login && nextNick !== (p.nick || null)) changes.nick = nextNick;
+    if (cel.checked !== p.celebrity) changes.celebrity = cel.checked;
+    if (edu.value !== eduToLines(p.education)) changes.education = linesToEdu(edu.value).filter((x) => x.title);
+    if (pub.checked !== p.published) changes.published = pub.checked;
+    return changes;
   });
-  if (!v) return;
+  if (!v || !Object.keys(v).length) return;
   const reason = await askReason('Сохранение страницы', p.name || ''); if (!reason) return;
   act(() => api('PUT', `/profiles/${a.id}/page`, { ...v, reason }), 'Страница сохранена');
 }
@@ -1497,13 +1504,17 @@ async function pgStaffChat(el) {
   const banBar = h('div', { class: 'banner red', style: 'display:none' });
   const wrap = h('div', { class: 'card sc' }, banBar, box, h('div', { class: 'sc-form' }, input, send));
   el.append(wrap);
-  let last = 0;
+  let last = 0, polling = false, loaded = false;
   const msg = (m) => h('div', { class: 'sc-msg' + (m.mine ? ' mine' : '') + (m.owner ? ' owner' : '') }, m.mine ? null : avatarNode(m.avatar_v ? `${API}/avatar/${m.user_id}?v=${m.avatar_v}` : null, m.name),
     h('div', { class: 'sc-b' }, m.mine ? null : h('div', { class: 'sc-who' }, h('b', {}, m.name || 'Удалён'), m.owner ? null : m.head ? h('span', { class: 'status gold' }, 'Главный') : m.title ? h('span', { class: 'muted' }, m.title) : null),
       h('div', { class: 'sc-t', 'data-no-i18n': '' }, m.body), h('div', { class: 'sc-time' }, new Date(m.created_at).toLocaleTimeString(LOC, { hour: '2-digit', minute: '2-digit' }))));
   async function poll() {
     if (!wrap.isConnected) return clearInterval(chatTimer);
-    let d; try { d = await api('GET', `/staff/chat?channel=${ch}&after=${last}`); } catch { return; }
+    if (polling) return;
+    polling = true;
+    let d; try { d = await api('GET', `/staff/chat?channel=${ch}${loaded ? '&after=' + last : ''}`); } catch { return; } finally { polling = false; }
+    if (!wrap.isConnected) return;
+    loaded = true;
     if (!d.enabled && !owner) { clearInterval(chatTimer); wrap.replaceChildren(h('p', { class: 'muted', style: 'margin:0' }, 'Чат команды выключен супер админом.')); return; }
     banBar.style.display = d.ban ? '' : 'none'; if (d.ban) banBar.textContent = d.ban.until ? `Вам запрещено писать до ${fmt(d.ban.until)}` : 'Вам запрещено писать в чат';
     input.disabled = send.disabled = !!d.ban;
@@ -1697,6 +1708,7 @@ async function pgEmergency(el) {
       if (!at.value) throw new Error('Выберите дату и время');
       const p = await api('GET', '/emergency/rollback/preview?at=' + encodeURIComponent(new Date(at.value).toISOString()));
       prev.replaceChildren(p.changes.length ? h('div', { class: 'card' }, p.changes.map((c) => h('div', {}, h('b', {}, c.key), h('div', { class: 'muted' }, h('code', {}, JSON.stringify(c.from)), ' → ', h('code', {}, JSON.stringify(c.to)))))) : h('p', { class: 'muted' }, 'С этого момента настройки не менялись'));
+      if (p.excluded?.length) prev.append(h('p', { class: 'muted' }, h('span', {}, 'Не входят в экстренный откат:'), ' ', p.excluded.map(k => h('code', {}, k)).reduce((a, x, i) => i ? [...a, ', ', x] : [x], [])));
     }) }, 'Показать изменения'),
     h('button', { class: 'btn danger', onclick: async () => { if (!at.value) return toast('Выберите дату и время'); const r = await askReason('Откат настроек', 'Настройки вернутся к состоянию на ' + at.value.replace('T', ' ') + '. Нужна повторная проверка.', { danger: true, okLabel: 'Откатить' }); if (r) act(() => api('POST', '/emergency/rollback', { at: new Date(at.value).toISOString(), confirm: true, reason: r }), 'Настройки возвращены').then(reload); } }, 'Откатить')), prev)));
   const log = await api('GET', '/emergency/log');
@@ -2414,13 +2426,26 @@ function hkPushCard() {
 // Комментарии к посту HealKap: все, включая скрытые; скрыть/вернуть; ответить от имени HealKap.
 async function hkCommentsModal(post) {
   const box = h('div', { class: 'list' });
-  const draw = async () => {
-    const list = await act(() => api('GET', `/hk/posts/${post.id}/comments`)); if (!list) return;
+  let list = [], next = null, started = false, busy = false;
+  const draw = async (older = false) => {
+    if (busy) return;
+    busy = true;
+    const cursor = older ? next : null;
+    const r = await act(() => api('GET', `/hk/posts/${post.id}/comments?paged=true&limit=100${cursor ? '&cursor=' + encodeURIComponent(cursor) : ''}`));
+    busy = false;
+    if (!r) {
+      if (!started) box.replaceChildren(h('button', { class: 'btn', onclick: () => draw() }, 'Не удалось загрузить'));
+      return;
+    }
+    const page = Array.isArray(r) ? r : r.items;
+    if (!Array.isArray(page)) return;
+    list = older ? [...new Map([...page, ...list].map(c => [c.id,c])).values()] : page;
+    next = Array.isArray(r) ? null : r.next || null; started = true;
     // Ответы — под своим комментарием, со сдвигом.
     const byId = new Map(list.map((c) => [c.id, c])), rootOf = (c) => { let r = c, n = 0; while (r.replyTo && byId.has(r.replyTo) && n++ < 50) r = byId.get(r.replyTo); return r.id; };
     const kids = new Map(); list.forEach((c) => { if (c.replyTo && byId.has(c.replyTo)) { const k = rootOf(c); kids.set(k, [...(kids.get(k) || []), c]); } });
     const ordered = list.filter((c) => !(c.replyTo && byId.has(c.replyTo))).flatMap((c) => [c, ...(kids.get(c.id) || [])]);
-    box.replaceChildren(...(ordered.length ? ordered.map((c) => {
+    box.replaceChildren(...(next ? [h('button', { class: 'btn', onclick: () => draw(true) }, 'Показать ещё')] : []), ...(ordered.length ? ordered.map((c) => {
       const like = h('button', { class: 'btn sm' + (c.likedHk ? ' primary' : ''), title: 'Лайк от HealKap', onclick: async () => {
         const r = await act(() => api('POST', `/hk/comments/${c.id}/like`, { on: !c.likedHk })); if (r) { c.likedHk = r.liked; c.likes = r.likes; like.className = 'btn sm' + (r.liked ? ' primary' : ''); like.replaceChildren(icon('heart', 16), ' ' + r.likes); }
       } }, icon('heart', 16), ' ' + (c.likes || 0));
@@ -2924,9 +2949,25 @@ async function pgCoins(el) {
       const amt = h('input', { type: 'text', inputmode: 'numeric', maxlength: 5, placeholder: 'Сколько монет' }), sign = h('select', {}, h('option', { value: '1' }, 'Добавить'), h('option', { value: '-1' }, 'Списать')), why = h('textarea', { rows: 2, placeholder: 'Причина' });
       const v = await formModal('Исправить баланс', [h('p', { class: 'muted' }, who(u.name)), field('Действие', sign), field('Монеты', amt), field('Причина: её увидит человек, и она попадёт в журнал', why), h('p', { class: 'muted' }, 'Не пишите в причину личные и медицинские данные: она хранится всегда.')], 'Записать', () => {
         const s = amt.value.trim(); if (!/^\d+$/.test(s) || +s < 1 || +s > 10000) throw new Error('Укажите число от 1 до 10000'); if (why.value.trim().length < 3) throw new Error('Укажите причину');
-        return { opId: crypto.randomUUID(), amount: +s * +sign.value, reason: why.value.trim() };
+        return { amount: +s * +sign.value, reason: why.value.trim() };
       });
-      if (v && await act(() => api('POST', `/healkoin/users/${u.id}/adjust`, v), 'Записано')) reload();
+      if (!v) return;
+      // Preserve only the UUID of an unresolved adjustment, never the entered reason or amount.
+      const key = 'hk_coin_adjust:' + state.me.id + ':' + u.id;
+      const result = await act(async () => {
+        let opId = localStorage.getItem(key);
+        if (!opId) { opId = crypto.randomUUID(); localStorage.setItem(key, opId); }
+        const clear = () => { if (localStorage.getItem(key) === opId) localStorage.removeItem(key); };
+        try {
+          const r = await api('POST', `/healkoin/users/${u.id}/adjust`, { ...v, opId });
+          if (!r.ok) throw new Error('Не получено подтверждение. Повторите исправление.');
+          clear(); return r;
+        } catch (e) {
+          if (e.code === 'coin_op_conflict') { clear(); reload(); } // prior operation exists; inspect journal before a new one
+          throw e;
+        }
+      }, 'Записано');
+      if (result) reload();
     };
     let seq = 0;
     const find = searchBox('Имя, номер аккаунта или почта', async (q) => {

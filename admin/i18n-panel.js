@@ -27,6 +27,8 @@
   K.push("Почта в заявке не открывается. Отклоните заявку и попросите отправить её снова.");
   T.push(L === 'en' ? "The email in this request cannot be opened. Reject the request and ask the person to send it again."
     : "Հայտում նշված էլ. փոստը չի բացվում։ Մերժեք հայտը և խնդրեք այն նորից ուղարկել։");
+  K.push("Не входят в экстренный откат:");
+  T.push(L === 'en' ? "Not included in emergency rollback:" : "Չեն ներառվում արտակարգ հետադարձման մեջ՝");
   // Заявка изменилась, пока её проверяли.
   K.push("Автор изменил содержимое, пока его проверяли. Посмотрите новую версию и решите ещё раз.");
   T.push(L === 'en' ? "The author changed the content while it was being checked. Look at the new version and decide again."

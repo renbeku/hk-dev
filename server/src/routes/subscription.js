@@ -13,6 +13,14 @@ const TZ = () => process.env.HK_TZ || 'Asia/Yerevan';
 const dayRu = (d) => new Date(d).toLocaleDateString('ru-RU', { timeZone: TZ(), day: '2-digit', month: '2-digit', year: 'numeric' });
 
 export const selfSettings = async (q) => ({ trialOn: false, trialDays: 3, currency: null, ...(await q.query(`SELECT value FROM platform_settings WHERE key = 'self_subscription'`)).rows[0]?.value });
+// Валюта и цены должны читаться из одного снимка базы, в том числе при смене цен владельцем.
+export async function selfOffers(q) {
+  const r = (await q.query(`SELECT (SELECT value FROM platform_settings WHERE key = 'self_subscription') AS value,
+    coalesce((SELECT jsonb_agg(jsonb_build_object('plan_id', plan_id, 'months', months, 'branches', branches, 'amount', amount::float8)
+      ORDER BY plan_id, branches, months) FROM plan_prices), '[]'::jsonb) AS prices`)).rows[0];
+  return { self: { trialOn: false, trialDays: 3, currency: null, ...r.value }, prices: r.prices };
+}
+
 
 /** Действующая запись о подписке, ближайшая отложенная и пробный период на момент at (по умолчанию сейчас). */
 async function stateOf(q, userId, at = null) {
@@ -49,14 +57,14 @@ export default async function (app) {
   const trialBlock = (s, set, inactive) => inactive || (!set.trialOn ? 'trial_off' : s.trial ? 'trial_used' : s.plan !== 'free' || s.next ? 'has_plan' : null);
 
   app.get('/app/subscription', auth(), async (req) => {
-    const id = req.auth.user.id, inactive = await blocked(db, id), s = await stateOf(db, id), set = await selfSettings(db);
+    const id = req.auth.user.id, inactive = await blocked(db, id), s = await stateOf(db, id), offers = await selfOffers(db), set = offers.self;
     const off = (await db.query(`SELECT value FROM platform_settings WHERE key = 'disabled_features'`)).rows[0]?.value || [];
     const plans = (await db.query('SELECT id FROM plans ORDER BY rank')).rows;
     const values = (await db.query('SELECT plan_id, feature_key, value FROM plan_features WHERE feature_key = ANY($1)', [shownTo(req.auth.user.role).filter((k) => !off.includes(k))])).rows;
     // У медцентра цена зависит от числа открытых филиалов: tier 1, 2 или 3 («три и больше»). У врача своя цена, tier 0.
     const clinic = req.auth.user.role === 'clinic', open = clinic ? (await db.query('SELECT count(*)::int AS n FROM clinic_branches WHERE clinic_id = $1 AND archived_at IS NULL', [id])).rows[0].n : 0;
     const tier = clinic ? Math.min(Math.max(open, 1), 3) : 0;
-    const all = set.currency ? (await db.query('SELECT plan_id, months, branches, amount::float8 AS amount FROM plan_prices WHERE (branches > 0) = $1 ORDER BY months, branches', [clinic])).rows : [];
+    const all = set.currency ? offers.prices.filter((x) => (x.branches > 0) === clinic).sort((a, b) => a.months - b.months || a.branches - b.branches) : [];
     const prices = all.filter((x) => x.branches === tier);
     const history = (await db.query('SELECT plan_id AS plan, source, effective_at AS at FROM subscriptions WHERE user_id = $1 AND effective_at <= now() ORDER BY effective_at DESC LIMIT 20', [id])).rows;
     const why = trialBlock(s, set, inactive);

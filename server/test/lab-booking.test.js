@@ -2,7 +2,8 @@
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { setup, cli, tokenFrom, Authenticator, Client, decide } from './helpers.js';
-import { peak } from '../src/lab-book.js';
+import { peak, labSlots } from '../src/lab-book.js';
+import { localDay, localTime } from '../src/zone.js';
 import { purgeUser, softDeleteUser } from '../src/purge.js';
 import { tx } from '../src/lib.js';
 
@@ -48,6 +49,24 @@ after(async () => { await app.close(); await db.end(); });
 
 test('сколько человек одновременно: считаем пик, а не все пересечения', () => {
   assert.equal(peak([[0, 10], [10, 20]], 0, 20), 1); assert.equal(peak([[0, 15], [10, 20], [12, 13]], 0, 20), 3); assert.equal(peak([[0, 10]], 10, 20), 0); assert.equal(peak([], 0, 5), 0);
+});
+
+test('лаборатория не предлагает несуществующие часы при переводе времени', async (t) => {
+  const tz = 'Europe/Berlin', day = '2027-03-28';
+  await db.query('UPDATE clinic_branches SET timezone = $2 WHERE id = $1', [north, tz]);
+  good(await c.put(`${A}/branch-hours/${north}`, { week: week([['01:00', '04:00']]), breaks: [] }));
+  try {
+    t.mock.timers.enable({ apis: ['Date'], now: new Date('2027-03-20T12:00:00Z') });
+    const result = await labSlots(db, lab, { branch: north, tests: [S.glu] });
+    const slots = result.days.find(x => x.day === day).slots;
+    assert.deepEqual(slots.map(s => s.t), ['01:00','01:15','01:30','01:45','03:00','03:15','03:30','03:45']);
+    assert.equal(new Set(slots.map(s => s.at)).size, slots.length);
+    for (const s of slots) { assert.equal(localDay(new Date(s.at), tz), day); assert.equal(localTime(s.at, tz), s.t); }
+  } finally {
+    t.mock.timers.reset();
+    await db.query('UPDATE clinic_branches SET timezone = $2 WHERE id = $1', [north, T]);
+    good(await c.put(`${A}/branch-hours/${north}`, { week: week([['09:00','12:00']]), breaks: [['10:00','10:30']] }));
+  }
 });
 
 test('пациент видит проверенные анализы с подготовкой, сроком и отметкой «без записи»', async () => {
@@ -124,6 +143,28 @@ test('администратор филиала: видит часы и ведё
   bad(await ac.put(`${A}/branch-hours/${main}`, { week: week([['09:00', '12:00']]), breaks: [] }), 403);
   const base = { minutes: 15, at: at('09:30', new Date(Date.now() + 5 * 864e5).toISOString().slice(0, 10)), patient: { name: 'Вера Тест' }, tests: [S.glu] };
   good(await ac.post(A + '/appts', { ...base, branchId: main })); assert.ok((await ac.post(A + '/appts', { ...base, branchId: north })).status >= 403);
+});
+
+test('филиал с будущей записью не архивируется', async () => {
+  const p = new Client(app); good(await p.post('/api/app/auth/sms/verify', { phone: '+37499200009', code: '123456' }));
+  const extra = good(await c.post(A + '/branches', { name: 'Тест закрытия', tz: T, capacity: 1 })).id;
+  good(await c.put(`${A}/branch-hours/${extra}`, { week: week([['09:00','12:00']]), breaks: [] }));
+  const id = good(await book(p, [S.glu], at('09:00'), extra)).id;
+  bad(await c.post(`${A}/branches/${extra}/archive`), 409, 'branch_has_appointments');
+  good(await p.post(`/api/app/appointments/${id}/cancel`));
+  good(await c.post(`${A}/branches/${extra}/archive`));
+});
+
+test('перенос сохраняет доступность анализов в филиале', async () => {
+  const p = new Client(app); good(await p.post('/api/app/auth/sms/verify', { phone: '+37499200010', code: '123456' }));
+  const day = new Date(Date.now()+8*864e5).toISOString().slice(0,10);
+  const a = good(await book(p, [S.far], at('09:00',day), north)).id;
+  const card = good(await c.get(`${A}/appts/${a}`));
+  for (const tests of [undefined, [S.far]]) {
+    bad(await c.patch(`${A}/appts/${a}`, { v:card.v, branchId:main, reason:'Проверка', ...(tests ? { tests } : {}) }), 409, 'test_elsewhere');
+    const row=(await db.query('SELECT branch_id, ver FROM appointments WHERE id=$1',[a])).rows[0]; assert.equal(row.branch_id,north); assert.equal(row.ver,card.v);
+  }
+  good(await p.post(`/api/app/appointments/${a}/cancel`));
 });
 
 test('закрытая функция, снятая со страницы лаборатория и удаление аккаунта', async () => {

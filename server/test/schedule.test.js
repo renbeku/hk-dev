@@ -50,6 +50,10 @@ test('врач задаёт правила графика; пациенту ви
   assert.equal((await D.put('/api/app/schedule/rules', { rules: { ...rules, slot: 7 } })).status, 400);
   assert.equal((await D.put('/api/app/schedule/rules', { rules: { ...rules, week: { 1: [['14:00', '10:00']] } } })).status, 400);
   assert.equal((await D.put('/api/app/schedule/rules', { rules })).status, 200);
+  for (const bad of [ { ...rules, week: { 1: [[['10:00'], ['14:00']]] } }, { ...rules, breaks: [[['12:00'], '13:00']] } ]) {
+    assert.equal((await D.put('/api/app/schedule/rules', { rules: bad })).status, 400);
+    assert.deepEqual((await db.query('SELECT rules FROM doctor_schedules WHERE user_id = $1', [U['Врач'].id])).rows[0].rules, rules);
+  }
   const day = tomorrow();
   const s = (await P.get(`/api/app/doctors/${U['Врач'].id}/slots?from=${day}&days=1`)).json;
   assert.deepEqual(s.days[0].slots.map((x) => x.t), ['10:00', '11:00', '13:00'], 'перерыв 12–13 исключён');
@@ -96,6 +100,10 @@ test('запись: только пациент; занятое окно вто�
   assert.equal((await D.post('/api/app/notifications/delete', { ids: [n1.id] })).json.removed, 1);
   assert.equal((await D.get('/api/app/notifications')).json.items.length, 1);
   assert.equal((await D.post('/api/app/notifications/delete', { ids: [] })).status, 400);
+  for (const body of [{ id: n1.id }, { typo: true }, { ids: [n1.id], typo: 1 }]) {
+    assert.equal((await D.post('/api/app/notifications/delete', body)).status, 400);
+    assert.equal((await D.get('/api/app/notifications')).json.items.length, 1, 'опечатка не стирает всё');
+  }
   assert.equal((await D.post('/api/app/notifications/delete', {})).json.removed, 1);
   assert.equal((await D.get('/api/app/notifications')).json.items.length, 0);
   assert.equal((await P.get('/api/app/notifications')).json.items.length, 1, 'у пациента остались');
@@ -185,6 +193,12 @@ test('после начала приёма запись не отменить: �
     const r = await c.post(`/api/app/appointments/${id}/cancel`);
     assert.equal(r.status, 409); assert.equal(r.json.error, 'already_started');
   }
+  const before = (await db.query('SELECT starts_at, ver FROM appointments WHERE id=$1', [id])).rows[0];
+  const free = (await P.get(`/api/app/doctors/${U['Врач2'].id}/slots?from=${tomorrow()}&days=7`)).json.days.flatMap(d => d.slots).find(s => s.free);
+  assert.ok(free, 'есть доступное будущее окно');
+  const move = await P.post(`/api/app/appointments/${id}/move`, { at: free.at });
+  assert.equal(move.status, 409); assert.equal(move.json.error, 'not_booked');
+  assert.deepEqual((await db.query('SELECT starts_at, ver FROM appointments WHERE id=$1', [id])).rows[0], before);
   const due = (await P.get('/api/app/reviews/due')).json.items.find((x) => x.id === id);
   assert.ok(due, 'отзыв доступен'); assert.match(due.t, /^\d\d:\d\d$/);
 });

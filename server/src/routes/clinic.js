@@ -16,7 +16,8 @@ import { notify } from '../notify.js';
 import { addDays, localDay, momentOf, validDay } from '../zone.js';
 
 const uuid = { type: 'string', format: 'uuid' };
-const line = (max, min = 0) => ({ type: 'string', minLength: min, maxLength: max, pattern: '^[^<>{}\\[\\]\\\\]*$' });
+// Required names/positions must still contain two characters after trimming.
+const line = (max, min = 0) => ({ type: 'string', minLength: min, maxLength: max, ...(min === 2 ? { allOf: [{ type: 'string', pattern: '\\S[\\s\\S]*\\S' }] } : {}), pattern: '^[^<>{}\\[\\]\\\\]*$' });
 const obj = (properties, required = []) => ({ type: 'object', additionalProperties: false, required, properties });
 const byId = { params: obj({ id: uuid }) };
 const phone = { anyOf: [{ type: 'string', pattern: PHONE_PATTERN }, { type: 'string', maxLength: 0 }] };

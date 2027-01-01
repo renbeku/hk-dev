@@ -79,16 +79,17 @@ export async function opsAuditTick(app) {
     opsState.auditId = (await db.query('SELECT coalesce(max(id), 0)::bigint AS id FROM audit_log')).rows[0].id;
     return;
   }
+  // Верхняя граница фиксируется до чтения, новые записи останутся на следующий проход.
+  const last = (await db.query('SELECT coalesce(max(id), 0)::bigint AS id FROM audit_log')).rows[0].id;
   const rows = (await db.query(`SELECT l.id, l.action, l.result, l.actor_id, coalesce(u.display_name, '') AS who
       FROM audit_log l LEFT JOIN users u ON u.id = l.actor_id
-     WHERE l.id > $1 AND (
+     WHERE l.id > $1 AND l.id <= $4 AND (
            (l.actor_role = 'admin' AND l.result = 'ok' AND l.action <> ALL($2::text[]))
         OR (l.action IN ('panel.login', 'panel.stepup') AND l.result <> 'ok')
         OR (l.action = ANY($3::text[]) AND l.result = 'ok'))
-     ORDER BY l.id LIMIT 200`, [opsState.auditId, QUIET, ALWAYS])).rows;
-  const last = (await db.query('SELECT coalesce(max(id), 0)::bigint AS id FROM audit_log')).rows[0].id;
-  opsState.auditId = rows.length === 200 ? rows[rows.length - 1].id : last;
-  if (!rows.length) return;
+     ORDER BY l.id LIMIT 200`, [opsState.auditId, QUIET, ALWAYS, last])).rows;
+  const nextId = rows.length === 200 ? rows[rows.length - 1].id : last;
+  if (!rows.length) { opsState.auditId = nextId; return; }
   const sec = new Set(await owners(db, 'ops_security')), chg = new Set(await owners(db, 'ops_changes'));
   const isSec = (r) => r.result !== 'ok' || SECURITY.includes(r.action);
   for (const uid of new Set([...sec, ...chg])) {
@@ -105,6 +106,7 @@ export async function opsAuditTick(app) {
       await send(app, [uid], (tr) => ({ title: tr(`Изменений в панели: ${mine.length}`), body: mine.slice(0, 3).map((r) => line(r, tr)).join('\n') + '\n…', tag: 'audit-batch', open: 'audit' }));
     }
   }
+  opsState.auditId = nextId;
 }
 
 // ---- Пульс сервера: перезапуск и простой ----

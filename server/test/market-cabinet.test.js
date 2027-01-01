@@ -75,6 +75,10 @@ test('самовывоз: покупатель выбирает филиал, з
   const c = X.clinic; G.bp = await publish(c);
   const pub = (await new Client(app).get('/api/public/market')).json;
   assert.deepEqual(pub.places[c.id].map((b) => b.id), [c.main, c.north]); assert.equal(pub.places[c.id][1].address, 'Ереван, Комитаса 1'); assert.equal(pub.places[X.pharmacy.id], undefined, 'филиал один, выбирать нечего');
+  const places={}, products=[], pageClient=new Client(app); let cursor=null;
+  do { const page=good(await pageClient.get('/api/public/market?paged=true&limit=1'+(cursor?'&cursor='+encodeURIComponent(cursor):''))); Object.assign(places,page.places);products.push(...page.products);cursor=page.next; } while(cursor);
+  assert.deepEqual(places,pub.places); assert.deepEqual(new Set(products.map(x=>x.id)),new Set(pub.products.map(x=>x.id)));
+
   const one = async (r) => good(r).orders[0].id, at = (branch) => ({ places: [{ seller: c.id, branch }] });
   G.north = await one(await order(G.bp, at(c.north))); G.main = await one(await order(G.bp, at(c.main))); G.old = await one(await order(G.bp)); G.del = await one(await order(G.bp, { ship: 'delivery', addr: 'Ереван, Абовяна 10', ...at(c.north) }));
   bad(await order(G.bp, at(X.pharmacy.main)), 409, 'place_closed');

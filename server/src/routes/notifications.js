@@ -40,7 +40,9 @@ export default async function (app) {
     return { ok: true };
   });
   // Очистить: одно или несколько уведомлений (свайп влево), без списка — все сразу (кнопка «Очистить»).
-  app.post('/app/notifications/delete', { preHandler: auth(), schema: { body: { type: 'object', additionalProperties: false, properties: { ids: { type: 'array', minItems: 1, maxItems: 100, items: uuid } } } } }, async (req) => {
+  app.post('/app/notifications/delete', { preHandler: auth(), schema: { body: { type: 'object', additionalProperties: true, properties: { ids: { type: 'array', minItems: 1, maxItems: 100, items: uuid } } } } }, async (req) => {
+    // Не даём AJV молча убрать опечатку в имени поля и превратить её в команду «очистить всё».
+    if (Object.keys(req.body || {}).some(k => k !== 'ids')) throw new HttpError(400, 'bad_request');
     const ids = req.body?.ids || null;
     const r = await db.query(`DELETE FROM notifications WHERE user_id = $1 AND ($2::uuid[] IS NULL OR id = ANY($2::uuid[]))`, [req.auth.user.id, ids]);
     return { ok: true, removed: r.rowCount };
@@ -195,7 +197,7 @@ export function pushKinds(owner, perms, staff = false) {
   return groups.filter((g) => g.items.length);
 }
 
-// Последнее известное число заявок у каждого админа с подпиской: { userId: { key: n } }.
+// Последние известные заявки у каждого админа с подпиской: { userId: { key: Set<id> } }.
 const seen = new Map();
 const NEW_RU = { registrations: 'Новая регистрация', changes: 'Новая заявка на изменение данных', profiles: 'Новая заявка на верификацию', workplaces: 'Новое место работы на проверку',
   diplomas: 'Новый диплом на проверку', reviews: 'Новый отзыв на проверку', market: 'Новый товар на проверку', complaints: 'Новая жалоба', licenses: 'Новые документы на проверку', clinics: 'Владелец медцентра ждёт ключ', confirm: 'Медцентр ждёт подтверждения', security: 'Запрос на восстановление доступа',
@@ -215,10 +217,10 @@ export async function panelPushTick(app, onlyUser = null) {
   for (const a of admins) {
     const owner = a.role === 'superadmin', perms = a.role === 'admin' && a.head ? [...ADMIN_PERMISSIONS] : a.perms;
     const items = await inboxItems(db, owner, perms, owner || a.head);
-    const prev = seen.get(a.id), now = Object.fromEntries(items.map((it) => [it.key, it.n]));
+    const prev = seen.get(a.id), now = Object.fromEntries(items.map((it) => [it.key, new Set(it.ids)]));
     seen.set(a.id, now);
     if (!prev || onlyUser) continue;
-    const fresh = items.filter((it) => it.n > (prev[it.key] || 0) && !a.off.includes(it.key));
+    const fresh = items.filter((it) => it.ids.some((id) => !prev[it.key]?.has(id)) && !a.off.includes(it.key));
     for (const it of fresh) {
       await pushToUsers(app, [a.id], (lang) => ({ title: panelTr(lang)(NEW_RU[it.key] || it.title), body: `${panelTr(lang)(it.title)}: ${it.n}`, tag: 'panel-' + it.key, open: it.page + (it.sub ? ':' + it.sub : ''), kind: 'panel' }), { table: 'panel_push_subscriptions' });
     }

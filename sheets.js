@@ -99,17 +99,44 @@
     input.placeholder = 'Ваш ответ…'; input.focus();
   }
   const hkCount = (id, n) => document.querySelectorAll(`[data-hk-comments="${id}"] span`).forEach(x => { x.textContent = n; });
-  async function renderHKComments(toEnd, focus) {
+  let hkCommentState = null;
+  async function renderHKComments(toEnd, focus, older = false) {
     const id = hkPost;
-    let list = [];
-    try { const r = await fetch(`/api/app/hk/posts/${id}/comments`, { credentials: 'same-origin' }); if (r.ok) list = await r.json(); else if (r.status === 401) { body.innerHTML = '<div class="sh-empty"><b>Войдите, чтобы читать комментарии</b></div>'; return; } } catch { }
-    if (id !== hkPost) return;
-    $('shTitle').textContent = `Комментарии · ${list.length}`; hkCount(id, list.length);
-    body.innerHTML = list.length ? threaded(list).map(hkCmHTML).join('') : `<div class="sh-empty"><b>Комментариев пока нет</b><small>Напишите первым</small></div>`;
-    if (toEnd) body.scrollTop = body.scrollHeight;
-    // Из уведомления сразу к тому комментарию, о котором оно; после ответа к своему ответу.
+    if (!id || mode !== 'comments') return;
+    if (!older || !hkCommentState || hkCommentState.id !== id) hkCommentState = { id, items: [], total: null, next: null, busy: false, started: false };
+    const state = hkCommentState;
+    if (state.busy || (older && state.started && !state.next)) return;
+    state.busy = true;
+    const valid = () => hkCommentState === state && id === hkPost && mode === 'comments';
+    const oldHeight = body.scrollHeight, oldTop = body.scrollTop;
+    const btn = body.querySelector('[data-hk-cm-more]'); if (btn) btn.disabled = true;
+    let failed = false;
+    try {
+      do {
+        const cursor = state.next;
+        const r = await fetch(`/api/app/hk/posts/${id}/comments?paged=true&limit=100${cursor ? '&cursor=' + encodeURIComponent(cursor) : ''}`, { credentials: 'same-origin' });
+        if (!valid()) return;
+        if (r.status === 401) { body.innerHTML = '<div class="sh-empty"><b>Войдите, чтобы читать комментарии</b></div>'; return; }
+        if (!r.ok) throw new Error('load');
+        const page = await r.json(); if (!valid()) return;
+        const list = Array.isArray(page) ? page : page.items;
+        if (!Array.isArray(list)) throw new Error('bad_answer');
+        const next = Array.isArray(page) ? null : page.next || null;
+        if (next && (next === cursor || !list.length)) throw new Error('bad_answer');
+        state.items = [...new Map([...list, ...state.items].map(c => [c.id, c])).values()];
+        state.total = Array.isArray(page) ? null : Number.isInteger(page.total) ? page.total : null;
+        state.next = next; state.started = true;
+      } while (focus && !state.items.some(c => c.id === focus) && state.next);
+    } catch { failed = true; }
+    finally { state.busy = false; if (btn && valid()) btn.disabled = false; }
+    if (!valid()) return;
+    if (state.total !== null) { $('shTitle').textContent = `Комментарии · ${state.total}`; hkCount(id, state.total); }
+    const more = state.next || failed ? `<button class="st-btn" type="button" data-hk-cm-more>${failed ? 'Повторить' : 'Показать ещё'}</button>` : '';
+    body.innerHTML = more + (state.items.length ? threaded(state.items).map(hkCmHTML).join('') : failed ? '<div class="sh-empty"><b>Не удалось загрузить</b></div>' : '<div class="sh-empty"><b>Комментариев пока нет</b><small>Напишите первым</small></div>');
+    if (older) body.scrollTop = oldTop + body.scrollHeight - oldHeight;
+    if (toEnd || !older && !focus) body.scrollTop = body.scrollHeight;
     const el = focus && body.querySelector(`[data-cm-id="${CSS.escape(focus)}"]`);
-    if (el) { el.classList.add('cm-focus'); body.scrollTop += el.getBoundingClientRect().top - body.getBoundingClientRect().top - (body.clientHeight - el.offsetHeight) / 2; }   // не scrollIntoView: он сдвигает и сам экран
+    if (el) { el.classList.add('cm-focus'); body.scrollTop += el.getBoundingClientRect().top - body.getBoundingClientRect().top - (body.clientHeight - el.offsetHeight) / 2; }
   }
   /* ---------- страница HealKap: о платформе, контакты, адрес, фото (заполняет владелец в панели) ---------- */
   let hkPhotos = [];
@@ -154,11 +181,15 @@
     const t = input.value.trim();
     if (t && hkPost) {
       $('shSend').disabled = true;
-      window.hkJson('POST', `/app/hk/posts/${hkPost}/comments`, { body: t, replyTo: replyTo ? replyTo.id : null }).then(r => {
-        if (!r.ok) { toast(r.status === 429 ? 'Слишком часто. Попробуйте через минуту' : 'Не удалось отправить комментарий'); $('shSend').disabled = false; return; }
-        const toEnd = !replyTo; input.value = ''; setReply(null);
-        if (toEnd) renderHKComments(true); else r.json().then(d => renderHKComments(false, d.id));
-      }).catch(() => { toast('Нет соединения'); $('shSend').disabled = false; });
+      const id = hkPost, toEnd = !replyTo;
+      const stillOpen = () => hkPost === id && mode === 'comments';
+      window.hkJson('POST', `/app/hk/posts/${id}/comments`, { body: t, replyTo: replyTo ? replyTo.id : null }).then(async r => {
+        if (!r.ok) { if (stillOpen()) { toast(r.status === 429 ? 'Слишком часто. Попробуйте через минуту' : 'Не удалось отправить комментарий'); $('shSend').disabled = false; } return; }
+        const d = await r.json(); if (Number.isInteger(d.comments)) hkCount(id, d.comments);
+        if (!stillOpen()) return;
+        input.value = ''; setReply(null);
+        renderHKComments(toEnd, toEnd ? null : d.id);
+      }).catch(() => { if (stillOpen()) { toast('Нет соединения'); $('shSend').disabled = false; } });
       return;
     }
     if (!t || postId == null) return;
@@ -241,6 +272,7 @@
     const hp = e.target.closest('[data-hkp-photo]');
     if (hp && mode === 'hkpage') return openViewer({ src: hkPhotos[+hp.dataset.hkpPhoto], cap: 'HealKap' });
     if (e.target.closest('[data-hkp-chat]') && mode === 'hkpage') { close(); window.openHKChat && window.openHKChat(); return; }
+    if (e.target.closest('[data-hk-cm-more]') && hkPost && mode === 'comments') return renderHKComments(false, null, true);
     const hl = e.target.closest('[data-hk-cm-like]');
     if (hl && hkPost) {
       const on = hl.classList.contains('liked'); // класс уже переключил общий обработчик лайков
@@ -253,7 +285,7 @@
     if (hr && hkPost) return setReply(hr.dataset.hkCmReply, hr.dataset.name);
     if (e.target.closest('[data-sh-reply-x]')) return setReply(null);
     const hd = e.target.closest('[data-hk-cm-del]');
-    if (hd && hkPost) { window.hkJson('POST', `/app/hk/comments/${hd.dataset.hkCmDel}/delete`, {}).then(() => renderHKComments()); return; }
+    if (hd && hkPost) { const id = hkPost; window.hkJson('POST', `/app/hk/comments/${hd.dataset.hkCmDel}/delete`, {}).then(async r => { if (!r.ok) return toast('Не удалось удалить'); const d = await r.json(); if (Number.isInteger(d.comments)) hkCount(id, d.comments); if (hkPost === id && mode === 'comments') renderHKComments(); }).catch(() => toast('Нет соединения')); return; }
     const cm = e.target.closest('[data-comments]');
     if (cm) return openComments(+cm.dataset.comments);
     const sh = e.target.closest('[data-sheet]');
@@ -291,7 +323,18 @@
     if (!r.ok) throw Object.assign(new Error(j.error || 'http_' + r.status), { code: j.error, status: r.status, data: j });
     return j;
   };
+  // One unresolved checkout per account on this device. Only the random ID persists,
+  // not the address, comment or basket. Keep it even after a timeout/reload.
+  const orderIntent = (create = true) => {
+    if (!window.HK_UID) throw Object.assign(new Error('unauthorized'), { code: 'unauthorized' });
+    const key = 'hk_market_intent:' + window.HK_UID;
+    let id = localStorage.getItem(key);
+    if (!id && create) { id = crypto.randomUUID(); localStorage.setItem(key, id); }
+    return id ? { key, id, uid: window.HK_UID } : null;
+  };
+  const clearOrderIntent = (pending) => { if (pending && localStorage.getItem(pending.key) === pending.id) localStorage.removeItem(pending.key); };
   const ORDER_ERR = {
+    order_intent_conflict: 'Предыдущий заказ уже оформлен. Проверьте его в «Мои заказы»',
     addr_required: 'Укажите адрес доставки', product_unavailable: 'Часть товаров уже не продаётся, корзина обновлена',
     price_changed: 'Цена изменилась. Проверьте корзину', own_product: 'Свой товар заказать нельзя', demo_product: 'Демо товар, купить нельзя', out_of_stock: 'Товара нет в наличии', no_delivery: 'Этот товар нельзя доставить, выберите самовывоз',
     no_pickup: 'Этот товар только с доставкой, выберите доставку', place_closed: 'Этот филиал закрыт, выберите другой', unauthorized: 'Войдите в аккаунт, чтобы оформить заказ',
@@ -395,7 +438,19 @@
         </div>`;
     }
   }
-  function openCart() { step = 'cart'; done = null; hkLoadMarket(); open('Корзина', '', 'cart'); renderCart(); SAVED.sync(true); }
+  async function recoverOrder() {
+    try {
+      const pending = orderIntent(false);
+      if (!pending) return;
+      const r = await mApi('GET', '/app/orders/intents/' + pending.id);
+      if (mode !== 'cart' || sending || done || pending.uid !== window.HK_UID || localStorage.getItem(pending.key) !== pending.id) return;
+      if (Array.isArray(r.orders) && r.orders.length) {
+        clearOrderIntent(pending); done = r.orders; step = 'cart'; renderCart();
+        SAVED.sync(true); window.dispatchEvent(new Event('hk-orders'));
+      }
+    } catch (_) {} // offline: the same intent remains available for a later retry
+  }
+  function openCart() { step = 'cart'; done = null; hkLoadMarket(); open('Корзина', '', 'cart'); renderCart(); SAVED.sync(true); recoverOrder(); }
   // Список изменился на другом устройстве: обновить открытую корзину, избранное или карточку. Во время оформления не трогаем поля.
   document.addEventListener('click', e => { if (e.target.closest('#sheet [data-market-retry]')) { hkLoadMarket(); listsPaint(); } });
   const listsPaint = () => { if (mode === 'cart' && step === 'cart' && !done) renderCart(); else if (mode === 'favs') body.innerHTML = favHTML(); else if (mode === 'product' && pdI) $('pdBar').innerHTML = pdBar(pdI); };
@@ -406,7 +461,7 @@
     if (e.target.id === 'ctComment') { comment = e.target.value; return; }
     if (e.target.id !== 'ctAddr') return;
     addr = e.target.value;
-    const b = $('ctConfirm'); if (b) { b.disabled = addr.trim().length < 5; b.textContent = b.disabled ? 'Укажите адрес доставки' : 'Подтвердить заказ'; }
+    const b = $('ctConfirm'); if (b) { b.disabled = sending || addr.trim().length < 5; b.textContent = sending ? 'Отправляем…' : b.disabled ? 'Укажите адрес доставки' : 'Подтвердить заказ'; }
   });
   document.addEventListener('click', async e => {
     if (mode !== 'cart' || !e.target.closest('#sheet')) return;
@@ -435,13 +490,27 @@
     if (act === 'confirm' && !sending) {
       sending = true; renderCart();
       const list = items();
+      let pending;
       try {
-        const r = await mApi('POST', '/app/orders', { items: list.map(({ p, i, q }) => ({ id: i, qty: q, price: p.price, currency: p.currency })), ship, addr: ship === 'delivery' ? addr.trim() : undefined, places: ship === 'pickup' && placed().length ? placed().map(x => ({ seller: x.uid, branch: placeOf[x.uid] })) : undefined, comment: comment.trim() || undefined });
+        pending = orderIntent();
+        const r = await mApi('POST', '/app/orders', { intent: pending.id, items: list.map(({ p, i, q }) => ({ id: i, qty: q, price: p.price, currency: p.currency })), ship, addr: ship === 'delivery' ? addr.trim() : undefined, places: ship === 'pickup' && placed().length ? placed().map(x => ({ seller: x.uid, branch: placeOf[x.uid] })) : undefined, comment: comment.trim() || undefined });
+        if (!Array.isArray(r.orders) || !r.orders.length) throw new Error('incomplete order receipt');
+        clearOrderIntent(pending);
+        if (window.HK_UID !== pending.uid) { sending = false; return; }
         done = r.orders; list.forEach(x => CART.delete(x.i)); comment = ''; step = 'cart'; cartSync();
         try { window.hkHaptic && hkHaptic('success'); } catch (_) {}
         window.dispatchEvent(new Event('hk-orders'));
       } catch (err) {
         toast(orderErr(err));
+        if (err.code === 'order_intent_conflict' && Array.isArray(err.data?.orders) && err.data.orders.length) {
+          // The previous checkout succeeded, but the current basket differs. Show its receipt,
+          // do not silently create a second order or delete the newly edited basket.
+          clearOrderIntent(pending);
+          if (window.HK_UID !== pending.uid) { sending = false; return; }
+          done = err.data.orders; step = 'cart';
+          window.dispatchEvent(new Event('hk-orders'));
+          SAVED.sync(true);
+        }
         if (err.code === 'price_changed') { step = 'cart'; SAVED.saw(list.filter(x => !SAVED.was(x.i)).map(x => [x.i, { price: x.p.price, currency: x.p.currency }])); }   // там видны прежняя и новая цена
         if (['product_unavailable', 'price_changed', 'out_of_stock', 'no_delivery', 'no_pickup', 'place_closed'].includes(err.code) && window.hkLoadMarket) await hkLoadMarket(true);
       }

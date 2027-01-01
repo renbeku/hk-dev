@@ -11,8 +11,10 @@ const APPTS = ['appts', 'done', 'cancelled', 'missed', 'app'], CARDS = ['patient
 
 /** Период запроса: дни включительно, не дальше сегодня. Прошлый период той же длины идёт сразу перед ним. */
 export function periodOf({ from, to }, today) {
-  to ??= today; from ??= addDays(to, -29);
-  if (!validDay(from) || !validDay(to) || from > to || to > today) throw new HttpError(400, 'bad_period');
+  to ??= today;
+  if (!validDay(to)) throw new HttpError(400, 'bad_period');
+  from ??= addDays(to, -29);
+  if (!validDay(from) || from > to || to > today) throw new HttpError(400, 'bad_period');
   const days = Math.round((Date.parse(to) - Date.parse(from)) / 864e5) + 1;
   if (days > MAX) throw new HttpError(400, 'bad_period');
   return { from, to, days, before: { from: addDays(from, -days), to: addDays(from, -1) } };

@@ -74,7 +74,13 @@ export default async function (el, { me, can, arg, alive, refreshCounts }) {
     } catch (e) { if (my === turn && alive()) draw($('#msgs', el), empty(errText(e))); }
   }
   async function fetchMsgs(my) {
-    const c = cur, last = c.msgs?.at(-1)?.seq || 0, d = await get(`/app/clinic/chat/${c.id}/messages${c.msgs ? '?after=' + last : ''}`);
+    const c = cur;
+    if (c.fetching) return c.fetching;
+    const run = fetchMsgsInner(c, my); c.fetching = run;
+    try { return await run; } finally { if (c.fetching === run) c.fetching = null; }
+  }
+  async function fetchMsgsInner(c, my) {
+    const last = c.msgs?.at(-1)?.seq || 0, d = await get(`/app/clinic/chat/${c.id}/messages?sync=true${c.msgs ? '&after=' + last : ''}`);
     const keys = await Crew.load(c.id, d.rev), again = c.keys && c.keys !== keys ? c.msgs.filter((m) => m.locked) : [];
     for (const m of [...d.messages, ...again]) await Crew.open(c.id, keys, m);
     if (my !== turn || !alive()) return;

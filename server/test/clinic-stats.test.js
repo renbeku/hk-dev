@@ -90,3 +90,10 @@ test('заказы по филиалам: самовывоз у своего ф�
   assert.equal(own.shared, false); assert.deepEqual(own.total, { orders: 1, ordersDone: 0, ordersCancelled: 0 }); assert.deepEqual(own.branches.map((b) => b.id), [north]);
   assert.equal(good(await c.get(`${A}/stats?branch=${main}`)).total.ordersCancelled, 1);
 });
+
+test('invalid end date without start rejects before date arithmetic for both stats routes', async () => {
+  for (const route of ['/stats', '/stats/goods']) {
+    bad(await X.clinic.c.get(A + route + '?to=2026-99-99'), 400, 'bad_period');
+    bad(await X.clinic.c.get(A + route + '?to=2026-02-30'), 400, 'bad_period');
+  }
+});

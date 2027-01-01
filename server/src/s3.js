@@ -10,6 +10,7 @@ import path from 'node:path';
 import https from 'node:https';
 import http from 'node:http';
 import { fileURLToPath } from 'node:url';
+import { pipeline } from 'node:stream/promises';
 
 const sha256 = (d) => crypto.createHash('sha256').update(d).digest('hex');
 const hmac = (k, d) => crypto.createHmac('sha256', k).update(d).digest();
@@ -56,18 +57,19 @@ function call(c, method, key, { query = {}, body = null, size = 0, hash, saveTo 
   return new Promise((resolve, reject) => {
     const req = (url.startsWith('https:') ? https : http).request(url, { method, headers: { ...headers, ...(body ? { 'content-length': size } : {}) }, timeout: 120000 }, (res) => {
       if (saveTo && res.statusCode === 200) {
-        const out = fs.createWriteStream(saveTo + '.part', { mode: 0o600 });
-        res.pipe(out);
-        out.on('finish', () => {
-          fs.renameSync(saveTo + '.part', saveTo);
-          // Дата файла — дата копии в S3: иначе скачанная старая копия выглядела бы на сервере свежей.
+        const part = saveTo + '.part-' + crypto.randomUUID();
+        // Pipeline rejects on interrupted HTTP responses or write errors and closes
+        // both streams. The existing destination is never replaced by a partial file.
+        pipeline(res, fs.createWriteStream(part, { mode: 0o600, flags: 'wx' })).then(() => {
           const t = Date.parse(res.headers['last-modified'] || '');
-          if (Number.isFinite(t)) fs.utimesSync(saveTo, new Date(t), new Date(t));
+          if (Number.isFinite(t)) fs.utimesSync(part, new Date(t), new Date(t));
+          fs.renameSync(part, saveTo);
           resolve('');
-        });
-        out.on('error', reject);
+        }).catch(e => { try { fs.rmSync(part, { force: true }); } catch {} reject(e); });
         return;
       }
+      res.on('error', reject);
+      res.on('aborted', () => reject(new Error('S3 response interrupted')));
       const chunks = [];
       res.on('data', (d) => chunks.push(d));
       res.on('end', () => {
@@ -79,7 +81,7 @@ function call(c, method, key, { query = {}, body = null, size = 0, hash, saveTo 
     });
     req.on('timeout', () => req.destroy(new Error('S3 не ответил за 2 минуты')));
     req.on('error', reject);
-    if (body) body.pipe(req); else req.end();
+    if (body) { body.on('error', e => req.destroy(e)); body.pipe(req); } else req.end();
   });
 }
 

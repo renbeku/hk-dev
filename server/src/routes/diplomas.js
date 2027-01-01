@@ -47,6 +47,8 @@ export default async function (app) {
     const t = sniff(req.body, 'diploma');
     if (!t || !(t.kind === 'image' || t.mime === 'application/pdf') || req.body.length > MAX_MB * 1024 * 1024) throw new HttpError(400, 'bad_media');
     return tx(db, async (q) => {
+      // Лимит относится ко всему аккаунту: параллельные загрузки сверяют число после общего замка.
+      await q.query('SELECT pg_advisory_xact_lock(hashtext($1))', ['diplomas:' + me.id]);
       if ((await q.query(`SELECT count(*)::int n FROM diplomas WHERE user_id = $1 AND status <> 'rejected'`, [me.id])).rows[0].n >= MAX_COUNT) throw new HttpError(400, 'too_many_diplomas');
       const d = (await q.query('INSERT INTO diplomas(user_id, title, place, year, mime, size, data) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id, title, place, year, mime, status, note, created_at',
         [me.id, title, place, year, t.mime, req.body.length, req.body])).rows[0];

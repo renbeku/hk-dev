@@ -23,6 +23,7 @@ data class Msg(
     val place: JsonObject? = null, val file: JsonObject? = null, val mediaId: String? = null, val seconds: Int = 0, val call: JsonObject? = null,
     val fwd: Boolean = false, val locked: String? = null, val status: Status = Status.SENT, val heart: Boolean = false, val heartPeer: Boolean = false, val heard: Boolean = false,
     val enc: String? = null, val local: ByteArray? = null,
+    val streamSeq: Long? = null, val messageReadAt: Instant? = null, val messageDeliveredAt: Instant? = null,
 ) {
     enum class Status { SENDING, WAITING, SENT }
     val name get() = file.text("name")
@@ -39,6 +40,7 @@ data class Room(
     val id: String, val peer: String, val msgs: List<Msg> = emptyList(), val loaded: Boolean = false, val kind: String = "care",
     val request: Boolean = false, val pending: Boolean = false, val blocked: Boolean = false, val canCall: Boolean = true, val callsFromPeer: Boolean = true,
     val online: Boolean = false, val seen: Instant? = null, val typing: String? = null, val readAt: Instant? = null, val deliveredAt: Instant? = null, val keyChanged: Boolean = false,
+    val cursor: String? = null, val pendingReads: Set<String> = emptySet(),
 ) {
     /** Пока собеседник не принял запрос, уходит только одно сообщение. */
     val oneSent get() = pending && msgs.any { it.me }
@@ -72,7 +74,7 @@ class Chats(private val api: Api, private val store: Store, private val e2ee: E2
 
     private suspend fun read(chat: String, peer: String, m: JsonElement): Msg {
         val base = Msg(m.text("id"), m.bool("me"), m.text("type"), instant(m.str("created_at")) ?: Instant.now(), seconds = m.int("duration") ?: 0, call = m.at("call") as? JsonObject,
-            fwd = m.bool("fwd"), mediaId = m.at("media").str("id") ?: m.str("media_id"), heard = m.str("listened_at") != null, enc = m.str("enc"))
+            fwd = m.bool("fwd"), mediaId = m.at("media").str("id") ?: m.str("media_id"), heard = m.str("listened_at") != null, enc = m.str("enc"), streamSeq = m.str("streamSeq")?.toLongOrNull(), messageReadAt = instant(m.str("read_at")), messageDeliveredAt = instant(m.str("delivered_at")))
         val enc = base.enc
         if (enc == null) return if (base.type == "call") base else shown(base, obj("body" to m.str("body"), "reply" to m.at("reply"), "location" to m.at("location"), "media" to m.at("media")))
         return try { shown(base, e2ee.open(chat, enc, peer, base.id).p) }
@@ -101,7 +103,10 @@ class Chats(private val api: Api, private val store: Store, private val e2ee: E2
         val was = _room.value ?: return@withLock; val id = was.id; val full = all || !was.loaded
         if (e2ee.state.value != E2ee.State.READY) e2ee.init()
         val last = was.msgs.lastOrNull { it.status == Msg.Status.SENT }?.at
-        val r = api.get("/app/chats/$id/messages" + if (full || last == null) "" else "?after=$last"); val peer = r.text("peerId")
+        val query = if (full) "" else if (was.cursor != null) "&cursor=${was.cursor}" else if (last == null) "" else "&after=$last"
+        val r = api.get("/app/chats/$id/messages?sync=true$query"); val peer = r.text("peerId")
+        val cursor = r.str("cursor"); val receipts = r.list("receipts").associateBy { it.text("id") }
+        val pendingReadIds = if (cursor != null) r.list("messages").filter { !it.bool("me") && it.str("read_at") == null }.map { it.text("id") }.toSet() else emptySet()
         var got = r.list("messages").map { read(id, peer, it) }
         // Прежние сообщения на новом телефоне открываются из резервной копии, если она есть.
         if (got.any { it.locked == "no_key" } && System.currentTimeMillis() - (histTried[id] ?: 0) > 60_000) {
@@ -116,13 +121,28 @@ class Chats(private val api: Api, private val store: Store, private val e2ee: E2
             val list = (kept + got).map { m ->
                 if (m.locked != null) e2ee.cached(m.id)?.let { return@map shown(m, it.p) }
                 m
-            }.map { it.copy(heart = hearts[it.id].bool("me"), heartPeer = hearts[it.id].bool("peer"), heard = it.heard || it.id in heard) }.sortedWith(compareBy({ it.status != Msg.Status.SENT }, { it.at }))
+            }.map { m ->
+                val receipt = receipts[m.id]
+                m.copy(heart = hearts[m.id].bool("me"), heartPeer = hearts[m.id].bool("peer"), heard = m.heard || m.id in heard,
+                    messageReadAt = if (receipt == null) m.messageReadAt else instant(receipt.str("read_at")),
+                    messageDeliveredAt = if (receipt == null) m.messageDeliveredAt else instant(receipt.str("delivered_at")))
+            }.sortedWith(compareBy({ it.status != Msg.Status.SENT }, { if (cursor != null) it.streamSeq ?: Long.MAX_VALUE else 0L }, { it.at }))
             now.copy(peer = peer, msgs = list, loaded = true, kind = r.str("kind") ?: "care", request = r.bool("request"), pending = r.bool("pending"), blocked = r.bool("blocked"),
                 canCall = r.str("canCall") != "false", callsFromPeer = r.str("callsFromPeer") != "false", online = r.bool("peerOnline"), seen = instant(r.str("peerLastSeen")),
-                typing = if (r.bool("peerTyping")) r.str("peerTypingKind") ?: "text" else null, readAt = instant(r.str("peerReadAt")), deliveredAt = instant(r.str("peerDeliveredAt")))
+                typing = if (r.bool("peerTyping")) r.str("peerTypingKind") ?: "text" else null, readAt = instant(r.str("peerReadAt")), deliveredAt = instant(r.str("peerDeliveredAt")), cursor = cursor, pendingReads = if (cursor == null) emptySet() else now.pendingReads + pendingReadIds)
         }
         if (full) { restoreBox(id); checkKey() }
-        if (got.any { !it.me } || full) runCatching { api.post("/app/chats/$id/read") }
+        if (cursor == null) {
+            if (_room.value?.id == id && (got.any { !it.me } || full)) runCatching { api.post("/app/chats/$id/read") }
+        } else {
+            while (true) {
+                val current = _room.value ?: break
+                if (current.id != id || current.pendingReads.isEmpty()) break
+                val ids = current.pendingReads.take(300)
+                if (runCatching { api.post("/app/chats/$id/read", obj("ids" to ids)) }.isFailure) break
+                _room.update { room -> if (room?.id == id) room.copy(pendingReads = room.pendingReads - ids.toSet()) else room }
+            }
+        }
     }
 
     /** Ключ собеседника сменился: отправка остановлена, пока человек не подтвердит новый. */

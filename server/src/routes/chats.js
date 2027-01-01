@@ -19,7 +19,7 @@ const INLINE = new Set(['image', 'video', 'audio']);
 const MEDIA_FOR = { photo: ['image'], video: ['video'], voice: ['audio', 'video'], doc: ['document', 'image', 'video', 'audio'] };
 
 const PEER = (me) => `CASE WHEN c.starter_id = ${me} THEN c.pro_id ELSE c.starter_id END`;
-const MSG_COLS = `m.id, m.sender_id, m.type, m.body, m.reply, m.location, m.duration, m.call, m.forwarded, m.created_at, m.read_at, m.listened_at, m.enc,
+const MSG_COLS = `m.id, m.sender_id, m.type, m.body, m.reply, m.location, m.duration, m.call, m.forwarded, m.created_at, m.read_at, m.delivered_at, m.listened_at, m.enc, m.stream_seq,
   md.id AS media_id, md.kind AS media_kind, md.name AS media_name, md.size AS media_size, md.enc AS media_enc`;
 // Кто в учреждении ответил на звонок: видит только само учреждение ($3: кто читает). Пусто: ответили через общий вход.
 // Кто из учреждения звонил: так же, только для него самого.
@@ -91,7 +91,7 @@ export default async function (app) {
   }
   const msgOut = (m, me) => ({
     id: m.id, me: m.sender_id === me, type: m.type, body: m.body, reply: m.reply, location: m.location, duration: m.duration, call: m.call || null, ...(m.answered_by != null ? { answeredBy: m.answered_by } : {}), ...(m.called_by != null ? { calledBy: m.called_by } : {}), fwd: !!m.forwarded,
-    created_at: m.created_at, read_at: m.read_at, listened_at: m.listened_at || null, enc: m.enc || null,
+    created_at: m.created_at, streamSeq: m.stream_seq, read_at: m.read_at, delivered_at: m.delivered_at || m.read_at || null, listened_at: m.listened_at || null, enc: m.enc || null,
     media: m.media_id ? { id: m.media_id, kind: m.media_kind, name: m.media_name, size: m.media_size, enc: !!m.media_enc } : null,
   });
 
@@ -126,11 +126,11 @@ export default async function (app) {
               EXISTS (SELECT 1 FROM user_blocks b WHERE b.blocker_id = $1 AND b.blocked_id = u.id) AS i_blocked,
               ${AVATAR_URL('u')} AS peer_avatar,
               (SELECT count(*)::int FROM chat_messages x WHERE x.chat_id = c.id AND x.sender_id <> $1 AND x.read_at IS NULL) AS unread,
-              lm.id AS last_id, lm.sender_id AS last_sender, lm.type AS last_type, lm.body AS last_body, lm.enc AS last_enc, lm.created_at AS last_created, lm.read_at AS last_read, lm.delivered_at AS last_delivered
+              lm.id AS last_id, lm.sender_id AS last_sender, lm.type AS last_type, lm.body AS last_body, lm.enc AS last_enc, lm.created_at AS last_created, lm.stream_seq AS last_seq, lm.read_at AS last_read, lm.delivered_at AS last_delivered
          FROM chats c
          JOIN users u ON u.id = ${PEER('$1')}
          LEFT JOIN profiles p ON p.user_id = u.id
-         LEFT JOIN LATERAL (SELECT * FROM chat_messages x WHERE x.chat_id = c.id ORDER BY x.created_at DESC LIMIT 1) lm ON true
+         LEFT JOIN LATERAL (SELECT * FROM chat_messages x WHERE x.chat_id = c.id ORDER BY x.stream_seq DESC LIMIT 1) lm ON true
         WHERE $1 IN (c.starter_id, c.pro_id) AND lm.id IS NOT NULL AND NOT (c.kind = 'peer' AND c.declined_at IS NOT NULL AND c.pro_id = $1)
         ORDER BY c.last_at DESC LIMIT 300`, [me])).rows;
     return rows.map((r) => ({
@@ -139,7 +139,7 @@ export default async function (app) {
       request: r.hidden && r.i_am_pro, pending: r.hidden && !r.i_am_pro, blocked: r.i_blocked,
       peer: { id: r.peer_id, name: r.peer_name || (r.hidden && r.peer_nick ? '@' + r.peer_nick : 'Пользователь'), hidden: r.hidden, role: r.peer_role, nick: r.peer_nick || null, active: r.peer_active,
         avatar: r.peer_avatar || null, online: !!r.peer_online, lastSeen: r.peer_seen || null },
-      last: { id: r.last_id, me: r.last_sender === me, type: r.last_type, body: r.last_body.slice(0, 200), enc: r.last_enc || null, created_at: r.last_created, read_at: r.last_read, delivered_at: r.last_delivered || r.last_read || null },
+      last: { id: r.last_id, me: r.last_sender === me, type: r.last_type, body: r.last_body.slice(0, 200), enc: r.last_enc || null, created_at: r.last_created, streamSeq: r.last_seq, read_at: r.last_read, delivered_at: r.last_delivered || r.last_read || null },
     }));
   });
 
@@ -252,18 +252,29 @@ export default async function (app) {
   // Сообщения переписки: последние 300, или только новее after (для обновления открытого чата).
   app.get('/app/chats/:id/messages', {
     preHandler: auth(),
-    schema: { ...idParams, querystring: { type: 'object', properties: { after: { type: 'string', format: 'date-time' } } } },
+    schema: { ...idParams, querystring: { type: 'object', properties: { after: { type: 'string', format: 'date-time' }, sync: { type: 'boolean' }, cursor: { type: 'string', pattern: '^[0-9]{1,18}$' } } } },
   }, async (req) => {
     const me = req.auth.user.id;
     const c = await myChat(db, req.params.id, me);
     const peerId = c.starter_id === me ? c.pro_id : c.starter_id;
     const after = req.query.after ? new Date(req.query.after) : null;
     await markDelivered(me, c.id);
-    // Время в ответе — с точностью до миллисекунд, поэтому и с after сравниваем так же.
+    const cursor = req.query.cursor ?? null, sync = req.query.sync || cursor !== null;
+    // Cursor mode: snapshot latest page, except when there are older unread messages;
+    // then start at the earliest unread and allow subsequent pages to catch up without skipping.
     const rows = (await db.query(
-      `SELECT * FROM (SELECT ${MSG_COLS}, ${ANSWERED_BY} AS answered_by, ${CALLED_BY} AS called_by FROM chat_messages m LEFT JOIN chat_media md ON md.id = m.media_id
-         WHERE m.chat_id = $1 AND ($2::timestamptz IS NULL OR date_trunc('milliseconds', m.created_at) > $2) ORDER BY m.created_at DESC LIMIT 300) t ORDER BY created_at`,
-      [c.id, after, me])).rows;
+      `WITH unread AS (SELECT min(stream_seq) AS first FROM chat_messages WHERE chat_id = $1 AND sender_id <> $3 AND read_at IS NULL),
+            recent AS (SELECT stream_seq FROM chat_messages WHERE chat_id = $1 ORDER BY stream_seq DESC OFFSET 299 LIMIT 1),
+            catchup AS (SELECT CASE WHEN $5::boolean AND $4::bigint IS NULL AND (SELECT stream_seq FROM recent) > (SELECT first FROM unread) THEN (SELECT first FROM unread) END AS first)
+       SELECT * FROM (SELECT ${MSG_COLS}, ${ANSWERED_BY} AS answered_by, ${CALLED_BY} AS called_by FROM chat_messages m LEFT JOIN chat_media md ON md.id = m.media_id
+         WHERE m.chat_id = $1
+           AND ($4::bigint IS NULL OR m.stream_seq > $4)
+           AND ($5::boolean OR $2::timestamptz IS NULL OR date_trunc('milliseconds', m.created_at) > $2)
+           AND ((SELECT first FROM catchup) IS NULL OR m.stream_seq >= (SELECT first FROM catchup))
+         ORDER BY CASE WHEN $4::bigint IS NOT NULL OR (SELECT first FROM catchup) IS NOT NULL OR (NOT $5 AND $2::timestamptz IS NOT NULL) THEN m.stream_seq END ASC, m.stream_seq DESC LIMIT 300) t ORDER BY stream_seq`,
+      [c.id, after, me, cursor, sync])).rows;
+    const nextCursor = rows.at(-1)?.stream_seq ?? cursor ?? '0';
+    const receipts = sync ? (await db.query(`SELECT id, read_at, delivered_at FROM chat_messages WHERE chat_id = $1 AND sender_id = $2 ORDER BY stream_seq DESC LIMIT 300`, [c.id, me])).rows : undefined;
     // Когда собеседник последний раз прочитал мои сообщения: для отметки «Прочитано».
     const st = (await db.query(`SELECT max(m.read_at) AS rd, max(m.delivered_at) AS dl, (SELECT ${ONLINE('u')} FROM users u WHERE u.id = $3) AS online,
         (SELECT last_seen_at FROM users WHERE id = $3) AS last_seen FROM chat_messages m WHERE m.chat_id = $1 AND m.sender_id = $2`, [c.id, me, peerId])).rows[0];
@@ -273,7 +284,7 @@ export default async function (app) {
     // canCall — мне можно звонить собеседнику; callsFromPeer — я принимаю звонки от него (выключатель «Звонки» в меню переписки).
     const canCall = !hidden && !(await callsOff(db, c, me)) && !(await blockedBetween(db, me, peerId)) && (await db.query('SELECT 1 FROM users WHERE id = $1 AND is_open', [peerId])).rowCount > 0;
     const callsFromPeer = !(await db.query('SELECT 1 FROM call_mutes WHERE user_id = $1 AND muted_id = $2', [me, peerId])).rows[0];
-    return { id: c.id, peerId, canCall, callsFromPeer, iAmPro: c.pro_id === me && c.kind !== 'peer', kind: c.kind, request: hidden && c.pro_id === me, pending: hidden && c.starter_id === me, blocked: iBlocked, peerReadAt: st.rd, peerDeliveredAt: st.dl || st.rd, peerOnline: !!st.online, peerLastSeen: st.last_seen, peerTyping: isTyping(c.id, peerId), peerTypingKind: typingKind(c.id, peerId), listened: await listened(c.id, me), messages: rows.map((m) => msgOut(m, me)), hearts: await hearts(db, c.id, me) };
+    return { id: c.id, peerId, ...(sync ? { cursor: nextCursor, receipts } : {}), canCall, callsFromPeer, iAmPro: c.pro_id === me && c.kind !== 'peer', kind: c.kind, request: hidden && c.pro_id === me, pending: hidden && c.starter_id === me, blocked: iBlocked, peerReadAt: st.rd, peerDeliveredAt: st.dl || st.rd, peerOnline: !!st.online, peerLastSeen: st.last_seen, peerTyping: isTyping(c.id, peerId), peerTypingKind: typingKind(c.id, peerId), listened: await listened(c.id, me), messages: rows.map((m) => msgOut(m, me)), hearts: await hearts(db, c.id, me) };
   });
 
   // Отправка сообщения. Врач или медцентр отвечает, если ему доступна возможность «Переписка с пациентами».
@@ -482,11 +493,15 @@ export default async function (app) {
   });
   const stopTyping = (chatId, userId) => typing.delete(chatId + ':' + userId);
 
-  // Прочитано: все сообщения собеседника в этой переписке.
+  // Новые клиенты подтверждают только сообщения, которые действительно получили; без ids — старый клиент.
   app.post('/app/chats/:id/read', { preHandler: auth(), schema: idParams }, async (req) => {
     const me = req.auth.user.id;
     const c = await myChat(db, req.params.id, me);
-    const r = await db.query('UPDATE chat_messages SET read_at = now(), delivered_at = coalesce(delivered_at, now()) WHERE chat_id = $1 AND sender_id <> $2 AND read_at IS NULL', [c.id, me]);
+    const b = req.body;
+    if (b !== undefined && (!b || typeof b !== 'object' || Array.isArray(b) || Object.keys(b).some(k => k !== 'ids'))) throw new HttpError(400, 'bad_request');
+    const ids = b?.ids;
+    if (ids !== undefined && (!Array.isArray(ids) || ids.length > 300 || ids.some(id => typeof id !== 'string' || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id)))) throw new HttpError(400, 'bad_request');
+    const r = await db.query('UPDATE chat_messages SET read_at = now(), delivered_at = coalesce(delivered_at, now()) WHERE chat_id = $1 AND sender_id <> $2 AND read_at IS NULL AND ($3::uuid[] IS NULL OR id = ANY($3))', [c.id, me, ids ?? null]);
     return { ok: true, read: r.rowCount };
   });
 }

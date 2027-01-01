@@ -84,7 +84,7 @@ export default async function (app) {
     return { ...about(p), startedOn: p.startedOn, endedOn: p.endedOn, currency: g.currency, month: monthOf(g.today), first: shift(monthOf(g.today), -BACK), today: g.today,
       branches: [...open.filter((b) => mine.includes(b.id)), ...open.filter((b) => !mine.includes(b.id))].map((b) => b.id), rates: rateNow(rates, g.today), sums: sums(valid(pay), ''),
       log: rates.map((r) => ({ id: r.id, branchId: r.branch_id, from: r.from, amount: r.amount, currency: r.currency, who: r.member_name, ts: r.created_at })).reverse(),
-      entries: pay.map((e) => ({ id: e.id, kind: e.kind, branchId: e.branch_id, month: e.month, amount: e.amount, currency: e.currency, note: e.note, who: e.member_name, ts: e.created_at, reversed: e.reversed, reverses: e.reverses })).reverse() };
+      entries: pay.map((e) => ({ id: e.id, kind: e.kind, branchId: e.branch_id, month: e.month, amount: e.amount, currency: e.currency, note: e.note, who: e.member_name, ts: e.created_at, reversed: e.reversed, reverses: e.reverses, ...(e.op && e.member_id === who(req).id ? { op: e.op } : {}) })).reverse() };
   });
 
   const place = (g, b) => { const x = g.branches.get(b); if (!x || (g.all && !g.all.includes(b))) throw new HttpError(404, 'branch_not_found'); return x; };

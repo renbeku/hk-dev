@@ -72,3 +72,20 @@ test('мои документы зашифрованы: сервер храни�
   assert.equal(r2.name, ''); assert.deepEqual(r2.data, CT); assert.equal(r2.enc, env);
   assert.equal((await up(old.json.url, PDF, { 'x-hk-doc-enc': env }, 'PUT')).status, 404);   // уже зашифрован — не перезаписать
 });
+
+test('concurrent legacy and encrypted uploads share the 300-document limit', async () => {
+  const { c, id } = U.A;
+  const env = JSON.stringify({ v: 1, e: 'AAAA', w: 'BBBB', iv: 'CCCC', miv: 'DDDD', m: 'EEEE' });
+  const ct = Buffer.from('synthetic ciphertext');
+  // Synthetic seed only: reach 299 saved documents before submitting six normal uploads.
+  await db.query("DELETE FROM user_documents WHERE user_id=$1", [id]);
+  await db.query("INSERT INTO user_documents(user_id,kind,mime,name,size,data) SELECT $1,'file','application/pdf','synthetic.pdf',$2,$3 FROM generate_series(1,299)", [id, PDF.length, PDF]);
+  const all = await Promise.all(Array.from({ length: 6 }, (_, n) => n % 2
+    ? c.req('POST', '/api/app/me/documents?kind=file', ct, 'application/octet-stream', { 'x-hk-doc-enc': env })
+    : c.upload('/api/app/me/documents?name=synthetic.pdf', PDF)));
+  const count = (await db.query('SELECT count(*)::int n FROM user_documents WHERE user_id=$1', [id])).rows[0].n;
+  assert.equal(count, 300, JSON.stringify(all.map(r => [r.status, r.json?.error])));
+  assert.equal(all.filter(r => r.status === 200).length, 1);
+  assert.equal(all.filter(r => r.status === 400 && r.json.error === 'too_many_documents').length, 5);
+  assert.equal((await c.get('/api/app/me/documents')).json.items.length, 300);
+});

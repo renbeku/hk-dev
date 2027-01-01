@@ -230,3 +230,9 @@ test('график изменили: врачу одно уведомление 
   good(await C.owner.put(off, { off: true })); await pass(); await scheduleTick(app); assert.equal(await n(d1), a + 2, 'закрыт и так');
   good(await C.owner.post(off + '/reset')); await pass(); await scheduleTick(app); assert.equal(await n(d1), a + 3);
 });
+
+test('doctor-hours invalid calendar date returns 400, not a server error', async () => {
+  for (const from of ['2026-99-99','2026-02-30']) {
+    bad(await C.owner.get(`${A}/doctors/${d1}/hours?branch=${main}&from=${from}&days=1`), 400, 'bad_day');
+  }
+});

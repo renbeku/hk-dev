@@ -8,7 +8,7 @@
 import { audit, tx, HttpError, validateReason } from '../lib.js';
 import { requireConfirm } from '../guards.js';
 import { notify } from '../notify.js';
-import { addDays, localDay, localTime, TZ, zoneOf } from '../zone.js';
+import { addDays, localDay, localTime, TZ, zoneOf, validDay } from '../zone.js';
 import { ORG } from '../org.js';
 import { AVATAR_URL } from './app-avatar.js';
 import { sniff } from './hk-messages.js';
@@ -89,15 +89,20 @@ export default async function (app) {
     if (!Buffer.isBuffer(req.body)) throw new HttpError(400, 'bad_doc');
     const t = sniff(req.body, req.query.name || '');
     if (!t || !DOC_MIME.has(t.mime) || req.body.length > DOC_MAX) throw new HttpError(400, 'bad_doc');
-    // Неиспользованные загрузки старше суток удаляются; одновременно «висящих» — не больше 10.
-    await db.query(`DELETE FROM review_docs WHERE owner_id = $1 AND review_id IS NULL AND created_at < now() - interval '1 day'`, [me]);
-    const loose = (await db.query('SELECT count(*)::int AS n FROM review_docs WHERE owner_id = $1 AND review_id IS NULL', [me])).rows[0].n;
-    if (loose >= 10) throw new HttpError(429, 'too_many_docs');
-    const name = cleanName(req.query.name), id = randomUUID(), k = app.cfg.fileKey;
-    // С ключом HK_FILE_KEY файл и имя хранятся зашифрованными (утечка базы или копии их не раскроет).
-    await db.query('INSERT INTO review_docs(id, owner_id, name, mime, size, data, enc) VALUES($1,$2,$3,$4,$5,$6,$7)',
-      [id, me, k ? sealStr(k, name, 'review_doc_name|' + id) : name, t.mime, req.body.length, k ? sealBuf(k, req.body, 'review_doc|' + id) : req.body, k ? 1 : null]);
-    return { id, name, size: req.body.length, pdf: t.mime === 'application/pdf' };
+    // Неиспользованные загрузки старше суток удаляются; параллельные загрузки сверяют общий лимит под замком.
+    const result = await tx(db, async (q) => {
+      await q.query('SELECT pg_advisory_xact_lock(hashtext($1))', ['review-docs:' + me]);
+      await q.query(`DELETE FROM review_docs WHERE owner_id = $1 AND review_id IS NULL AND created_at < now() - interval '1 day'`, [me]);
+      const loose = (await q.query('SELECT count(*)::int AS n FROM review_docs WHERE owner_id = $1 AND review_id IS NULL', [me])).rows[0].n;
+      if (loose >= 10) return null;
+      const name = cleanName(req.query.name), id = randomUUID(), k = app.cfg.fileKey;
+      // С ключом HK_FILE_KEY файл и имя хранятся зашифрованными (утечка базы или копии их не раскроет).
+      await q.query('INSERT INTO review_docs(id, owner_id, name, mime, size, data, enc) VALUES($1,$2,$3,$4,$5,$6,$7)',
+        [id, me, k ? sealStr(k, name, 'review_doc_name|' + id) : name, t.mime, req.body.length, k ? sealBuf(k, req.body, 'review_doc|' + id) : req.body, k ? 1 : null]);
+      return { id, name, size: req.body.length, pdf: t.mime === 'application/pdf' };
+    });
+    if (!result) throw new HttpError(429, 'too_many_docs');
+    return result;
   });
 
   app.post('/app/reviews', {
@@ -150,11 +155,24 @@ export default async function (app) {
 
   // Опубликованные отзывы о враче, медцентре или продавце (для вкладки «Отзывы»). Автор — имя без фамилии и фото профиля
   // (фото отдаётся только вошедшим в приложение; на открытой странице /ник вместо него первая буква).
-  app.get('/public/profiles/:id/reviews', { schema: { params: idParams } }, async (req) =>
-    (await db.query(`SELECT r.id, r.rating, r.body, r.created_at, CASE WHEN r.offline THEN 'visit' WHEN r.order_id IS NOT NULL THEN 'order' WHEN r.appointment_id IS NOT NULL THEN 'appointment' ELSE 'other' END AS kind,
+  app.get('/public/profiles/:id/reviews', { schema: { params: idParams, querystring: { type: 'object', properties: { paged: { type: 'boolean' }, limit: { type: 'integer', minimum: 1, maximum: 100 }, cursor: { type: 'string', maxLength: 80, pattern: '^[0-9T:.Z-]+\\|[0-9a-fA-F-]{36}$' } } } } }, async (req) => {
+    const paged = req.query.paged === true, limit = paged ? req.query.limit || 100 : 100;
+    const [at, id] = paged && req.query.cursor ? req.query.cursor.split('|') : [null, null];
+    if (at && (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3,6}Z$/.test(at) || !validDay(at.slice(0, 10)) || !Number.isFinite(Date.parse(at)) || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id))) throw new HttpError(400, 'bad_request');
+    const rows = (await db.query(`SELECT r.id, r.rating, r.body, r.created_at, to_char(r.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS at_cursor,
+        CASE WHEN r.offline THEN 'visit' WHEN r.order_id IS NOT NULL THEN 'order' WHEN r.appointment_id IS NOT NULL THEN 'appointment' ELSE 'other' END AS kind,
         u.display_name AS author, CASE WHEN u.status = 'active' THEN ${AVATAR_URL('u')} END AS photo FROM reviews r LEFT JOIN users u ON u.id = r.author_id
-       WHERE r.profile_id = $1 AND r.status = 'published' ORDER BY r.created_at DESC LIMIT 100`, [req.params.id])).rows
-      .map(({ author, ...r }) => ({ ...r, author: shortName(author) })));
+       WHERE r.profile_id = $1 AND r.status = 'published' AND ($2::timestamptz IS NULL OR (r.created_at, r.id) < ($2::timestamptz, $3::uuid)) ORDER BY r.created_at DESC, r.id DESC LIMIT $4`, [req.params.id, at, id, paged ? limit + 1 : limit])).rows;
+    const items = rows.slice(0, limit).map(({ author, at_cursor, ...r }) => ({ ...r, author: shortName(author) }));
+    if (!paged) return items;  // старые выпуски продолжают получать массив
+    // Итоговые числа нужны по ВСЕМ опубликованным отзывам, а не только по этой порции.
+    const a = (await db.query(`SELECT count(*)::int AS total, coalesce(round(avg(rating)::numeric, 1)::float8, 0) AS rating,
+      count(*) FILTER (WHERE rating = 1)::int AS r1, count(*) FILTER (WHERE rating = 2)::int AS r2,
+      count(*) FILTER (WHERE rating = 3)::int AS r3, count(*) FILTER (WHERE rating = 4)::int AS r4, count(*) FILTER (WHERE rating = 5)::int AS r5
+      FROM reviews WHERE profile_id = $1 AND status = 'published'`, [req.params.id])).rows[0];
+    const last = rows[limit - 1];
+    return { items, next: rows.length > limit ? `${last.at_cursor}|${last.id}` : null, total: a.total, rating: a.rating, counts: [a.r1, a.r2, a.r3, a.r4, a.r5] };
+  });
 
   // ---- Панель ----
   app.get('/panel/reviews', { preHandler: mod(), schema: { querystring: { type: 'object', properties: { status: { enum: ['pending', 'published', 'rejected'] } } } } }, async (req) =>

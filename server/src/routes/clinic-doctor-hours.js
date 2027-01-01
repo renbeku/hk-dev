@@ -48,8 +48,9 @@ export default async function (app) {
     FROM clinic_staff x JOIN users u ON u.id = x.doctor_id LEFT JOIN profiles p ON p.user_id = u.id WHERE x.clinic_id = $1 ORDER BY u.display_name, u.id`, [cid(req), viewScope(req)])).rows.filter((d) => seesDoctor(req, d.id)));
 
   app.get('/doctors/:id/hours', staff({ schema: { params: one, querystring: obj({ branch: uuid, from: DAY, days: int(1, 62) }, ['branch']) } }), async (req) => {
-    const d = await doctorOf(db, req), br = await place(db, req, req.query.branch), today = localDay(new Date(), br.tz), from = req.query.from || today, to = addDays(from, (req.query.days || 35) - 1);
+    const d = await doctorOf(db, req), br = await place(db, req, req.query.branch), today = localDay(new Date(), br.tz), from = req.query.from || today;
     if (!validDay(from)) throw new HttpError(400, 'bad_day');
+    const to = addDays(from, (req.query.days || 35) - 1);
     const [h, own, clinic, all, marks, away, appts] = [
       (await db.query('SELECT * FROM clinic_doctor_hours WHERE clinic_id = $1 AND doctor_id = $2 AND branch_id = $3', [cid(req), d.id, br.id])).rows[0], await rulesOf(db, d.id), await branchHours(db, br, from, to), await taken(db, cid(req), from, to),
       new Set((await db.query(`SELECT to_char(day, 'YYYY-MM-DD') AS day FROM clinic_doctor_days WHERE clinic_id = $1 AND doctor_id = $2 AND branch_id = $3 AND day BETWEEN $4 AND $5`, [cid(req), d.id, br.id, from, to])).rows.map((r) => r.day)),

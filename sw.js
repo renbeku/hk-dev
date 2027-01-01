@@ -1,6 +1,6 @@
 /* HealKap — сервис-воркер: работает офлайн, но код всегда берёт свежим из сети */
 const SHELL = 'hk-shell-v424', RUNTIME = 'hk-runtime-v3';
-const FILES = ['./', 'index.html', 'style.css', 'liquid.css', 'figma.css', 'responsive.css', 'crop.css', 'i18n-run.js', 'boot.js', 'phonecc.js', 'crop.js', 'app.js', 'e2ee.js', 'messenger.js', 'cabinet.js', 'mypage.js', 'sheets.js', 'schedule.js', 'notifs.js', 'seller.js', 'posts.js', 'subs.js', 'coins.js', 'legal.js', 'readonly.js', 'auth.js', 'liquid.js', 'pwa.js', 'blur.js', 'maint.js', 'haptics.js', 'callsound.js', 'tapguard.js', 'slide.js',
+const FILES = ['./', 'index.html', 'style.css', 'liquid.css', 'figma.css', 'responsive.css', 'crop.css', 'i18n-run.js', 'i18n-en.js', 'boot.js', 'phonecc.js', 'crop.js', 'app.js', 'e2ee.js', 'messenger.js', 'cabinet.js', 'mypage.js', 'sheets.js', 'schedule.js', 'notifs.js', 'seller.js', 'posts.js', 'subs.js', 'coins.js', 'legal.js', 'readonly.js', 'auth.js', 'liquid.js', 'pwa.js', 'blur.js', 'maint.js', 'haptics.js', 'callsound.js', 'tapguard.js', 'slide.js',
   'assets/healkap.webmanifest', 'assets/icons/heart-192.png', 'assets/icons/heart-512.png', 'assets/icons/logo.svg', 'assets/icons/heart-live.webp', 'assets/icons/heart-line.webp'];
 
 self.addEventListener('install', e => {
@@ -70,6 +70,11 @@ self.addEventListener('push', e => {
 /* Открыли переписку — её уведомления больше не нужны. */
 self.addEventListener('message', e => {
   const m = e.data || {};
+  // On the first visit, the selected dictionary may have loaded before this worker
+  // took control. Cache it explicitly; avoid pulling all 25 languages onto the phone.
+  if (m.type === 'hk-cache-lang' && /^(af|ar|az|be|bg|cs|de|el|en|es|fr|he|hy|it|ka|kk|nl|pl|pt|ro|sq|sr|tr|uk|uz)$/.test(m.lang || '')) {
+    e.waitUntil(caches.open(SHELL).then(c => c.add('i18n-' + m.lang + '.js')).catch(() => {}));
+  }
   if (m.type === 'hk-clear' && /^(chat-hk|system)$/.test(m.tag || ''))
     e.waitUntil(self.registration.getNotifications({ tag: m.tag }).then(list => list.forEach(n => n.close())));
   if (m.type === 'hk-clear' && /^chat:[0-9a-f-]{36}$/.test(m.open || ''))
