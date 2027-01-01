@@ -11,7 +11,8 @@ import { photoUrl } from './clinic-photos.js';
 
 const uuid = { type: 'string', format: 'uuid' };
 const obj = (properties, required = []) => ({ type: 'object', additionalProperties: false, required, properties });
-const line = (max, min = 0) => ({ type: 'string', minLength: min, maxLength: max, pattern: '^[^<>{}\\[\\]\\\\]*$' });
+// Required names/positions must still contain two characters after trimming.
+const line = (max, min = 0) => ({ type: 'string', minLength: min, maxLength: max, ...(min === 2 ? { allOf: [{ type: 'string', pattern: '\\S[\\s\\S]*\\S' }] } : {}), pattern: '^[^<>{}\\[\\]\\\\]*$' });
 const ids = { type: 'array', maxItems: 50, uniqueItems: true, items: uuid }, empty = { type: 'string', maxLength: 0 };
 const day = { anyOf: [{ type: 'string', format: 'date' }, { type: 'null' }] };
 const BODY = { name: line(120, 2), position: line(80, 2), branchIds: { ...ids, minItems: 1 }, departmentIds: ids, phone: { anyOf: [{ type: 'string', pattern: PHONE_PATTERN }, empty] }, email: { anyOf: [{ type: 'string', format: 'email', maxLength: 120 }, empty] }, startedOn: day };

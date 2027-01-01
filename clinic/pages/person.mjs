@@ -10,7 +10,7 @@ const U = '/app/clinic/people', PAY = '/app/clinic/pay';
 const KIND = { accrual: tr('Оклад'), bonus: tr('Премия'), deduction: tr('Удержание'), payout: tr('Выплата'), reversal: tr('Отмена записи') };
 const SUM = '[0-9  ]{1,14}([.,][0-9]{1,2})?', cents = (s) => Math.round(Number(s.replace(/\s/g, '').replace(',', '.')) * 100);
 
-export default async function (el, { arg, can, go, alive }) {
+export default async function (el, { arg, can, go, alive, me }) {
   draw(el, loading);
   const branches = await getBranches(); let p = null, pay = null, key = arg.person;
   const back = () => go('staff', { tab: arg.tab || 'list', month: arg.month });
@@ -56,13 +56,26 @@ export default async function (el, { arg, can, go, alive }) {
       onClick: (b, close, d) => run(b, async () => { const f = $('form', d); if (!f.reportValidity()) return; const v = Object.fromEntries(new FormData(f)); const r = await post(PAY + '/rates', { key, branchId: v.branchId, amount: cents(v.amount), from: v.from }); close(); await done(tr('Оклад сохранён'), r.key); }) });
     $('form', dlg).addEventListener('change', (e) => { if (e.target.name === 'branchId') $('[name=amount]', dlg).value = text(e.target.value); });
   }
-  function entryForm(kind) {
-    const op = crypto.randomUUID(), owed = pay.sums.filter((s) => s.left > 0), cur = [...new Set([...(kind === 'payout' ? owed.map((s) => s.currency) : []), pay.currency, ...pay.sums.map((s) => s.currency)])], left = (c) => (kind === 'payout' && owed.find((s) => s.currency === c)?.left / 100) || '', last = pay.entries.find((e) => e.kind === 'accrual' && !e.reversed);
+  // Только случайный номер незавершённой операции, без суммы/примечания. Ключ отделён по сотруднику и человеку.
+  const pendingOps = new Map();
+  const opKey = () => 'hk_clinic_pay_op:' + me.member.id + ':' + (p.doctorId || p.memberId || p.key);
+  const pending = (k) => { try { return localStorage.getItem(k) || pendingOps.get(k) || null; } catch (_) { return pendingOps.get(k) || null; } };
+  const remember = (k, op) => { pendingOps.set(k, op); try { localStorage.setItem(k, op); } catch (_) {} };
+  const forget = (k, op) => { if (pending(k) !== op) return; pendingOps.delete(k); try { localStorage.removeItem(k); } catch (_) {} };
+  async function entryForm(kind) {
+    const storage = opKey(), old = pending(storage);
+    // Если ответ потерялся, сначала сверяем журнал. Уже записанное действие не создаём снова.
+    if (old) {
+      const fresh = await get(`${PAY}/person/${key}`);
+      if (!alive()) return;
+      if (fresh.entries.some((e) => e.op === old)) { forget(storage, old); await done(tr('Записано')); return; }
+    }
+    const op = old || crypto.randomUUID(), owed = pay.sums.filter((s) => s.left > 0), cur = [...new Set([...(kind === 'payout' ? owed.map((s) => s.currency) : []), pay.currency, ...pay.sums.map((s) => s.currency)])], left = (c) => (kind === 'payout' && owed.find((s) => s.currency === c)?.left / 100) || '', last = pay.entries.find((e) => e.kind === 'accrual' && !e.reversed);
     const dlg = dialog({ payout: tr('Записать выплату'), bonus: tr('Премия'), deduction: tr('Удержание') }[kind], html`${branchField(last?.branchId || pay.rates[0]?.branchId || pay.branches[0])}
       <label><span>За какой месяц</span>${monthSelect(months(pay.first, pay.month), last && last.month >= pay.first ? last.month : pay.month)}</label>${cur.length > 1 && html`<label>Валюта<select name="currency">${cur.map((c) => html`<option value="${c}">${c}</option>`)}</select></label>`}
       ${amountField(tr`Сумма, ${money(0, cur[0]).replace(/^0 /, '')}`, String(left(cur[0])))}<label>Примечание<input name="note" maxlength="300" placeholder="${kind === 'payout' ? tr('Например: наличными') : tr('Например: за что')}"></label>
       ${kind === 'payout' && html`<p class="muted small">Деньги программа не переводит, она только записывает, что вы их выплатили. Аванс можно записать и до начисления.</p>`}${buttons(tr('Записать'))}`, {
-      onClick: (b, close, d) => run(b, async () => { const f = $('form', d); if (!f.reportValidity()) return; const v = Object.fromEntries(new FormData(f)), amount = cents(v.amount); if (!amount) return toast(tr('Введите сумму больше нуля')); const r = await post(PAY + '/entries', { op, key, branchId: v.branchId, kind, month: v.month, amount, ...(v.currency ? { currency: v.currency } : {}), note: v.note.trim() }); close(); await done(tr('Записано'), r.key); }) });
+      onClick: (b, close, d) => run(b, async () => { const f = $('form', d); if (!f.reportValidity()) return; const v = Object.fromEntries(new FormData(f)), amount = cents(v.amount); if (!amount) return toast(tr('Введите сумму больше нуля')); remember(storage, op); try { const r = await post(PAY + '/entries', { op, key, branchId: v.branchId, kind, month: v.month, amount, ...(v.currency ? { currency: v.currency } : {}), note: v.note.trim() }); forget(storage, op); close(); await done(tr('Записано'), r.key); } catch (e) { if (e.code === 'pay_changed') { const fresh = await get(`${PAY}/person/${key}`); if (fresh.entries.some((x) => x.op === op)) forget(storage, op); close(); await load(); } throw e; } }) });
     $('form', dlg).addEventListener('change', (e) => { if (e.target.name === 'currency') { const i = $('[name=amount]', dlg); i.value = left(e.target.value); i.previousSibling.textContent = tr`Сумма, ${money(0, e.target.value).replace(/^0 /, '')}`; } });
   }
   function undo(id) {
@@ -71,7 +84,7 @@ export default async function (el, { arg, can, go, alive }) {
       onClick: (b, close, d) => run(b, async () => { if (!$('form', d).reportValidity()) return; await post(`${PAY}/entries/${id}/reverse`, { reason: $('[name=reason]', d).value.trim() }); close(); await done(tr('Запись отменена')); }) });
   }
   const act = {
-    back, rate: rateForm, payout: () => entryForm('payout'), bonus: () => entryForm('bonus'), deduction: () => entryForm('deduction'), member: () => go('staff', p.memberId), doctor: () => go('doctors', { doctor: p.doctorId }),
+    back, rate: rateForm, payout: () => run(null, () => entryForm('payout')), bonus: () => run(null, () => entryForm('bonus')), deduction: () => run(null, () => entryForm('deduction')), member: () => go('staff', p.memberId), doctor: () => go('doctors', { doctor: p.doctorId }),
     edit: () => run(null, async () => { const { departments } = has('doctors') ? await get('/app/clinic/departments') : { departments: [] }; personForm({ branches, depts: departments, done }, p); }),
     dismiss: () => dialog(tr('Уволить?'), html`<p class="muted">Карточка уйдёт в архив, начисления останутся. Оклад считается по последний рабочий день.</p><label>Последний рабочий день<input type="date" name="day" value="${localDay()}" max="${localDay()}" min="${p.startedOn || ''}" required></label><div class="actions"><button type="button" class="btn" data-k="close">Назад</button><button type="button" class="btn danger" data-k="ok">Уволить</button></div>`, {
       onClick: (b, close, d) => run(b, async () => { if (!$('form', d).reportValidity()) return; await post(`${U}/${p.key.slice(2)}/dismiss`, { day: $('[name=day]', d).value }); close(); await done(tr('Человек уволен')); }) }),

@@ -72,6 +72,7 @@ export default async function (app) {
     const b = await branch(q, req, req.params.id);
     if (b.main) throw new HttpError(409, 'main_branch');
     if (b.doctors) throw new HttpError(409, 'branch_in_use');
+    if ((await q.query(`SELECT 1 FROM appointments WHERE clinic_id = $1 AND branch_id = $2 AND status IN ${ACTIVE_SQL} AND starts_at + make_interval(mins => minutes) > now() LIMIT 1`, [cid(req), b.id])).rowCount) throw new HttpError(409, 'branch_has_appointments');
     // Сотрудник только этого филиала иначе остался бы с пустым списком, то есть с доступом ко всем.
     if ((await q.query(`SELECT 1 FROM clinic_members m WHERE m.clinic_id = $1 AND m.status <> 'dismissed' AND $2 = ANY(m.branch_ids) AND NOT ${TEMP_OVER} LIMIT 1`, [cid(req), b.id])).rowCount) throw new HttpError(409, 'branch_has_staff');
     // Человек без входа тоже числится в филиале, даже если он там не один: иначе он остался бы в закрытом.

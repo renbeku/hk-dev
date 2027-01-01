@@ -167,7 +167,7 @@ export default async function (app) {
   // Профиль так, как его видят участники (для владельца — даже если страница ещё не опубликована).
   app.get('/accounts/:id/card', { preHandler: owner(), schema: { params: idParams } }, async (req) => {
     const u = (await db.query(
-      `SELECT u.id, u.role, ${ORG('u')} AS org, u.status, u.display_name AS name, u.city, u.created_at, u.login, u.last_seen_at, u.phone_mask, u.email_mask, u.email_owner_enc, (SELECT rr.data->>'email' FROM registration_requests rr WHERE rr.user_id = u.id) AS reg_email, u.birth, u.sex, ${OPENING}, p.kind, p.nick, p.published, p.verified, p.celebrity, coalesce(p.specialty, '') AS specialty,
+      `SELECT u.id, u.role, ${ORG('u')} AS org, u.status, u.display_name AS name, u.city, u.created_at, u.login, u.last_seen_at, u.phone_mask, u.email_mask, u.email_owner_enc, (SELECT rr.data->>'email' FROM registration_requests rr WHERE rr.user_id = u.id) AS reg_email, to_char(u.birth, 'YYYY-MM-DD') AS birth, u.sex, ${OPENING}, p.kind, p.nick, p.published, p.verified, p.celebrity, coalesce(p.specialty, '') AS specialty,
               p.bio, p.experience_years, p.address, p.public_phone, p.hours, p.languages,
               CASE WHEN u.role IN ('doctor','clinic') THEN coalesce((SELECT plan_id FROM subscriptions s WHERE s.user_id = u.id AND s.effective_at <= now() ORDER BY s.effective_at DESC LIMIT 1), 'free') END AS plan,
               (SELECT round(avg(rating)::numeric, 1) FROM reviews r WHERE r.profile_id = u.id AND r.status = 'published') AS rating,
@@ -183,7 +183,7 @@ export default async function (app) {
     const sessions = (await db.query(
       `SELECT created_at, last_seen_at, ip, user_agent FROM sessions WHERE user_id = $1 AND kind = 'app' AND revoked_at IS NULL AND expires_at > now()
         ORDER BY last_seen_at DESC LIMIT 10`, [req.params.id])).rows;
-    return { ...rest, email, birth: birth ? new Date(birth).toISOString().slice(0, 10) : null, sessions, rating: rating ? Number(rating) : null };
+    return { ...rest, email, birth: birth || null, sessions, rating: rating ? Number(rating) : null };
   });
 
   // ============ Данные аккаунта: исправляет только владелец или админ с правом «accounts» ============
@@ -191,11 +191,11 @@ export default async function (app) {
   // Здесь владелец и админы с правом «accounts» меняют любые данные сразу: логин (ник), ФИО, дату рождения, пол, город, телефон, почту, фото (заменить, но не удалить).
   // Телефон и почта хранятся зашифрованными: в форме видна только маска (+374 99 *** *09). Пустое поле — «не менять».
   app.get('/accounts/:id/data', { preHandler: perm('accounts'), schema: { params: idParams } }, async (req) => {
-    const u = (await db.query(`SELECT u.id, u.role, u.login, u.display_name AS name, u.city, u.birth, u.sex, u.phone_hash IS NOT NULL AS has_phone, u.email_hash IS NOT NULL AS has_email, u.phone_mask, u.email_mask,
+    const u = (await db.query(`SELECT u.id, u.role, u.login, u.display_name AS name, u.city, to_char(u.birth, 'YYYY-MM-DD') AS birth, u.sex, u.phone_hash IS NOT NULL AS has_phone, u.email_hash IS NOT NULL AS has_email, u.phone_mask, u.email_mask,
         ${PANEL_PHOTO('u')} AS photo
       FROM users u WHERE u.id = $1 AND u.role IN ('patient','doctor','clinic')`, [req.params.id])).rows[0];
     if (!u) throw new HttpError(404, 'not_found');
-    return { ...u, birth: u.birth ? new Date(u.birth).toISOString().slice(0, 10) : null };
+    return u;
   });
   app.get('/accounts/:id/photo', { preHandler: perm('accounts'), config: { rateLimit: { max: 600, timeWindow: '1 minute' } }, schema: { params: idParams } }, async (req, reply) => {
     const m = (await db.query(`SELECT mime, data FROM profile_media WHERE profile_id = $1 AND kind = 'avatar' ORDER BY pos, created_at LIMIT 1`, [req.params.id])).rows[0]
@@ -222,9 +222,9 @@ export default async function (app) {
       if (!t || t.kind !== 'image' || t.mime === 'image/gif' || buf.length > 2 * 1024 * 1024) throw new HttpError(400, 'bad_media');
       img = { mime: t.mime, data: buf };
     }
-    if (b.birth) { const d = new Date(b.birth + 'T00:00:00Z'); if (isNaN(d) || d > new Date() || d.getUTCFullYear() < 1900) throw new HttpError(400, 'bad_birth'); }
+    if (b.birth) { const d = new Date(b.birth + 'T00:00:00Z'); if (!validDay(b.birth) || d > new Date() || d.getUTCFullYear() < 1900) throw new HttpError(400, 'bad_birth'); }
     return tx(db, async (q) => {
-      const u = (await q.query(`SELECT role, login, display_name, demo, city, birth, sex FROM users WHERE id = $1 AND role IN ('patient','doctor','clinic') FOR UPDATE`, [uid])).rows[0];
+      const u = (await q.query(`SELECT role, login, display_name, demo, city, to_char(birth, 'YYYY-MM-DD') AS birth, sex FROM users WHERE id = $1 AND role IN ('patient','doctor','clinic') FOR UPDATE`, [uid])).rows[0];
       if (!u) throw new HttpError(404, 'not_found');
       // По почте восстанавливают общий пароль медцентра: сменивший её админ мог бы войти вместо медцентра.
       if (b.email && u.role === 'clinic' && req.auth.user.role !== 'superadmin' && !req.auth.head) throw new HttpError(403, 'clinic_email_locked');
@@ -254,7 +254,7 @@ export default async function (app) {
       }
       if (!changed.length) throw new HttpError(400, 'nothing_to_change');
       await audit(q, { req, action: 'account.edit', targetType: 'user', targetId: uid, reason,
-        before: { login: u.login, name: u.display_name, city: u.city, birth: u.birth ? new Date(u.birth).toISOString().slice(0, 10) : null, sex: u.sex },
+        before: { login: u.login, name: u.display_name, city: u.city, birth: u.birth || null, sex: u.sex },
         after: { fields: changed, name: b.name, city: b.city, birth: b.birth, sex: b.sex } });
       await tryOpen(q, app, uid);   // HealKap вписал недостающее или поставил фото
       await notify(q, app, uid, { kind: 'profile_approved', title: 'Данные обновлены', body: 'Администрация HealKap обновила данные вашего профиля.', open: 'personal' });
@@ -490,25 +490,30 @@ export default async function (app) {
     const { rows } = await db.query(`SELECT DISTINCT ON (key) key, value FROM settings_history WHERE changed_at <= $1 ORDER BY key, changed_at DESC, id DESC`, [at]);
     return Object.fromEntries(rows.map((r) => [r.key, r.value]));
   }
+  // Откат одной строки безопасен только для независимых настроек из раздела экстренных действий.
+  // Например, валюта подписки без таблицы plan_prices сделала бы цену неверной; такие параметры меняются только своими операциями.
+  const ROLLBACK_KEYS = new Set(['theme', 'panel_bg', 'admin_panel_bg', 'panel_look', 'blur', 'dim', 'scrim', 'glint', 'row_speed', 'disabled_features', 'maintenance', 'platform']);
   async function rollbackDiff(at) {
     const then = await stateAt(at);
     const now = Object.fromEntries((await db.query('SELECT key, value FROM platform_settings')).rows.map((r) => [r.key, r.value]));
-    return Object.keys(then).filter((k) => JSON.stringify(then[k]) !== JSON.stringify(now[k])).map((k) => ({ key: k, from: now[k], to: then[k] }));
+    const all = Object.keys(then).filter((k) => JSON.stringify(then[k]) !== JSON.stringify(now[k]));
+    return { changes: all.filter((k) => ROLLBACK_KEYS.has(k)).map((k) => ({ key: k, from: now[k], to: then[k] })),
+      excluded: all.filter((k) => !ROLLBACK_KEYS.has(k)) };
   }
   const atSchema = { type: 'string', format: 'date-time' };
   app.get('/emergency/rollback/preview', { preHandler: owner(), schema: { querystring: { type: 'object', required: ['at'], properties: { at: atSchema } } } }, async (req) => {
     if (new Date(req.query.at) > new Date()) throw new HttpError(400, 'bad_request');
-    return { at: req.query.at, changes: await rollbackDiff(req.query.at) };
+    return { at: req.query.at, ...await rollbackDiff(req.query.at) };
   });
   app.post('/emergency/rollback', { preHandler: owner({ stepup: true, noCooldown: true }), schema: { body: { type: 'object', required: ['at', 'confirm', 'reason'], properties: { at: atSchema, confirm: { type: 'boolean' }, reason: str(500) } } } }, async (req) => {
     const reason = requireConfirm(req.body);
     if (new Date(req.body.at) > new Date()) throw new HttpError(400, 'bad_request');
-    const changes = await rollbackDiff(req.body.at);
-    if (!changes.length) return { ok: true, changed: 0 };
+    const { changes, excluded } = await rollbackDiff(req.body.at);
+    if (!changes.length) return { ok: true, changed: 0, excluded };
     return tx(db, async (q) => {
       for (const c of changes) await q.query('UPDATE platform_settings SET value = $2, updated_by = $3, updated_at = now() WHERE key = $1', [c.key, JSON.stringify(c.to), req.auth.user.id]);
       await audit(q, { req, action: 'emergency.rollback', targetType: 'settings', targetId: req.body.at, before: Object.fromEntries(changes.map((c) => [c.key, c.from])), after: Object.fromEntries(changes.map((c) => [c.key, c.to])), reason });
-      return { ok: true, changed: changes.length };
+      return { ok: true, changed: changes.length, excluded };
     });
   });
   app.get('/emergency/log', { preHandler: owner() }, async () =>

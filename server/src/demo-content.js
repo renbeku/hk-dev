@@ -41,17 +41,19 @@ async function shape(q, at, list, uid) {
   // body на языке аккаунта для приложения Android, tr со всеми языками: веб приложение берёт язык своего меню.
   return list.map((p) => {
     const a = p.by && who.get(p.by);
-    return { id: p.id, demo: true, channels: ['feed'], body: p.body[lang], tr: p.body, location: null, created_at: timeOf(at, p), ...of(p), comments: 0,
+    return { id: p.id, demo: true, channels: ['feed'], body: p.body[lang], tr: p.body, location: null, created_at: timeOf(at, p), feedCursor: `f|${timeOf(at,p).toISOString()}|${p.id}`, ...of(p), comments: 0,
       media: [{ id: p.media.id, kind: 'image', mime: 'image/webp', name: 'photo.webp', size: p.media.size, ratio: p.media.ratio }],
       sender: p.by ? undefined : { name: 'HealKap' + DEMO, official: true },
       author: a ? { id: a.id, name: pubName(a.name + DEMO, a.role), role: a.role, org: a.role === 'clinic' ? 'clinic' : null, avatar: `/api/app/demo776/${a.id}/avatar?v=2` } : undefined };
   });
 }
 /** Посты после момента before (null: с начала). author: только этого врача или медцентра. */
-export async function demoFeed(q, uid, { before = null, author = null, limit }) {
+export async function demoFeed(q, uid, { before = null, beforeId = null, author = null, limit }) {
   const at = limit > 0 && await shownAt(q);
   if (!at) return [];
-  return shape(q, at, POSTS.filter((p) => (!author || p.by === author) && (!before || timeOf(at, p) < before)).slice(0, limit), uid);
+  const from = beforeId ? POSTS.findIndex(p => p.id === beforeId) : -1;
+  if (beforeId && from < 0) return [];
+  return shape(q, at, POSTS.slice(from + 1).filter((p) => (!author || p.by === author) && (!before || timeOf(at, p) < before)).slice(0, limit), uid);
 }
 /** Последний показанный пост был демо: дальше в ленте только демо. */
 export async function demoCursor(q, before) {

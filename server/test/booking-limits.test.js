@@ -109,3 +109,19 @@ test('две услуги с одним названием в одной кат�
   bad(await O.put(`${S}/${b}`, s), 409, 'service_exists'); good(await O.put(`${S}/${a}`, { ...s, price: 2000 }));
   good(await O.post(`${S}/${a}/archive`, { on: true })); good(await O.put(`${S}/${b}`, s)); bad(await O.post(`${S}/${a}/archive`, { on: false }), 409, 'service_exists');
 });
+
+
+test('лимит записей за день использует пояс филиала даже после полуночи в поясе врача', async () => {
+  const d = await user('Тест лимита', 'doctor'), p = await user('Тест первый', 'patient'), q = await user('Тест второй', 'patient');
+  const z = 'Europe/Berlin', on = addDays(localDay(new Date(), z), 10);
+  await db.query('INSERT INTO clinic_staff(clinic_id, doctor_id) VALUES($1,$2)', [clinic, d.id]);
+  await db.query('UPDATE clinic_branches SET timezone = $2 WHERE id = $1', [branch, z]);
+  await db.query('INSERT INTO doctor_schedules(user_id, rules) VALUES($1,$2)', [d.id, { slot:30, week:{}, breaks:[], horizon:30, notice:0, maxPerDay:1 }]);
+  try {
+    await db.query('INSERT INTO clinic_shifts(clinic_id, doctor_id, branch_id, day, from_min, to_min) VALUES($1,$2,$3,$4,1320,1380)', [clinic,d.id,branch,on]);
+    const t = hm => momentOf(on, toMin(hm), z).toISOString();
+    good(await p.post('/api/app/appointments', { doctorId:d.id, clinicId:clinic, at:t('22:00') }));
+    bad(await q.post('/api/app/appointments', { doctorId:d.id, clinicId:clinic, at:t('22:30') }),409,'slot_unavailable');
+    assert.equal((await db.query('SELECT count(*)::int AS n FROM appointments WHERE doctor_id=$1',[d.id])).rows[0].n,1);
+  } finally { await db.query('UPDATE clinic_branches SET timezone = NULL WHERE id=$1',[branch]); }
+});

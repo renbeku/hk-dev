@@ -150,3 +150,18 @@ test('чат команды: пишут админы, супер админ чи
   assert.equal((await S.Head.post('/api/panel/staff/chat', { channel: 'heads', body: 'Чат главных работает' })).status, 200);
   await S.owner.put('/api/panel/staff/chat/settings', { enabled: true });
 });
+
+
+test('опрос чата не пропускает сообщения после курсора при накоплении 301 сообщения', async () => {
+  for (const channel of ['team', 'heads']) {
+    const cursor = (await S.owner.get(`/api/panel/staff/chat?channel=${channel}`)).json.messages.at(-1).id;
+    const owner = (await db.query("SELECT id FROM users WHERE role='superadmin' LIMIT 1")).rows[0].id;
+    const inserted = (await db.query(`INSERT INTO staff_chat(user_id, body, channel) SELECT $1, 'Тест ' || n, $2 FROM generate_series(1,301) n RETURNING id`, [owner, channel])).rows.map(r => +r.id).sort((a,b)=>a-b);
+    const a = await S.owner.get(`/api/panel/staff/chat?channel=${channel}&after=${cursor}`); assert.equal(a.status,200);
+    assert.deepEqual(a.json.messages.map(m=>m.id),inserted.slice(0,300));
+    const b = await S.owner.get(`/api/panel/staff/chat?channel=${channel}&after=${a.json.messages.at(-1).id}`); assert.equal(b.status,200);
+    assert.deepEqual(b.json.messages.map(m=>m.id),inserted.slice(300));
+    const c = await S.owner.get(`/api/panel/staff/chat?channel=${channel}`); assert.deepEqual(c.json.messages.map(m=>m.id),inserted.slice(-300));
+    const fromZero = await S.owner.get(`/api/panel/staff/chat?channel=${channel}&after=0`); const expected = (await db.query('SELECT id FROM staff_chat WHERE channel=$1 ORDER BY id LIMIT 300',[channel])).rows.map(r=>+r.id); assert.deepEqual(fromZero.json.messages.map(m=>m.id),expected);
+  }
+});

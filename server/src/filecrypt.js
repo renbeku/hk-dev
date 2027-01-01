@@ -11,7 +11,7 @@
 import { generateKeyPairSync, createPublicKey, createPrivateKey, diffieHellman, hkdfSync, randomBytes, createCipheriv, createDecipheriv } from 'node:crypto';
 import { createReadStream, createWriteStream, openSync, readSync, closeSync, statSync, renameSync, rmSync, readFileSync } from 'node:fs';
 import { pipeline } from 'node:stream/promises';
-import { Transform } from 'node:stream';
+import { Readable, Transform } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 
 const MAGIC = Buffer.from('HKBK1\n');
@@ -50,7 +50,8 @@ export async function decryptFile(input, output, privateKey) {
   d.setAuthTag(tag);
   const part = output + '.part';
   try {
-    await pipeline(createReadStream(input, { start, end: size - TAG - 1 }),
+    const ciphertext = size === start + TAG ? Readable.from([]) : createReadStream(input, { start, end: size - TAG - 1 });
+    await pipeline(ciphertext,
       new Transform({ transform(ch, _e, cb) { cb(null, d.update(ch)); }, flush(cb) { try { this.push(d.final()); cb(); } catch { cb(new Error('wrong key or damaged backup')); } } }),
       createWriteStream(part, { mode: 0o600 }));
     renameSync(part, output);

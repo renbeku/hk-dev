@@ -332,9 +332,13 @@ export default async function (app) {
     if (!lab(req)) { if (tests) throw new HttpError(400, 'lab_only'); if (!was && !doctorId) throw new HttpError(400, 'bad_request'); return {}; }
     if (doctorId && doctorId !== cid(req)) throw new HttpError(404, 'doctor_not_found');
     const out = { doctorId: cid(req), serviceId: undefined, tests: undefined, service: undefined };
-    if (!tests?.length) { if (tests || !was) throw new HttpError(400, 'tests_required'); return out; }
-    const same = was?.tests && tests.length === was.tests.length && tests.every((id) => was.tests.some((t) => t.id === id));
-    if (same) return { ...out, service: was.service };   // те же анализы: их цена и подготовка остаются как при записи
+    if (!tests?.length && (tests || !was)) throw new HttpError(400, 'tests_required');
+    const same = !tests || (was?.tests && tests.length === was.tests.length && tests.every((id) => was.tests.some((t) => t.id === id)));
+    // При переносе в другой филиал даже прежний набор анализов должен быть доступен там.
+    if (same) {
+      if (was && branch !== was.branch_id && was.tests?.length) await pickTests(q, cid(req), was.tests.map(t => t.id), branch, [], false);
+      return tests ? { ...out, service: was.service } : out;   // сохраняем цену и подготовку на момент записи
+    }
     const page = (await q.query('SELECT services FROM profiles WHERE user_id = $1', [cid(req)])).rows[0]?.services;
     const v = await pickTests(q, cid(req), tests, branch, page, false);
     return { ...out, tests: v.tests, service: v.service, price: rest.price ?? v.price, discount: rest.discount ?? (rest.price === undefined ? v.discount : 0) };
@@ -361,11 +365,11 @@ export default async function (app) {
   // Правка и перенос. v: какую версию видел сотрудник. Если запись успели изменить на другом месте, чужая правка не затирается.
   app.patch('/appts/:id', staff({ schema: { ...byId, body: obj({ ...slot, ...details, source: { enum: [...SOURCES, 'app'] }, v: { type: 'integer' }, reason: { type: 'string', maxLength: 300 } }, ['v']) } }), (req) => tx(db, async (q) => {
     const old = await apptOf(q, req, req.params.id, false), doctor = old.doctor_id;
-    const b = { ...req.body, ...await testsIn(q, req, req.body, req.body.branchId || old.branch_id, old) };
-    await lock(q, cid(req), [doctor, b.doctorId || doctor]);
+    await lock(q, cid(req), [doctor, req.body.doctorId || doctor]);
     const a = await apptOf(q, req, req.params.id);
-    if (a.ver !== b.v) throw new HttpError(409, 'changed');
+    if (a.ver !== req.body.v) throw new HttpError(409, 'changed');
     if (!ACTIVE.includes(a.status)) throw new HttpError(409, 'appt_closed');
+    const b = { ...req.body, ...await testsIn(q, req, req.body, req.body.branchId || a.branch_id, a) };
     if (b.source === 'app' && a.source !== 'app') throw new HttpError(400, 'bad_source');   // этот источник ставит только само приложение
     const price = b.price ?? Number(a.clinic_price), discount = b.discount ?? Number(a.clinic_discount);
     if (discount > price) throw new HttpError(400, 'bad_discount');

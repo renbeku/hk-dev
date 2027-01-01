@@ -7,6 +7,7 @@ import { notify } from '../notify.js';
 import { withRatio } from '../image-ratio.js';
 import { DEMO, pubName } from '../names.js';
 import { demoLike, demoOnly, demoPost, demoViews } from '../demo-content.js';
+import { historyQuery, historyStamp, historyPage, historyResult } from '../history-page.js';
 
 const uuid = { type: 'string', format: 'uuid' };
 const idParams = { schema: { params: { type: 'object', properties: { id: uuid } } } };
@@ -23,7 +24,7 @@ export const VISIBLE = (p, uid) => `'feed' = ANY(${p}.channels) AND NOT EXISTS (
 export const COUNTS = (p) => `
   ((SELECT count(*)::int FROM hk_post_likes l WHERE l.post_id = ${p}.id) + (SELECT count(*)::int FROM hk_post_admin_likes a WHERE a.post_id = ${p}.id)) AS likes,
   EXISTS (SELECT 1 FROM hk_post_likes l WHERE l.post_id = ${p}.id AND l.user_id = $2) AS liked,
-  (SELECT count(*)::int FROM hk_post_comments c WHERE c.post_id = ${p}.id AND NOT c.hidden) AS comments,
+  (SELECT count(*)::int FROM hk_post_comments c LEFT JOIN users cu ON cu.id = c.user_id WHERE c.post_id = ${p}.id AND NOT c.hidden AND (c.from_hk OR cu.status = 'active')) AS comments,
   (SELECT count(*)::int FROM hk_post_views v WHERE v.post_id = ${p}.id) AS views`;
 
 export default async function (app) {
@@ -36,16 +37,22 @@ export default async function (app) {
   // Комментарии поста. $3 — кто смотрит (для отметки «я лайкнул»): участник приложения или администратор панели.
   // Автор-врач или медцентр — публичная страница: отдаём его id, чтобы по аве и имени открывалась страница.
   // Пациенты и администраторы публичных страниц не имеют: их id в приложение не уходит.
-  const commentsOf = async (q, postId, uid, withHidden = false, viewer = uid) => (await q.query(
+  const commentsOf = async (q, postId, uid, withHidden = false, viewer = uid, query = {}) => {
+    const paged = query.paged === true, page = paged ? historyPage(query, 100) : null;
+    const params = [postId, withHidden, viewer || null];
+    if (paged) params.push(page.at, page.id, page.limit + 1);
+    const rows = (await q.query(
     `SELECT c.id, c.body, c.created_at, c.from_hk, c.hidden, c.user_id, c.reply_to, u.display_name, u.role, ${AVATAR_URL('u')} AS avatar_url,
             (SELECT count(*)::int FROM hk_comment_likes l WHERE l.comment_id = c.id) AS likes,
             EXISTS (SELECT 1 FROM hk_comment_likes l WHERE l.comment_id = c.id AND l.user_id = $3) AS liked,
             EXISTS (SELECT 1 FROM hk_comment_likes l WHERE l.comment_id = c.id AND l.from_hk) AS liked_hk,
-            r.from_hk AS r_hk, ru.display_name AS r_name, ru.role AS r_role
+            r.from_hk AS r_hk, ru.display_name AS r_name, ru.role AS r_role, ${historyStamp('c')} AS history_at
        FROM hk_post_comments c LEFT JOIN users u ON u.id = c.user_id
        LEFT JOIN hk_post_comments r ON r.id = c.reply_to LEFT JOIN users ru ON ru.id = r.user_id
-      WHERE c.post_id = $1 AND ($2 OR NOT c.hidden) AND (c.from_hk OR u.status = 'active') ORDER BY c.created_at LIMIT 500`, [postId, withHidden, viewer || null])).rows
-    .map((c) => {
+      WHERE c.post_id = $1 AND ($2 OR NOT c.hidden) AND (c.from_hk OR u.status = 'active')
+       ${paged ? 'AND ($4::timestamptz IS NULL OR (c.created_at,c.id) < ($4::timestamptz,$5::uuid)) ORDER BY c.created_at DESC,c.id DESC LIMIT $6' : 'ORDER BY c.created_at,c.id LIMIT 500'}`, params)).rows;
+    const slice = paged ? historyResult(rows, page.limit) : {items: rows};
+    const items = (paged ? slice.items.reverse() : slice.items).map((c) => {
       const pub = c.role === 'doctor' || c.role === 'clinic';
       // В приложении: врач — «Dr Имя Фамилия», пациент — только имя. Панель видит полное имя.
       const nm = withHidden ? c.display_name : pubName(c.display_name, c.role), rn = withHidden ? c.r_name : pubName(c.r_name, c.r_role);
@@ -53,6 +60,11 @@ export default async function (app) {
         likes: c.likes, liked: c.liked, likedHk: c.liked_hk, replyTo: c.reply_to || null, replyName: c.reply_to ? (c.r_hk ? 'HealKap' : rn || 'Участник') : null,
         author: c.from_hk ? { hk: true, name: 'HealKap' } : { name: nm || 'Участник', initials: ini(nm), role: c.role, avatar: c.avatar_url || null, id: withHidden || pub ? c.user_id : undefined, page: pub } };
     });
+    if (!paged) return items;
+    const total = (await q.query(`SELECT count(*)::int AS n FROM hk_post_comments c LEFT JOIN users u ON u.id=c.user_id
+      WHERE c.post_id=$1 AND ($2 OR NOT c.hidden) AND (c.from_hk OR u.status='active')`, [postId, withHidden])).rows[0].n;
+    return { items, total, next: slice.next };
+  };
   // Ответ возможен только на видимый комментарий того же поста.
   const replyTarget = async (q, postId, replyTo) => {
     if (!replyTo) return null;
@@ -111,11 +123,11 @@ export default async function (app) {
     await demoViews(db, req.body.ids, uid);
     return { ok: true };
   });
-  app.get('/app/hk/posts/:id/comments', { preHandler: auth(), ...idParams }, async (req) => {
+  app.get('/app/hk/posts/:id/comments', { preHandler: auth(), schema: { ...idParams.schema, querystring: historyQuery } }, async (req) => {
     const uid = req.auth.user.id;
-    if (await demoPost(db, req.params.id, uid)) return [];
+    if (await demoPost(db, req.params.id, uid)) return req.query.paged ? { items: [], total: 0, next: null } : [];
     if (!(await visible(db, req.params.id, uid))) throw new HttpError(404, 'not_found');
-    return commentsOf(db, req.params.id, uid);
+    return commentsOf(db, req.params.id, uid, false, uid, req.query);
   });
   app.post('/app/hk/posts/:id/comments', { preHandler: auth(), config: { rateLimit: { max: 10, timeWindow: '1 minute' } }, schema: { ...idParams.schema, body: { type: 'object', required: ['body'], properties: { body: { type: 'string', minLength: 1, maxLength: 1000 }, replyTo: { ...uuid, nullable: true } } } } }, async (req) => {
     const uid = req.auth.user.id, body = req.body.body.replace(/\u0000/g, '').trim();
@@ -201,7 +213,7 @@ export default async function (app) {
   });
 
   // ---- Комментарии в панели: все (и скрытые), скрыть/вернуть, ответить от имени HealKap ----
-  app.get('/panel/hk/posts/:id/comments', { preHandler: owner(), ...idParams }, async (req) => commentsOf(db, req.params.id, null, true, req.auth.user.id));
+  app.get('/panel/hk/posts/:id/comments', { preHandler: owner(), schema: { ...idParams.schema, querystring: historyQuery } }, async (req) => commentsOf(db, req.params.id, null, true, req.auth.user.id, req.query));
   app.post('/panel/hk/posts/:id/comments', { preHandler: owner(), schema: { ...idParams.schema, body: { type: 'object', required: ['body'], properties: { body: { type: 'string', minLength: 1, maxLength: 1000 }, replyTo: { ...uuid, nullable: true } } } } }, async (req) => {
     const body = req.body.body.replace(/\u0000/g, '').trim();
     if (!body) throw new HttpError(400, 'empty_comment');

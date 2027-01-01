@@ -297,7 +297,18 @@
   });
   const steps = {}; layer.querySelectorAll('.au-step').forEach(s => steps[s.dataset.step] = s);
   let cur = 'welcome';
-  function go(n) { cur = n; Object.entries(steps).forEach(([k, el]) => el.classList.toggle('on', k === n)); if (n === 'login' || n === 'mail') setTimeout(() => { if (cur === n) (n === 'login' ? $('auLoginForm').elements.login : $('auMailForm').elements.id).focus({ preventScroll: true }); }, 360); }
+  function go(n) { cur = n; Object.entries(steps).forEach(([k, el]) => { const on = k === n; el.classList.toggle('on', on); el.inert = !on; }); if (n === 'login' || n === 'mail') setTimeout(() => { if (cur === n) (n === 'login' ? $('auLoginForm').elements.login : $('auMailForm').elements.id).focus({ preventScroll: true }); }, 360); }
+  // Невидимые шаги и приложение под входом не должны получать фокус клавиатуры.
+  const pausedForAuth = new Set();
+  function authShow() {
+    layer.hidden = false;
+    for (const el of layer.parentElement.children) if (el !== layer && !el.inert) { el.inert = true; pausedForAuth.add(el); }
+  }
+  function authHide() {
+    layer.hidden = true;
+    for (const el of pausedForAuth) el.inert = false;
+    pausedForAuth.clear();
+  }
 
   let sw0 = null;
   layer.addEventListener('touchstart', e => { e.stopPropagation(); const t = e.touches[0]; sw0 = t.clientX - layer.getBoundingClientRect().left < 44 ? { x: t.clientX, y: t.clientY } : null; }, { passive: true });
@@ -1081,7 +1092,7 @@
     LS.set('hk_session', a.phone); if (own || (window.HK_AUTO_EN && !localStorage.getItem('hk_lang'))) { cover(); location.reload(); return; }
     await knowNp(a);   // экран входа ещё закрывает приложение: сначала узнаём, обязателен ли код пароль
     own = a.phone; if (roleAt()) here('/'); applyAcct(a); mustLock(a);
-    layer.classList.remove('open'); setTimeout(() => { layer.hidden = true; }, 350);
+    layer.classList.remove('open'); setTimeout(() => { if (!layer.classList.contains('open')) authHide(); }, 350);
     if (window.show) show('feed');
     if (window.loadHK) window.loadHK(); // сообщения и посты от HealKap для этого аккаунта
     if (window.loadDirectory) window.loadDirectory(true); // врачи и медцентры для поиска
@@ -1089,7 +1100,7 @@
     if (lk.hidden) setTimeout(() => toast(fresh && hello || 'С возвращением, ' + (a.first || '')), 500);   // на экране кода пароля подсказка закрыла бы цифры
   }
   function open() {
-    layer.hidden = false;
+    authShow();
     LF.reset(); $('auLoginErr').textContent = ''; $('auLCapBox').hidden = true;
     MF.reset(); $('auMailErr').textContent = ''; $('auMCapBox').hidden = true;
     route(); requestAnimationFrame(() => layer.classList.add('open'));
@@ -1115,7 +1126,7 @@
   if (rsHash) {
     try { history.replaceState(null, '', location.pathname + location.search); } catch (_) {}
     rsToken = rsHash[1]; RF.reset(); $('auRsCodeRow').hidden = true; $('auRsErr').textContent = '';
-    setTimeout(() => { layer.hidden = false; go('reset'); requestAnimationFrame(() => layer.classList.add('open')); boot.done(); }, 0);
+    setTimeout(() => { authShow(); go('reset'); requestAnimationFrame(() => layer.classList.add('open')); boot.done(); }, 0);
   }
   let np0 = null;
   const sess = LS.get('hk_session'), a0 = sess && accts()[sess];

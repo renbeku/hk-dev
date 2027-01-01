@@ -13,6 +13,7 @@
 // Заказ: один продавец и одна валюта — один заказ, позиции хранятся снимком, оплата при получении (онлайн-оплаты на платформе нет).
 import { SEEN, checkSeen, versionField } from '../seen.js';
 import { audit, tx, HttpError, validateReason } from '../lib.js';
+import { hmac } from '../crypto.js';
 import { notify } from '../notify.js';
 import { requireConfirm } from '../guards.js';
 import { sniff } from './hk-messages.js';
@@ -23,15 +24,16 @@ import { CURRENCIES, platformCurrency, roundTo } from '../currency.js';
 import { branchScope, viewScope } from '../clinic.js';
 import { demoGoods, demoOnly, demoPhoto } from '../demo-content.js';
 import { SAVED_BODY, savedApply, savedClean, savedOf } from '../market-saved.js';
+import { historyQuery, historyPage } from '../history-page.js';
 
 const uuid = { type: 'string', format: 'uuid' };
 const idParams = { type: 'object', properties: { id: uuid } };
 const PHOTO_MAX = 2 * 1024 * 1024, PHOTOS = 6;
 export const CATEGORIES = ['Уход за зубами', 'Отбеливание', 'Гигиена', 'Уход за кожей', 'Витамины', 'Ортопедия', 'Приборы', 'Медтехника', 'Чекапы', 'Другое'];
 export const MARKET_RULES = [
-  'Публикуют только медцентры, если это входит в их тариф. Сколько товаров можно держать, зависит от тарифа.',
-  'Только товары и услуги для здоровья и ухода, связанные с вашей практикой. Чекапы: комплексные обследования, которые проходят у вас.',
-  'Нельзя: рецептурные и сильнодействующие препараты, товары без обязательной регистрации или сертификата, подделки, услуги без лицензии.',
+  'Публикуют медицинские центры, аптеки и лаборатории, если это входит в их тариф. Лимит товаров зависит от тарифа.',
+  'Аптеки: БАДы, аппараты, ортопедические и другие товары, не требующие специального разрешения на продажу. Лаборатории: товары для лабораторий и чекапы. Клиники: чекапы и разрешённые товары и услуги.',
+  'Продажа любых лекарственных препаратов выключена. Запрещены товары, требующие специального разрешения на продажу, товары без обязательных документов, подделки и услуги без необходимых разрешений.',
   'Фото: только настоящие фото товара, без чужих логотипов, водяных знаков и контактов.',
   'В названии и описании нет телефонов, ссылок и мессенджеров: покупатель пишет вам в чат HealKap.',
   'Цена: настоящая. «Старая цена» указывается, только если товар действительно продавался дороже.',
@@ -47,13 +49,14 @@ const CONTACT_RE = [
 ];
 /** Роли аккаунтов, которые могут продавать: только учреждения. Новый вид продавца добавляется сюда. */
 export const SELLER_ROLES = ['clinic'];
+const POLICY = (p, u) => `(${p}.kind <> 'checkup' OR ${ORG(u)} <> 'pharmacy') AND (${p}.kind = 'checkup' OR ${p}.category <> 'Чекапы')`;
 const SELLS = (u) => `${u}.role IN (${SELLER_ROLES.map((r) => `'${r}'`).join(',')})`;
 const hasContacts = (...t) => t.some((s) => s && CONTACT_RE.some((re) => re.test(s)));
 
 /** SQL-условие: товар p (продавец u) виден в витрине. */
-export const LIVE = (p = 'p', u = 'u') => `${p}.status = 'published' AND NOT ${p}.hidden AND ${u}.status = 'active' AND ${u}.is_open AND ${SELLS(u)}
+export const LIVE = (p = 'p', u = 'u') => `${p}.status = 'published' AND NOT ${p}.hidden AND ${u}.status = 'active' AND ${u}.is_open AND ${SELLS(u)} AND ${POLICY(p,u)}
   AND hk_feature(${p}.seller_id, 'marketplace.publish') = 'true'::jsonb
-  AND (SELECT count(*) FROM products p2 WHERE p2.seller_id = ${p}.seller_id AND p2.status = 'published' AND NOT p2.hidden
+  AND (SELECT count(*) FROM products p2 WHERE p2.seller_id = ${p}.seller_id AND p2.status = 'published' AND NOT p2.hidden AND ${POLICY('p2',u)}
         AND (p2.published_at, p2.id) < (${p}.published_at, ${p}.id))
       < coalesce((hk_feature(${p}.seller_id, 'marketplace.items') #>> '{}')::int, 0)`;
 
@@ -80,15 +83,24 @@ export default async function (app) {
 
   /** Может ли аккаунт публиковать и сколько: { can, limit, used, reason }. */
   async function sellerState(q, uid) {
-    const u = (await q.query(`SELECT role, status, hk_feature(id, 'marketplace.publish') AS pub, coalesce((hk_feature(id, 'marketplace.items') #>> '{}')::int, 0) AS lim
-      FROM users WHERE id = $1`, [uid])).rows[0];
+    const u = (await q.query(`SELECT role, status, ${ORG('u')} AS org, hk_feature(id, 'marketplace.publish') AS pub, coalesce((hk_feature(id, 'marketplace.items') #>> '{}')::int, 0) AS lim
+      FROM users u WHERE id = $1`, [uid])).rows[0];
     const used = (await q.query('SELECT count(*)::int n FROM products WHERE seller_id = $1', [uid])).rows[0].n;
     let reason = null;
     if (!u || !SELLER_ROLES.includes(u.role)) reason = 'not_pro';
     else if (u.status !== 'active') reason = 'account_inactive';
     else if (u.pub !== true) reason = 'not_in_plan';
     else if (u.lim < 1) reason = 'not_in_plan';
-    return { can: !reason, limit: u ? u.lim : 0, used, reason };
+    return { can: !reason, limit: u ? u.lim : 0, used, reason, canCheckups: u?.role === 'clinic' && u.org !== 'pharmacy' };
+  }
+
+  /** The type is enforceable without guessing medicine classification from free text.
+   * Medicines and other prohibited goods must also be rejected by human moderation.
+   */
+  async function checkPolicy(q, uid, d) {
+    if (d.kind !== 'checkup' && d.category === 'Чекапы') throw new HttpError(400, 'checkup_category');
+    if (d.kind === 'checkup' && (await q.query("SELECT kind FROM clinics WHERE user_id=$1",[uid])).rows[0]?.kind === 'pharmacy')
+      throw new HttpError(400, 'pharmacy_checkup');
   }
 
   /** Проверка данных товара; возвращает нормализованный объект. */
@@ -103,6 +115,7 @@ export default async function (app) {
       delivery: kind === 'checkup' ? false : b.delivery !== false, pickup: kind === 'checkup' ? true : b.pickup !== false,
       photos: b.photos,
     };
+    await checkPolicy(q, uid, d);
     if (b.currency && b.currency !== await platformCurrency(q)) throw new HttpError(409, 'currency_changed');
     if (d.price !== roundTo(d.price, d.currency) || (d.old_price && d.old_price !== roundTo(d.old_price, d.currency))) throw new HttpError(400, 'bad_price');
     if (d.title.length < 3) throw new HttpError(400, 'bad_title');
@@ -143,11 +156,39 @@ export default async function (app) {
   const many = (places) => Object.fromEntries(Object.entries(places).filter(([, l]) => l.length > 1));
 
   // ---- Витрина: видна всем, и без входа ----
-  app.get('/public/market', { config: { rateLimit: { max: 120, timeWindow: '1 minute' } } }, async () => {
-    const rows = (await db.query(`SELECT p.*, ${SELLER}, ${photosOf('p')} AS photos
-      FROM products p JOIN users u ON u.id = p.seller_id LEFT JOIN profiles pr ON pr.user_id = u.id
-      WHERE ${LIVE()} ORDER BY u.demo, p.published_at DESC LIMIT 500`)).rows;
-    return { categories: CATEGORIES, products: [...rows.map(card), ...await demoGoods(db)], places: many(await placesOf(db, [...new Set(rows.filter((r) => !r.demo).map((r) => r.seller_uid))])) };   // демо группа из панели всегда последняя
+  const marketQuery = { ...historyQuery, properties: { ...historyQuery.properties, limit: { type: 'integer', minimum: 1, maximum: 500 } } };
+  const marketAt = 'coalesce(p.published_at,p.created_at)';
+  const marketRow = `SELECT p.*, ${SELLER}, ${photosOf('p')} AS photos`;
+  const marketFrom = `FROM products p JOIN users u ON u.id = p.seller_id LEFT JOIN profiles pr ON pr.user_id = u.id WHERE ${LIVE()}`;
+  const marketPlaces = async rows => many(await placesOf(db, [...new Set(rows.filter(r => !r.demo).map(r => r.seller_uid))]));
+  app.get('/public/market', { config: { rateLimit: { max: 120, timeWindow: '1 minute' } }, schema: { querystring: marketQuery } }, async (req) => {
+    if (!req.query.paged) {
+      const rows = (await db.query(`${marketRow} ${marketFrom} ORDER BY u.demo,p.published_at DESC LIMIT 500`)).rows;
+      return { categories: CATEGORIES, products: [...rows.map(card), ...await demoGoods(db)], places: await marketPlaces(rows) };
+    }
+    const raw = req.query.cursor || '', group = raw ? raw.split('|')[0] : null;
+    const tail = raw ? raw.slice(2) : null, limit = req.query.limit || 500;
+    if (group && (!['r','d','f'].includes(group) || !tail || raw[1] !== '|')) throw new HttpError(400,'bad_request');
+    if (group === 'f') {
+      if (tail !== 'start' && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(tail || '')) throw new HttpError(400,'bad_request');
+      const all = await demoGoods(db), from = tail === 'start' ? 0 : all.findIndex(x => x.id === tail) + 1;
+      const products = from || tail === 'start' ? all.slice(from, from + limit) : [];
+      return { categories: CATEGORIES, products, places: {}, next: from + products.length < all.length && products.length ? 'f|' + products.at(-1).id : null };
+    }
+    const c = historyPage({ limit, cursor: tail }, 500);
+    const rows = (await db.query(`${marketRow}, to_char(${marketAt} AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS market_at ${marketFrom}
+      AND ($1::boolean IS NULL OR (u.demo AND NOT $1) OR (u.demo=$1 AND (${marketAt},p.id)<($2::timestamptz,$3::uuid)))
+      ORDER BY u.demo,${marketAt} DESC,p.id DESC LIMIT $4`, [group ? group === 'd' : null,c.at,c.id,limit+1])).rows;
+    const more = rows.length > limit, selected = rows.slice(0,limit), products = selected.map(card);
+    let next = null;
+    if (more) {
+      const last = selected.at(-1); next = (last.demo ? 'd' : 'r') + '|' + last.market_at + '|' + last.id;
+    } else {
+      const all = await demoGoods(db), free = limit - products.length, demos = all.slice(0,free);
+      products.push(...demos);
+      if (all.length > demos.length) next = 'f|' + (demos.at(-1)?.id || 'start');
+    }
+    return { categories: CATEGORIES, products, places: await marketPlaces(selected), next };
   });
   app.get('/public/market/rules', async () => ({ rules: MARKET_RULES, categories: CATEGORIES }));
   const sendPhoto = (reply, r) => reply.header('Content-Type', r.mime).header('X-Content-Type-Options', 'nosniff')
@@ -192,7 +233,7 @@ export default async function (app) {
     return {
       ...state, currency: await platformCurrency(db), rules: MARKET_RULES, categories: CATEGORIES, checkups: 'Чекапы',
       products: rows.map((r) => ({
-        ...card({ ...r, seller_uid: uid }), status: r.status, hidden: r.hidden, note: r.note, overLimit: r.over_limit, openOrders: r.open_orders,
+        ...card({ ...r, seller_uid: uid }), status: r.status, hidden: r.hidden, note: r.note, overLimit: r.over_limit, openOrders: r.open_orders, policyBlocked: (r.kind === 'checkup' && !state.canCheckups) || (r.kind !== 'checkup' && r.category === 'Чекапы'),
         draft: r.draft ? { ...r.draft, photos: r.draft.photos || r.draft_photos } : null, submittedAt: r.submitted_at, createdAt: r.created_at,
       })),
     };
@@ -283,6 +324,7 @@ export default async function (app) {
     type: 'object', additionalProperties: false, required: ['items', 'ship'],
     properties: {
       items: { type: 'array', minItems: 1, maxItems: 50, items: { type: 'object', additionalProperties: false, required: ['id', 'qty'], properties: { id: uuid, qty: { type: 'integer', minimum: 1, maximum: 9 }, price: { type: 'number' }, currency: { enum: CURRENCIES } } } },
+      intent: uuid, // stable client-generated ID for one checkout, optional for older clients
       ship: { enum: ['delivery', 'pickup'] }, addr: { type: 'string', maxLength: 300 }, comment: { type: 'string', maxLength: 500 },
       places: { type: 'array', maxItems: 50, items: { type: 'object', additionalProperties: false, required: ['seller', 'branch'], properties: { seller: uuid, branch: uuid } } },   // где забрать: филиал каждого продавца
     },
@@ -291,11 +333,30 @@ export default async function (app) {
     const uid = req.auth.user.id, b = req.body;
     b.items.forEach((it) => demoOnly(it.id));
     const addr = (b.addr || '').trim(), comment = (b.comment || '').trim() || null;
-    if (b.ship === 'delivery' && addr.length < 5) throw new HttpError(400, 'addr_required');
     const qty = new Map();
     const seen = new Map(b.items.filter((it) => it.price !== undefined).map((it) => [it.id, it]));   // цена, которую видел покупатель
     for (const it of b.items) qty.set(it.id, Math.min(9, (qty.get(it.id) || 0) + it.qty));
+    const picked = new Map((b.places || []).map((x) => [x.seller, x.branch]));
+    // Store only a keyed fingerprint, never duplicate the delivery address or comment.
+    const fingerprint = b.intent && hmac(app.cfg.hmacKey, JSON.stringify({
+      domain: 'market-order-intent-v1', buyer: uid, intent: b.intent, ship: b.ship,
+      addr: b.ship === 'delivery' ? addr : null, comment,
+      items: [...qty].sort(([a], [b]) => a.localeCompare(b)).map(([id, n]) => [id, n, seen.get(id)?.price ?? null, seen.has(id) ? seen.get(id).currency || 'RUB' : null]),
+      places: b.ship === 'pickup' ? [...picked].sort(([a], [b]) => a.localeCompare(b)) : [],
+    }));
     return tx(db, async (q) => {
+      if (b.intent) {
+        // The uniqueness constraint serializes concurrent submissions. If the first transaction
+        // rolls back, the second is free to create the order; otherwise it returns the first receipt.
+        const claim = await q.query('INSERT INTO market_order_intents(buyer_id, intent_id, fingerprint) VALUES($1,$2,$3) ON CONFLICT DO NOTHING RETURNING intent_id', [uid, b.intent, fingerprint]);
+        if (!claim.rowCount) {
+          const prior = (await q.query('SELECT fingerprint, result FROM market_order_intents WHERE buyer_id=$1 AND intent_id=$2', [uid, b.intent])).rows[0];
+          if (!prior?.result) throw new Error('market order intent missing committed result');
+          if (prior.fingerprint !== fingerprint) throw new HttpError(409, 'order_intent_conflict', prior.result);
+          return prior.result;
+        }
+      }
+      if (b.ship === 'delivery' && addr.length < 5) throw new HttpError(400, 'addr_required');
       const rows = (await q.query(`SELECT p.id, p.title, p.price::float8, p.currency, p.kind, p.seller_id, p.in_stock, p.delivery, p.pickup, u.demo, hk_pub_name(u.display_name, u.role) AS seller_name
         FROM products p JOIN users u ON u.id = p.seller_id WHERE p.id = ANY($1) AND ${LIVE()}`, [[...qty.keys()]])).rows;
       if (rows.length !== qty.size) throw new HttpError(409, 'product_unavailable');
@@ -309,7 +370,7 @@ export default async function (app) {
       const bySeller = new Map();
       for (const p of rows) { const k = p.seller_id + p.currency; if (!bySeller.has(k)) bySeller.set(k, []); bySeller.get(k).push(p); }   // разные валюты: отдельные заказы
       const buyer = (await q.query('SELECT display_name FROM users WHERE id = $1', [uid])).rows[0]?.display_name || 'Покупатель';
-      const out = [], places = b.ship === 'pickup' ? await placesOf(q, [...new Set(rows.map((p) => p.seller_id))]) : {}, picked = new Map((b.places || []).map((x) => [x.seller, x.branch]));
+      const out = [], places = b.ship === 'pickup' ? await placesOf(q, [...new Set(rows.map((p) => p.seller_id))]) : {};
       for (const ps of bySeller.values()) {
         const sid = ps[0].seller_id, currency = ps[0].currency, own = places[sid] || [], branch = picked.get(sid) || (own.length === 1 ? own[0].id : null);   // прежние версии приложения филиал не присылают: заказ увидят все филиалы
         if (b.ship === 'pickup' && branch && !own.some((x) => x.id === branch)) throw new HttpError(409, 'place_closed', { title: ps[0].seller_name });
@@ -322,8 +383,16 @@ export default async function (app) {
       }
       await q.query('UPDATE market_saved SET qty = 0, price = NULL, currency = NULL, cart_at = NULL WHERE user_id = $1 AND product_id = ANY($2)', [uid, [...qty.keys()]]);
       await savedClean(q, uid);
-      return { orders: out };
+      const result = { orders: out };
+      if (b.intent) await q.query('UPDATE market_order_intents SET result=$3 WHERE buyer_id=$1 AND intent_id=$2', [uid, b.intent, JSON.stringify(result)]);
+      return result;
     });
+  });
+  // A checkout may have committed just before the app was closed. Reconcile only the
+  // signed-in buyer's own pending UUID, without submitting the order a second time.
+  app.get('/app/orders/intents/:id', { preHandler: auth(), schema: { params: idParams } }, async (req) => {
+    const row = (await db.query('SELECT result FROM market_order_intents WHERE buyer_id=$1 AND intent_id=$2', [req.auth.user.id, req.params.id])).rows[0];
+    return row?.result || { orders: [] };
   });
   const ORDER_COLS = (who) => `o.id, o.no, o.items, o.total::float8, o.currency, o.ship, o.status, o.cancel_reason, o.cancelled_by, o.comment, o.created_at, o.updated_at, o.branch_id,
     (SELECT json_build_object('id', b.id, 'name', b.name, 'address', CASE WHEN b.main THEN coalesce(p.address, '') ELSE b.address END, 'only', NOT EXISTS (SELECT 1 FROM clinic_branches y WHERE y.clinic_id = b.clinic_id AND y.id <> b.id AND y.archived_at IS NULL)) FROM clinic_branches b LEFT JOIN profiles p ON p.user_id = b.clinic_id WHERE b.id = o.branch_id) AS place,
@@ -393,7 +462,10 @@ export default async function (app) {
   // Одобрить: новый товар публикуется, изменения опубликованного — применяются.
   app.post('/panel/market/:id/approve', { preHandler: mod(), schema: dec }, async (req) => tx(db, async (q) => {
     const p = await lock(q, req.params.id);
-    if (p.draft || p.status === 'pending') await checkSeen(q, 'products', p.id, req.body?.version);
+    if (p.draft || p.status === 'pending') {
+      await checkSeen(q, 'products', p.id, req.body?.version);
+      await checkPolicy(q, p.seller_id, p.draft || p);
+    }
     if (p.draft) {
       const { photos, ...d } = p.draft;
       await setFields(q, p.id, d);

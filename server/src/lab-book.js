@@ -8,7 +8,7 @@ import { bookedTo, bookingOn, patientFree, rulesOf, when } from './booking.js';
 import { branchHours, cut } from './clinic-hours.js';
 import { costOf, services } from './catalog.js';
 import { notify } from './notify.js';
-import { addDays, dowOf, hmOf, localDay, momentOf } from './zone.js';
+import { addDays, dowOf, hmOf, localDay, momentOf, exactMomentOf } from './zone.js';
 
 export const STEP = 15, MAX_TESTS = 30;
 /** Запись в лабораторию: a строка appointments. */
@@ -80,7 +80,9 @@ async function freeTimes(q, lab, br, from, days, minutes) {
   for (let i = 0; i < days; i++) {
     const day = addDays(from, i), slots = []; if (day > last) break;
     for (const s of cut([{ from: 0, to: 1440 }], h.open(day), h.breaks)) for (let m = Math.ceil(s.from / STEP) * STEP; m + minutes <= s.to; m += STEP) {
-      const at = +momentOf(day, m, br.tz);
+      const start = exactMomentOf(day, m, br.tz);
+      if (!start) continue;
+      const at = +start;
       if (at >= soon && peak(busy, at, at + minutes * 60000) < br.capacity) slots.push({ t: hmOf(m), at: new Date(at).toISOString(), free: true });
     }
     if (slots.length) out.push({ day, dow: dowOf(day), slots });

@@ -2,7 +2,7 @@
 import { audit, tx, HttpError, validateReason, personSearch } from '../lib.js';
 import { notify } from '../notify.js';
 import { CURRENCIES, platformCurrency, roundTo } from '../currency.js';
-import { PLAN_RU, dropTrialEnd, lockSubscription, selfSettings } from './subscription.js';
+import { PLAN_RU, dropTrialEnd, lockSubscription, selfOffers, selfSettings } from './subscription.js';
 
 const uuid = { type: 'string', format: 'uuid' };
 
@@ -35,7 +35,7 @@ export default async function (app) {
     const plans = (await db.query('SELECT * FROM plans ORDER BY rank')).rows;
     const features = (await db.query('SELECT * FROM features ORDER BY key')).rows;
     const pf = (await db.query('SELECT * FROM plan_features')).rows;
-    return { plans, features, values: pf, self: await selfSettings(db), platformCurrency: await platformCurrency(db), prices: (await db.query('SELECT plan_id, months, branches, amount::float8 AS amount FROM plan_prices ORDER BY plan_id, branches, months')).rows };
+    return { plans, features, values: pf, ...await selfOffers(db), platformCurrency: await platformCurrency(db) };
   });
 
   // Изменение возможностей тарифа — глобальное изменение: повторная проверка, причина, запрет в период «охлаждения».
@@ -80,6 +80,8 @@ export default async function (app) {
       if (!(a <= b && b <= c)) throw new HttpError(400, 'branch_prices');
     }
     return tx(db, async (q) => {
+      // Список заменяется целиком; запросы владельца должны вставать в очередь, даже если список пуст.
+      await q.query("SELECT pg_advisory_xact_lock(hashtext('self-subscription-prices'))");
       const paid = new Set((await q.query('SELECT id FROM plans WHERE rank > 0')).rows.map((r) => r.id));
       if (prices.some((p) => !paid.has(p.plan))) throw new HttpError(400, 'unknown_plan');
       const list = async () => (await q.query('SELECT plan_id AS plan, months, branches, amount::float8 AS amount FROM plan_prices ORDER BY plan_id, branches, months')).rows;
@@ -107,38 +109,36 @@ export default async function (app) {
   app.get('/accounts/:id/entitlements', { preHandler: owner(), schema: { params: { type: 'object', properties: { id: uuid } } } }, async (req) => entitlements(db, req.params.id));
 
   const subBody = { type: 'object', required: ['userId', 'planId'], properties: { userId: uuid, planId: { type: 'string', maxLength: 20 }, effectiveAt: { type: 'string', format: 'date-time' }, reason: { type: 'string' } } };
-  async function diff(userId, planId, effectiveAt) {
-    const profile = await db.query('SELECT verified FROM profiles WHERE user_id = $1', [userId]);
+  async function diff(q, userId, planId, at) {
+    const profile = await q.query('SELECT verified FROM profiles WHERE user_id = $1', [userId]);
     if (!profile.rows[0]) throw new HttpError(404, 'not_found');
-    const newPlan = await db.query('SELECT id FROM plans WHERE id = $1', [planId]);
+    const newPlan = await q.query('SELECT id FROM plans WHERE id = $1', [planId]);
     if (!newPlan.rows[0]) throw new HttpError(400, 'unknown_plan');
-    // Прошедшая дата значит «сейчас»: запись задним числом оказалась бы старше действующей и ничего бы не изменила.
-    const at = new Date(Math.max(Date.now(), effectiveAt ? new Date(effectiveAt) : 0));
-    const cur = await entitlements(db, userId, at);
-    const next = await db.query(
+    const cur = await entitlements(q, userId, at);
+    const next = await q.query(
       `SELECT f.key, f.title, CASE WHEN f.protected AND f.value_type='bool' THEN 'true'::jsonb ELSE coalesce(o.value, pf.value) END AS value
          FROM features f LEFT JOIN plan_features pf ON pf.feature_key=f.key AND pf.plan_id=$1
          LEFT JOIN account_feature_overrides o ON o.feature_key=f.key AND o.user_id=$2 AND (o.until IS NULL OR o.until > $3)`, [planId, userId, at]);
-    const titles = Object.fromEntries((await db.query('SELECT key, title FROM features')).rows.map((r) => [r.key, r.title]));
+    const titles = Object.fromEntries((await q.query('SELECT key, title FROM features')).rows.map((r) => [r.key, r.title]));
     const changes = next.rows.filter((r) => JSON.stringify(r.value) !== JSON.stringify(cur.features[r.key])).map((r) => ({ key: r.key, title: titles[r.key], from: cur.features[r.key], to: r.value }));
-    return { currentPlan: cur.plan, newPlan: planId, effectiveAt: at.toISOString(), changes, verified: profile.rows[0].verified, verifiedUnchanged: true };
+    return { currentPlan: cur.plan, newPlan: planId, effectiveAt: new Date(at).toISOString(), changes, verified: profile.rows[0].verified, verifiedUnchanged: true };
   }
-  app.post('/subscriptions/preview', { preHandler: owner(), schema: { body: subBody } }, (req) => diff(req.body.userId, req.body.planId, req.body.effectiveAt));
+  app.post('/subscriptions/preview', { preHandler: owner(), schema: { body: subBody } }, (req) => diff(db, req.body.userId, req.body.planId, new Date(Math.max(Date.now(), req.body.effectiveAt ? new Date(req.body.effectiveAt) : 0))));
   app.post('/subscriptions', { preHandler: owner(), schema: { body: subBody } }, async (req) => {
     const reason = validateReason(req.body.reason);
-    const d = await diff(req.body.userId, req.body.planId, req.body.effectiveAt);
-    await tx(db, async (q) => {
+    return tx(db, async (q) => {
       // Врач в эту же секунду может нажать «Начать пробный период»: ждём его и встаём позже, решение супер админа главнее.
       const at = await lockSubscription(q, req.body.userId), later = req.body.effectiveAt && new Date(req.body.effectiveAt) > new Date(at);
-      const from = later ? d.effectiveAt : at;
-      if (!later) d.effectiveAt = new Date(at).toISOString();
+      const from = later ? new Date(req.body.effectiveAt).toISOString() : at;
+      // После получения замка читаем действующее состояние; время строки сохраняет микросекунды.
+      const d = await diff(q, req.body.userId, req.body.planId, from);
       await dropTrialEnd(q, req.body.userId, from, at);
       await q.query('INSERT INTO subscriptions(user_id, plan_id, effective_at, created_by) VALUES($1,$2,$3,$4)', [req.body.userId, req.body.planId, from, req.auth.user.id]);
       await audit(q, { req, action: 'subscription.change', targetType: 'user', targetId: req.body.userId, before: { plan: d.currentPlan }, after: { plan: d.newPlan, effectiveAt: d.effectiveAt }, reason });
       const pn = PLAN_RU[d.newPlan] || (await q.query('SELECT name FROM plans WHERE id = $1', [d.newPlan])).rows[0]?.name || d.newPlan, when = new Date(d.effectiveAt);
       await notify(q, app, req.body.userId, { kind: 'plan_changed', title: 'Тариф изменён', body: `Ваш тариф: «${pn}»` + (when > new Date(Date.now() + 60e3) ? ` с ${when.toLocaleDateString('ru-RU', { timeZone: process.env.HK_TZ || 'Asia/Yerevan' })}.` : '.') });
+      return d;
     });
-    return d;
   });
 
   // Личное переопределение возможности (например, подарочный доступ к маркетплейсу).

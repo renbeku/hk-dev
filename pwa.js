@@ -5,7 +5,7 @@
   if (standalone()) root.classList.add('standalone');
 
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
-    addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+    addEventListener('load', () => navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready).then(reg => reg.active?.postMessage({ type: 'hk-cache-lang', lang: window.HK_LANG })).catch(() => {}));
   }
 
   /* быстрые действия с иконки приложения: ?go=appointments, ?go=chats, ?go=market */

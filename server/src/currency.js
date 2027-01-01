@@ -8,8 +8,10 @@ export const roundTo = (n, cur) => { const k = 10 ** decimals(cur); return Math.
 /** Перевод по курсу в целых числах, без дробей с плавающей точкой: ровно половина всегда идёт вверх.
  *  cents: сумма в сотых долях прежней валюты, rate: сколько прежней валюты в единице новой. Возвращает сумму в новой валюте. */
 export function convert(cents, rate, to) {
-  const [int, frac = ''] = (String(rate).includes('e') ? Number(rate).toFixed(15) : String(rate)).split('.'), k = 10 ** decimals(to);
-  const a = BigInt(cents) * BigInt(k) * 10n ** BigInt(frac.length), b = 100n * BigInt(int + frac);
+  const [mantissa, exponent = '0'] = String(rate).toLowerCase().split('e'), [int, frac = ''] = mantissa.split('.'), k = 10 ** decimals(to);
+  const exp = Number(exponent) - frac.length;
+  // Не округляем малые положительные курсы до нуля, иначе BigInt делит на ноль вместо проверки диапазона результата.
+  const a = BigInt(cents) * BigInt(k) * 10n ** BigInt(Math.max(0, -exp)), b = 100n * BigInt(int + frac) * 10n ** BigInt(Math.max(0, exp));
   return Number((2n * a + b) / (2n * b)) / k;
 }
 export const fmtMoney = (n, cur) => Number(n).toLocaleString('ru-RU', { minimumFractionDigits: Number.isInteger(+n) ? 0 : 2, maximumFractionDigits: 2 }).replace(/[\u00a0\u202f]/g, ' ') + ' ' + SIGN[cur];

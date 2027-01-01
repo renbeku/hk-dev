@@ -88,3 +88,16 @@ test('каждый видит кабинеты своих филиалов, за
   bad(await P.get(`${R}?day=${mon}`), 403); bad(await D.post(`${R}/${r1}/blocks`, { day: mon, from: '08:00', till: mon, to: '09:00', reason: 'х' }), 403);
   await add('viewer', { post: 'other', branchIds: [main], permissions: ['appts.view'] }); assert.equal((await rooms(C.viewer)).length, 2); bad(await shut(C.viewer, r1, '08:00', '09:00'), 403); bad(await C.viewer.post(`${R}/blocks/${id}/remove`), 403);
 });
+
+test('закрытие кабинета в отсутствующий местный час отклоняется', async () => {
+  const tz = 'Europe/Berlin';
+  let year = new Date().getUTCFullYear(), day;
+  for (;;) { const d = new Date(Date.UTC(year, 2, 31)); d.setUTCDate(31-d.getUTCDay()); day=d.toISOString().slice(0,10); if (+d>Date.now()+864e5) break; year++; }
+  await db.query('UPDATE clinics SET timezone = $2 WHERE user_id = $1', [clinic, tz]);
+  try {
+    const body = { day, from: '02:15', till: day, to: '02:45', reason: 'Тест перевода часов' };
+    bad(await C.owner.post(`${R}/${r1}/blocks`, body), 400, 'bad_room_time');
+    const ok = good(await C.owner.post(`${R}/${r1}/blocks`, {...body, from: '03:15', to: '03:45'}));
+    good(await C.owner.post(`${R}/blocks/${ok.id}/remove`));
+  } finally { await db.query('UPDATE clinics SET timezone = $2 WHERE user_id = $1', [clinic,T]); }
+});

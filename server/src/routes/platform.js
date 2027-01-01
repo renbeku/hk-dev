@@ -144,6 +144,8 @@ export default async function (app) {
         if (v.glint !== undefined) { const before = await getSetting(q, 'glint'); await putSetting(q, 'glint', { pct: v.glint }, req.auth.user.id); await audit(q, { req, action: 'settings.glint', targetType: 'setting', targetId: 'glint', before, after: { pct: v.glint } }); }
         if (v.scrim !== undefined) { const before = await getSetting(q, 'scrim'); await putSetting(q, 'scrim', { pct: v.scrim }, req.auth.user.id); await audit(q, { req, action: 'settings.scrim', targetType: 'setting', targetId: 'scrim', before, after: { pct: v.scrim } }); }
       } else {
+        // Обе панели делят одну строку настроек, изменения разных вкладок не должны затирать друг друга.
+        await q.query("SELECT pg_advisory_xact_lock(hashtext('platform-settings:panel_look'))");
         const before = (await getSetting(q, 'panel_look')) || {};
         const after = { ...before, [target]: { ...(before[target] || {}), ...v } };
         await putSetting(q, 'panel_look', after, req.auth.user.id);

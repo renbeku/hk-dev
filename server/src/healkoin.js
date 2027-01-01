@@ -2,7 +2,7 @@
 // Пока функция выключена, сервер ничего не начисляет и не записывает приглашения, а страница HealPay в приложении и кабинете медцентра только рассказывает о монетах.
 // Вывода в деньги, переводов между людьми и покупки монет нет.
 import { randomInt } from 'node:crypto';
-import { tx } from './lib.js';
+import { tx, HttpError } from './lib.js';
 import { notify } from './notify.js';
 
 // Правил о монетах в legal.js ещё нет: без них сервер не даёт включить HealKoin. Когда раздел появится на ru, en и hy, поставить true
@@ -12,11 +12,25 @@ export const gate = { legal: LEGAL_READY };   // меняют только те�
 export const DEFAULTS = { enabled: false, inviter: 100, invitee: 50, holdHours: 72, perDay: 10, perMonth: 50 };
 export const coinRules = async (q) => ({ ...DEFAULTS, ...(await q.query(`SELECT value FROM platform_settings WHERE key = 'healkoin'`)).rows[0]?.value });
 
-export const balanceOf = async (q, userId) => (await q.query('SELECT coalesce(sum(amount), 0)::int AS n FROM healkoin_ledger WHERE user_id = $1', [userId])).rows[0].n;
+// PostgreSQL суммирует integer в bigint. Не сужаем до int32 и не округляем большие целые в JSON.
+export function coinNumber(value) {
+  const n = Number(value);
+  if (!Number.isSafeInteger(n)) throw new HttpError(409, 'coin_balance_range');
+  return n;
+}
+export const balanceOf = async (q, userId) => coinNumber((await q.query('SELECT coalesce(sum(amount), 0)::text AS n FROM healkoin_ledger WHERE user_id = $1', [userId])).rows[0].n);
 
 /** Запись в журнал. Возвращает false, если операция с таким номером уже есть. */
 export async function addCoins(q, { op, userId, amount, kind, reason = null, actorId = null }) {
   if (!amount) return false;
+  // Serialize retries by operation ID before the ledger's BEFORE INSERT balance check.
+  // Otherwise retrying a successful full debit incorrectly fails when balance is already zero.
+  await q.query("SELECT pg_advisory_xact_lock(hashtextextended('healkoin-op:' || $1, 0))", [op]);
+  const prior = (await q.query('SELECT user_id, amount, kind, reason, actor_id FROM healkoin_ledger WHERE op_id=$1', [op])).rows[0];
+  if (prior) {
+    if (prior.user_id !== userId || prior.amount !== amount || prior.kind !== kind || prior.reason !== reason || prior.actor_id !== actorId) throw new HttpError(409, 'coin_op_conflict');
+    return false;
+  }
   return (await q.query(`INSERT INTO healkoin_ledger(op_id, user_id, amount, kind, reason, actor_id) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT (op_id) DO NOTHING`,
     [op, userId, amount, kind, reason, actorId])).rowCount === 1;
 }

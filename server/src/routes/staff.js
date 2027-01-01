@@ -93,6 +93,8 @@ export default async function (app) {
           WHERE u.role = 'admin' AND u.status = 'active' AND a.deleted_at IS NULL AND a.salary_minor > 0
             AND ($3 OR (NOT a.head AND u.id <> $2))
             AND NOT EXISTS (SELECT 1 FROM staff_ledger l WHERE l.user_id = u.id AND l.kind = 'salary' AND l.period = $1::date AND l.cancelled_at IS NULL)
+         ORDER BY u.id
+         ON CONFLICT (user_id, period) WHERE kind = 'salary' AND cancelled_at IS NULL DO NOTHING
          RETURNING user_id, amount_minor, currency`, [p, req.auth.user.id, isOwner(req)]);
       const by = {}; for (const x of r.rows) by[x.currency] = (by[x.currency] || 0) + +x.amount_minor;
       const total = Object.entries(by).map(([currency, amount]) => ({ currency, amount }));
@@ -152,7 +154,7 @@ export default async function (app) {
               a.title, coalesce(a.head, false) AS head, (u.role = 'superadmin') AS owner,
               (SELECT extract(epoch FROM updated_at)::bigint FROM admin_avatars av WHERE av.user_id = m.user_id) AS avatar_v
          FROM staff_chat m LEFT JOIN users u ON u.id = m.user_id LEFT JOIN admin_profiles a ON a.user_id = m.user_id
-        WHERE m.channel = $2 AND m.id > $1 ORDER BY m.id DESC LIMIT 300) t ORDER BY id`, [after, ch])).rows;
+        WHERE m.channel = $2 AND m.id > $1 ORDER BY m.id ${req.query.after !== undefined ? 'ASC' : 'DESC'} LIMIT 300) t ORDER BY id`, [after, ch])).rows;
     return { enabled: on, channel: ch, me: req.auth.user.id, canModerate: isOwner(req) || !!req.auth.head, ban: isOwner(req) ? null : await banOf(req.auth.user.id),
       messages: rows.map((m) => ({ ...m, id: +m.id, mine: m.user_id === req.auth.user.id })) };
   });
@@ -164,7 +166,11 @@ export default async function (app) {
     if (!isOwner(req)) { const ban = await banOf(req.auth.user.id); if (ban) throw new HttpError(403, 'chat_banned', { until: ban.until }); }
     const body = req.body.body.trim();
     if (!body) throw new HttpError(400, 'empty');
-    const m = (await db.query('INSERT INTO staff_chat(user_id, body, channel) VALUES($1,$2,$3) RETURNING id, created_at', [req.auth.user.id, body, ch])).rows[0];
+    const m = await tx(db, async (q) => {
+      // ID должен становиться виден по порядку внутри канала, даже при одновременных отправках.
+      await q.query('SELECT pg_advisory_xact_lock(hashtext($1))', ['staff-chat:' + ch]);
+      return (await q.query('INSERT INTO staff_chat(user_id, body, channel) VALUES($1,$2,$3) RETURNING id, created_at', [req.auth.user.id, body, ch])).rows[0];
+    });
     return { id: +m.id, created_at: m.created_at };
   });
 

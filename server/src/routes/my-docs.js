@@ -2,7 +2,7 @@
 // Новые документы шифруются на телефоне ключом аккаунта (e2ee.js): приходит шифротекст и конверт в заголовке X-HK-Doc-Enc,
 // имя и тип сервер не знает. Старые открытые документы приложение заменяет зашифрованными (PUT).
 // В списке также фото со страницы аккаунта (галерея врача или медцентра) — кроме фото профиля; фото из переписок сюда не попадают.
-import { HttpError } from '../lib.js';
+import { HttpError, tx } from '../lib.js';
 import { sniff } from './hk-messages.js';
 
 const uuid = { type: 'string', format: 'uuid' };
@@ -37,23 +37,27 @@ export default async function (app) {
     const me = req.auth.user.id;
     if (!Buffer.isBuffer(req.body)) throw new HttpError(400, 'bad_media');
     const enc = encOf(req);
+    let kind, mime, name;
     if (enc) {   // зашифрованный: содержимое не проверить, только размер (шифротекст на 16 байт длиннее файла)
       if (!req.body.length || req.body.length > MAX_MB * 1024 * 1024 + 16) throw new HttpError(400, 'bad_media');
-      if ((await db.query('SELECT count(*)::int n FROM user_documents WHERE user_id = $1', [me])).rows[0].n >= MAX_COUNT) throw new HttpError(400, 'too_many_documents');
-      const kind = ['photo', 'xray', 'file'].includes(req.query.kind) ? req.query.kind : 'file';
-      const r = await db.query(`INSERT INTO user_documents(user_id, kind, mime, name, size, data, enc) VALUES($1,$2,'application/octet-stream','',$3,$4,$5) RETURNING id, created_at`,
-        [me, kind, req.body.length, req.body, enc]);
-      const d = r.rows[0];
-      return { id: d.id, kind, mime: 'application/octet-stream', name: '', size: req.body.length, createdAt: d.created_at, url: `/api/app/me/documents/${d.id}`, own: true, enc };
+      kind = ['photo', 'xray', 'file'].includes(req.query.kind) ? req.query.kind : 'file';
+      mime = 'application/octet-stream'; name = '';
+    } else {
+      name = cleanName(req.query.name);
+      const t = sniff(req.body, name);
+      if (!t || req.body.length > MAX_MB * 1024 * 1024) throw new HttpError(400, 'bad_media');
+      kind = t.kind === 'image' ? (req.query.kind === 'xray' ? 'xray' : 'photo') : 'file';
+      mime = t.mime;
     }
-    const name = cleanName(req.query.name), t = sniff(req.body, name);
-    if (!t || req.body.length > MAX_MB * 1024 * 1024) throw new HttpError(400, 'bad_media');
-    if ((await db.query('SELECT count(*)::int n FROM user_documents WHERE user_id = $1', [me])).rows[0].n >= MAX_COUNT) throw new HttpError(400, 'too_many_documents');
-    const kind = t.kind === 'image' ? (req.query.kind === 'xray' ? 'xray' : 'photo') : 'file';
-    const r = await db.query('INSERT INTO user_documents(user_id, kind, mime, name, size, data) VALUES($1,$2,$3,$4,$5,$6) RETURNING id, created_at',
-      [me, kind, t.mime, name, req.body.length, req.body]);
-    const d = r.rows[0];
-    return { id: d.id, kind, mime: t.mime, name, size: req.body.length, createdAt: d.created_at, url: `/api/app/me/documents/${d.id}`, own: true };
+    return tx(db, async (q) => {
+      // Both encrypted and legacy uploads share the same per-account limit.
+      // Serialize just the short count+insert transaction, not upload or validation.
+      await q.query('SELECT pg_advisory_xact_lock(hashtext($1))', ['my-documents:' + me]);
+      if ((await q.query('SELECT count(*)::int n FROM user_documents WHERE user_id = $1', [me])).rows[0].n >= MAX_COUNT) throw new HttpError(400, 'too_many_documents');
+      const d = (await q.query('INSERT INTO user_documents(user_id, kind, mime, name, size, data, enc) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id, created_at',
+        [me, kind, mime, name, req.body.length, req.body, enc])).rows[0];
+      return { id: d.id, kind, mime, name, size: req.body.length, createdAt: d.created_at, url: `/api/app/me/documents/${d.id}`, own: true, ...(enc ? { enc } : {}) };
+    });
   });
 
   app.get('/app/me/documents/:id', { preHandler: auth(), schema: idParams }, async (req, reply) => {

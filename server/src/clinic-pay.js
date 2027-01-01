@@ -33,11 +33,19 @@ export async function addRate(q, cfg, r) {
   await q.query('INSERT INTO clinic_rates(id, clinic_id, person_id, branch_id, from_day, currency, amount_enc, member_id, member_name) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)',
     [r.id, r.clinic_id, r.person_id, r.branch_id, r.from, r.currency, secret(cfg).seal(String(r.amount), rateAad(r)), r.who.id, r.who.full_name]);
 }
-/** Новая запись. Возвращает false, если такое нажатие (op) уже записано. */
+/** Новая запись. Точный повтор (op) идемпотентен; иное действие с тем же номером не подтверждаем. */
 export async function addPay(q, cfg, e) {
-  return (await q.query(`INSERT INTO clinic_pay(id, clinic_id, person_id, branch_id, department_id, position, kind, month, currency, amount_enc, note_enc, reverses, op, member_id, member_name)
+  const inserted = (await q.query(`INSERT INTO clinic_pay(id, clinic_id, person_id, branch_id, department_id, position, kind, month, currency, amount_enc, note_enc, reverses, op, member_id, member_name)
       VALUES($1,$2,$3,$4,$5,$6,$7,to_date($8, 'YYYY-MM'),$9,$10,$11,$12,$13,$14,$15) ON CONFLICT (clinic_id, op) WHERE op IS NOT NULL DO NOTHING`,
     [e.id, e.clinic_id, e.person_id, e.branch_id, e.department_id ?? null, e.position, e.kind, e.month, e.currency, secret(cfg).seal(String(e.amount), payAad(e, 'amount')), secret(cfg).seal(e.note || '', payAad(e, 'note')), e.reverses ?? null, e.op ?? null, e.who.id, e.who.full_name])).rowCount > 0;
+  if (inserted) return true;
+  // Маршруты держат транзакционный замок медцентра. Даже при повторе не раскрываем чужую запись или сумму.
+  const prior = (await q.query(`SELECT *, to_char(month, 'YYYY-MM') AS month FROM clinic_pay WHERE clinic_id = $1 AND op = $2`, [e.clinic_id, e.op])).rows[0];
+  if (!prior || prior.member_id !== e.who.id || prior.person_id !== e.person_id || prior.branch_id !== e.branch_id || prior.kind !== e.kind || prior.month !== e.month || prior.currency !== e.currency || prior.reverses !== (e.reverses ?? null)) throw new HttpError(409, 'pay_changed');
+  const note = secret(cfg).open(prior.note_enc, payAad(prior, 'note'));
+  if (prior.note_enc && !note) throw new HttpError(503, 'pay_unreadable');
+  if (read(cfg, prior.amount_enc, payAad(prior, 'amount')) !== e.amount || note !== (e.note || '')) throw new HttpError(409, 'pay_changed');
+  return false;
 }
 
 /** Ставка, действующая в этот день: последняя по дате начала, из двух с одной датой та, что задана позже. rates: ставки одного человека в одном филиале по порядку. */

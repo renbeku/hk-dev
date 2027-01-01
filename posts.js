@@ -107,18 +107,22 @@
   });
 
   /* ---------- вкладка «Посты» на странице врача или медцентра ---------- */
-  let of = null, last = null;
+  let of = null, last = null, pageBusy = false, pageGeneration = 0;
   async function more() {
-    const d = of, box = $('profilePosts');
-    const r = await fetch(`/api/app/hk/feed?author=${d.uid}${last ? '&before=' + encodeURIComponent(last) : ''}`, { credentials: 'same-origin' }).then(x => (x.ok ? x.json() : [])).catch(() => []);
-    if (of !== d) return;
+    if (pageBusy || !of) return;
+    const d = of, box = $('profilePosts'), gen = pageGeneration;
+    pageBusy = true;
+    const r = await fetch(`/api/app/hk/feed?author=${d.uid}${last ? '&before=' + encodeURIComponent(last.created_at) + (last.feedCursor ? '&cursor=' + encodeURIComponent(last.feedCursor) : '') : ''}`, { credentials: 'same-origin' }).then(x => (x.ok ? x.json() : null)).catch(() => null);
+    if (gen !== pageGeneration) return;
+    pageBusy = false;
+    if (of !== d || !r) return;
     const btn = box.querySelector('[data-pt-more]'); if (btn) btn.remove();
     if (!last) box.innerHTML = r.length ? '' : '<div class="empty glass"><b>Постов пока нет</b></div>';
-    if (r.length) last = r[r.length - 1].created_at;
+    if (r.length) last = r[r.length - 1];
     box.insertAdjacentHTML('beforeend', r.map(window.hkPostHTML).join('') + (r.length === 20 ? '<button class="appt-btn glass" data-pt-more>Показать ещё</button>' : ''));
     window.hkWatchPosts && window.hkWatchPosts(box);
   }
-  window.hkProfilePosts = d => { of = d; last = null; $('profilePosts').innerHTML = ''; if (d.uid && d.hasPosts) more(); };
+  window.hkProfilePosts = d => { of = d; last = null; pageBusy = false; pageGeneration++; $('profilePosts').innerHTML = ''; if (d.uid && d.hasPosts) more(); };
 
   /* ---------- один пост: из уведомления о лайке или комментарии ---------- */
   let one = 0;

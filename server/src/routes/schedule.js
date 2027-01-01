@@ -25,7 +25,7 @@ const bad = () => new HttpError(400, 'bad_schedule');
 export function ranges(list, max = 6) {
   if (!Array.isArray(list) || list.length > max) throw bad();
   const out = list.map((r) => {
-    if (!Array.isArray(r) || r.length !== 2 || !HM.test(r[0]) || !HM.test(r[1]) || toMin(r[0]) >= toMin(r[1])) throw bad();
+    if (!Array.isArray(r) || r.length !== 2 || typeof r[0] !== 'string' || typeof r[1] !== 'string' || !HM.test(r[0]) || !HM.test(r[1]) || toMin(r[0]) >= toMin(r[1])) throw bad();
     return [r[0], r[1]];
   }).sort((a, b) => toMin(a[0]) - toMin(b[0]));
   for (let i = 1; i < out.length; i++) if (toMin(out[i][0]) < toMin(out[i - 1][1])) throw bad();   // промежутки не пересекаются
@@ -241,7 +241,7 @@ export default async function (app) {
     return tx(db, async (q) => {
         const a = await mine(q, req.params.id, req.auth.user);
         if (a.clinic_id) throw new HttpError(409, 'clinic_booking');   // время врача в медцентре задают смены: переносит медцентр
-        if (!ACTIVE.includes(a.status) || a.patient_id !== req.auth.user.id) throw new HttpError(409, 'not_booked');
+        if (!ACTIVE.includes(a.status) || a.patient_id !== req.auth.user.id || +a.starts_at <= Date.now()) throw new HttpError(409, 'not_booked');
         const minutes = await moveTime(q, a, at), tz = await zoneOf(q, a.doctor_id);
         await notify(q, app, a.doctor_id, { kind: 'appt_moved', title: 'Запись перенесена', body: `${req.auth.user.display_name || 'Пациент'} · ${when(a.starts_at, tz)} → ${when(at, tz)}`, open: 'schedule', actor: req.auth.user.id, who: req.auth.user.display_name });
         return { id: a.id, at: at.toISOString(), minutes };

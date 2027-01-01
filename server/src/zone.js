@@ -31,6 +31,15 @@ export const addDays = (day, n) => { const d = new Date(day + 'T00:00:00Z'); d.s
 export const dowOf = (day) => new Date(day + 'T00:00:00Z').getUTCDay();
 export const toMin = (hm) => +hm.slice(0, 2) * 60 + +hm.slice(3);
 export const hmOf = (m) => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+/** Local wall-clock time, or null when the requested minute does not exist (DST gap).
+ * 24:00 means midnight of the following day. Ambiguous autumn times follow momentOf's existing policy.
+ */
+export function exactMomentOf(day, m, tz = TZ) {
+  const at = momentOf(day, m, tz);
+  const expectedDay = m === 1440 ? addDays(day, 1) : day;
+  const expectedTime = m === 1440 ? '00:00' : hmOf(m);
+  return localDay(at, tz) === expectedDay && localTime(at, tz) === expectedTime ? at : null;
+}
 export const validDay = (s) => { const d = new Date(s + 'T00:00:00Z'); return !isNaN(d) && d.toISOString().slice(0, 10) === s; };
 /** Пояс графика аккаунта: у медцентра с кабинетом свой, у остальных общий. */
 export const zoneOf = async (q, uid) => (await q.query('SELECT timezone FROM clinics WHERE user_id = $1', [uid])).rows[0]?.timezone || TZ;

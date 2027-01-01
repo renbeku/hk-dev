@@ -117,6 +117,15 @@ test('настоящие впереди демо: лента до конца б�
   assert.deepEqual(all.slice(0, 4).map((p) => p.id), [real[3], real[0], real[1], real[2]]);
   assert.ok(all.slice(4).every((p) => p.author.name.endsWith(DEMO)));
   assert.equal(new Set(all.map((p) => p.id)).size, all.length); assert.equal(all.length, 4 + (await countDemo(db)).posts);
+  const exact = []; let cursor = '';
+  for (let guard = 0; guard < 50; guard++) {
+    const current = (await c.get('/api/app/hk/feed?limit=50' + (cursor ? '&cursor=' + encodeURIComponent(cursor) : ''))).json;
+    assert.ok(Array.isArray(current)); exact.push(...current);
+    if (current.length < 50) break;
+    cursor = current.at(-1).feedCursor; assert.ok(cursor);
+  }
+  assert.deepEqual(exact.map(p => p.id), all.map(p => p.id), 'new cursor traverses real then DB demos');
+
   const mine = (await c.get('/api/app/hk/feed?author=' + author)).json; assert.equal(mine.length, 3);
   const small = (await c.get('/api/app/hk/feed?limit=2')).json, next = (await c.get('/api/app/hk/feed?limit=4&before=' + encodeURIComponent(small[1].created_at))).json;
   assert.deepEqual([...small, ...next].map((p) => p.id), all.slice(0, 6).map((p) => p.id), 'страница, где настоящие кончаются и начинаются демо');

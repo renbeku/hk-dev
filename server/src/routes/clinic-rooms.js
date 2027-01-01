@@ -4,7 +4,7 @@ import { tx, HttpError } from '../lib.js';
 import { branchScope as scope, clinicAudit, closedName, seesDoctor, viewScope } from '../clinic.js';
 import { ACTIVE_SQL, lockAppts, secret } from '../clinic-book.js';
 import { taken } from '../clinic-hours.js';
-import { addDays, localDay, localTime, momentOf, toMin, validDay } from '../zone.js';
+import { addDays, localDay, localTime, momentOf, exactMomentOf, toMin, validDay } from '../zone.js';
 
 const uuid = { type: 'string', format: 'uuid' };
 const obj = (properties, required = []) => ({ type: 'object', additionalProperties: false, required, properties });
@@ -56,8 +56,8 @@ export default async function (app) {
     if (!validDay(b.day) || !validDay(b.till) || b.till > addDays(b.day, DAYS)) throw new HttpError(400, 'bad_day');
     if (!reason) throw new HttpError(400, 'reason_required');
     await lockAppts(q, [cid(req)]);
-    const r = await roomOf(q, req, req.params.id), a = momentOf(b.day, toMin(b.from), r.tz), z = momentOf(b.till, toMin(b.to), r.tz);
-    if (+a >= +z || +z <= Date.now()) throw new HttpError(400, 'bad_room_time');
+    const r = await roomOf(q, req, req.params.id), a = exactMomentOf(b.day, toMin(b.from), r.tz), z = exactMomentOf(b.till, toMin(b.to), r.tz);
+    if (!a || !z || +a >= +z || +z <= Date.now()) throw new HttpError(400, 'bad_room_time');
     if ((await q.query('SELECT 1 FROM clinic_room_blocks WHERE room_id = $1 AND starts_at < $3 AND ends_at > $2 LIMIT 1', [r.id, a, z])).rowCount) throw new HttpError(409, 'room_closed');
     const left = (await q.query(`${APPTS} AND a.status IN ${ACTIVE_SQL} AND a.starts_at + make_interval(mins => a.minutes) > now() ORDER BY a.starts_at LIMIT 100`, [cid(req), [r.id], a, z])).rows;
     if (left.length && !b.keep) throw new HttpError(409, 'room_has_appts', { count: left.length, appts: left.slice(0, 20).map((x) => ({ ...shown(req, x), at: x.starts_at, minutes: x.minutes, day: localDay(x.starts_at, r.tz), t: localTime(x.starts_at, r.tz) })) });

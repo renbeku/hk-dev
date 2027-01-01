@@ -53,7 +53,7 @@ private fun Chat.title() = docName(role, name)
 
 @Composable fun ChatsScreen() {
     val list by Hk.chats.list.collectAsState(); var calls by remember { mutableStateOf(false) }; var q by remember { mutableStateOf("") }; val st by Hk.e2ee.state.collectAsState()
-    val hk = load("hkbox") { Hk.api.get("/app/hk/inbox").items() }; val dir = load("dir") { directory() }; LaunchedEffect(Unit) { runCatching { Hk.chats.refresh() } }
+    val hk = load("hkbox-summary") { Hk.api.get("/app/hk/inbox?paged=true&limit=50") }; val dir = load("dir") { directory() }; LaunchedEffect(Unit) { runCatching { Hk.chats.refresh() } }
     // Верх стоит на месте: содержимое уходит под него, как в ленте.
     Column(Modifier.fillMaxSize()) {
         Top(tr("Сообщения"), false) { Bell()
@@ -63,8 +63,9 @@ private fun Chat.title() = docName(role, name)
             if (st == E2ee.State.RESTORE) item { Block(Modifier.padding(14.dp, 0.dp, 14.dp, 10.dp)) { SetRow(R.drawable.ic_lock, tr("Откройте переписку на этом устройстве"), note = tr("Ключ переписки остался на другом устройстве"), last = true) { Nav.go(Route.Encryption) } } }
             if (calls) item { Calls(list.orEmpty()) } else {
                 val found = list.orEmpty().filter { q.isBlank() || it.title().contains(q.trim(), true) || it.nick.contains(q.trim().removePrefix("@"), true) }
-                hk.value?.firstOrNull()?.takeIf { q.isBlank() }?.let { m -> item { ChatRow("HealKap", null, false, false, tr("Официальный аккаунт"), m.text("body"), instant(m.str("created_at")), hk.value.count { it.str("read_at") == null }, null, badge = { Badge(true, "pro", false) }) { Nav.go(Route.Hk) } } }
-                if (list == null) item { Box(Modifier.fillMaxWidth().padding(60.dp), Alignment.Center) { Spin() } } else if (found.isEmpty() && (q.isNotBlank() || hk.value.isNullOrEmpty())) item { if (q.isBlank()) Empty(tr("Чатов пока нет"), tr("Напишите врачу или медцентру из их профиля"), action = tr("Найти врача")) { Nav.tab(1) } else Empty(tr("Ничего не найдено")) }
+                val hkItems = hk.value?.let { if (it is kotlinx.serialization.json.JsonArray) it.items() else it.list("items") }.orEmpty()
+                hkItems.firstOrNull()?.takeIf { q.isBlank() }?.let { m -> item { ChatRow("HealKap", null, false, false, tr("Официальный аккаунт"), m.text("body"), instant(m.str("created_at")), hk.value.int("unread") ?: hkItems.count { it.str("read_at") == null }, null, badge = { Badge(true, "pro", false) }) { Nav.go(Route.Hk) } } }
+                if (list == null) item { Box(Modifier.fillMaxWidth().padding(60.dp), Alignment.Center) { Spin() } } else if (found.isEmpty() && (q.isNotBlank() || hkItems.isEmpty())) item { if (q.isBlank()) Empty(tr("Чатов пока нет"), tr("Напишите врачу или медцентру из их профиля"), action = tr("Найти врача")) { Nav.tab(1) } else Empty(tr("Ничего не найдено")) }
                 items(found, { it.id }) { c -> val d = dir.value?.find { it.str("id") == c.peer }
                     ChatRow(if (c.hidden) "@" + c.nick else c.title(), c.avatar, c.role != "patient", c.online, "", if (c.request) tr("Запрос на переписку") else c.last?.let { (if (it.me && it.type != "call") tr("Вы") + ": " else "") + preview(it) }.orEmpty(), c.at, c.unread, if (c.last?.me == true) c.last else null, badge = { d?.let { Badge(it.ticked(), it.text("plan"), it.bool("celebrity"), 15.dp) } }) { Nav.go(Route.Room(c.id)) } }
             }
@@ -163,7 +164,7 @@ private fun lockText(code: String, moving: Boolean) = if (moving) "Сообще�
 
 @Composable private fun Tick(m: Msg, r: Room) = when {
     m.status == Msg.Status.SENDING -> Ic(R.drawable.ic_clock, 13.dp, Color(0xBFFFFFFF), tr("Отправляется")); m.status == Msg.Status.WAITING -> Txt(tr("Ожидает собеседника"), 11.sp, Color(0xBFFFFFFF)); r.pending -> Txt(tr("Ожидает собеседника"), 11.sp, Color(0xBFFFFFFF))
-    r.readAt?.let { it >= m.at } == true -> Ic(R.drawable.ic_check2, 15.dp, White, tr("Прочитано")); r.deliveredAt?.let { it >= m.at } == true -> Ic(R.drawable.ic_check2, 15.dp, Color(0x99FFFFFF), tr("Доставлено")); else -> Ic(R.drawable.ic_check1, 14.dp, Color(0x99FFFFFF), tr("Отправлено"))
+    (if (r.cursor != null) m.messageReadAt != null else r.readAt?.let { it >= m.at } == true) -> Ic(R.drawable.ic_check2, 15.dp, White, tr("Прочитано")); (if (r.cursor != null) m.messageDeliveredAt != null else r.deliveredAt?.let { it >= m.at } == true) -> Ic(R.drawable.ic_check2, 15.dp, Color(0x99FFFFFF), tr("Доставлено")); else -> Ic(R.drawable.ic_check1, 14.dp, Color(0x99FFFFFF), tr("Отправлено"))
 }
 
 @Composable private fun PhotoBody(m: Msg) {

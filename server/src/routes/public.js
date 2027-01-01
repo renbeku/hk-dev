@@ -168,8 +168,8 @@ export default async function (app) {
   const nameSchema = { type: 'string', maxLength: 40, pattern: "^[A-Za-z]+(?:[ '\\-][A-Za-z]+)*$" };
   // Простые запросы с другого сайта не пройдут: нужен нестандартный заголовок (браузер требует предварительную проверку CORS).
   const csrf = async (req) => { if (req.headers['x-hk-csrf'] !== '1') throw new HttpError(403, 'csrf'); };
-  const meOf = (u) => ({ id: u.id, login: u.login, name: u.display_name, city: u.city, birth: u.birth ? new Date(u.birth).toISOString().slice(0, 10) : null, sex: u.sex, role: u.role, photo: u.photo || null, ...(u.access ? { access: u.access } : {}), phoneMask: u.phone_mask || (u.has_phone ? '•••' : null), emailMask: u.email_mask || (u.has_email ? '•••' : null) });
-  const ME_COLS = `id, login, display_name, city, birth, sex, role, status, phone_mask, email_mask, phone_hash IS NOT NULL AS has_phone, email_hash IS NOT NULL AS has_email, ${AVATAR_URL('users')} AS photo, ${ACCESS('users')} AS access`;
+  const meOf = (u) => ({ id: u.id, login: u.login, name: u.display_name, city: u.city, birth: u.birth || null, sex: u.sex, role: u.role, photo: u.photo || null, ...(u.access ? { access: u.access } : {}), phoneMask: u.phone_mask || (u.has_phone ? '•••' : null), emailMask: u.email_mask || (u.has_email ? '•••' : null) });
+  const ME_COLS = `id, login, display_name, city, to_char(birth, 'YYYY-MM-DD') AS birth, sex, role, status, phone_mask, email_mask, phone_hash IS NOT NULL AS has_phone, email_hash IS NOT NULL AS has_email, ${AVATAR_URL('users')} AS photo, ${ACCESS('users')} AS access`;
   // Вход только для активных. Заявка врача или медцентра на проверке / отклонена — понятная причина вместо «заблокирован».
   async function statusGate(u) {
     await notDemo(db, u.id);   // в демо аккаунт не входят, даже если у него откуда то есть почта, пароль или ключ

@@ -44,23 +44,68 @@
     if (p.location) out.push({ me: false, type: 'geo', lat: p.location.lat, lng: p.location.lng, label: p.location.label || '', t });
     return out;
   };
-  let hkUnreadIds = [];
-  async function loadHK() {
-    let r; try { r = await hkApi('GET', '/app/hk/inbox'); } catch { return; }
-    if (!r.ok) return; // не вошли через сервер или нет сети: чат HealKap не показываем
-    const posts = await r.json().catch(() => []);
-    const i = chats.findIndex(isHK);
-    if (!posts.length) { if (i >= 0) chats.splice(i, 1); renderList(); return; }
-    hkUnreadIds = posts.filter(p => !p.read_at).map(p => p.id);
-    const c = { doc: 'hk', online: false, unread: hkUnreadIds.length, msgs: posts.slice().reverse().flatMap(hkMsgs) };
-    const open = i >= 0 && active === chats[i];
+  let hkPages = 1, hkLoading = false;
+  const hkReading = new Set();
+  async function loadHK(older = false) {
+    if (hkLoading) return;
+    hkLoading = true;
+    const session = localStorage.getItem('hk_session');
+    const wasOpen = current === 'chat' && isHK(active);
+    const want = wasOpen ? hkPages + (older ? 1 : 0) : 1;
+    const box = $('messages'), oldHeight = box.scrollHeight, oldTop = box.scrollTop;
+    let posts = [], next = null, unread = null, readFailed = false;
+    try {
+      for (let i = 0; i < want; i++) {
+        const r = await hkApi('GET', '/app/hk/inbox?paged=true&limit=50' + (next ? '&cursor=' + encodeURIComponent(next) : ''));
+        if (!r.ok) throw new Error('load');
+        const page = await r.json(), items = Array.isArray(page) ? page : page.items;
+        if (!Array.isArray(items)) throw new Error('bad_answer');
+        const cursor = Array.isArray(page) ? null : page.next || null;
+        if (cursor && (cursor === next || !items.length)) throw new Error('bad_answer');
+        if (i === 0) unread = Array.isArray(page) ? null : page.unread;
+        posts.push(...items); next = cursor;
+        if (!next) break;
+      }
+    } catch { readFailed = true; }
+    finally { hkLoading = false; }
+    if (session !== localStorage.getItem('hk_session')) return;
+    if (readFailed) { if (older) toast('Не удалось загрузить'); return; }
+    const i = chats.findIndex(isHK), open = i >= 0 && active === chats[i] && current === 'chat';
+    if (!posts.length && !open) { if (i >= 0) chats.splice(i, 1); hkPages = 1; renderList(); return; }
+    posts = [...new Map(posts.map(p => [p.id, p])).values()];
+    hkPages = want;
+    const hkUnreadIds = posts.filter(p => !p.read_at).map(p => p.id);
+    const c = { doc: 'hk', online: false, unread: Number.isInteger(unread) ? unread : hkUnreadIds.length, hkUnreadIds, hkNext: next, msgs: posts.slice().reverse().flatMap(hkMsgs) };
     if (i >= 0) chats[i] = c; else chats.push(c);
-    if (open) { active = c; c.unread = 0; if (current === 'chat') { markHKRead(); renderChat(false); } }
+    if (open) {
+      active = c; markHKRead(c); renderChat(false);
+      if (older) box.scrollTop = oldTop + box.scrollHeight - oldHeight;
+      else if (oldHeight - oldTop - box.clientHeight < 48) box.scrollTop = box.scrollHeight;
+    }
     renderList();
   }
-  function markHKRead() {
-    const ids = hkUnreadIds; hkUnreadIds = [];
-    ids.forEach(id => hkApi('POST', `/app/hk/inbox/${id}/read`).catch(() => {}));
+  async function markHKRead(c) {
+    const session = localStorage.getItem('hk_session');
+    const ids = (c.hkUnreadIds || []).filter(id => !hkReading.has(id));
+    ids.forEach(id => hkReading.add(id));
+    for (let i = 0; i < ids.length; i += 10) {
+      const chunk = ids.slice(i, i + 10);
+      if (session !== localStorage.getItem('hk_session')) { ids.slice(i).forEach(id => hkReading.delete(id)); return; }
+      await Promise.all(chunk.map(async id => {
+        try {
+          const r = await hkApi('POST', `/app/hk/inbox/${id}/read`);
+          if (r.ok && session === localStorage.getItem('hk_session')) {
+            const latest = chatOf('hk');
+            if (latest?.hkUnreadIds?.includes(id)) {
+              latest.hkUnreadIds = latest.hkUnreadIds.filter(x => x !== id);
+              latest.unread = Math.max(0, latest.unread - 1);
+            }
+          }
+        } catch { /* retry on next refresh */ }
+        finally { hkReading.delete(id); }
+      }));
+      renderList();
+    }
   }
   // Только для аккаунта на сервере (вход по логину): у демо-входа сообщений HealKap нет.
   window.loadHK = () => { let s = ''; try { s = String(JSON.parse(localStorage.getItem('hk_session')) || ''); } catch {} if (!s.startsWith('@')) return; loadHK(); loadHKFeed(); loadChats(); };
@@ -107,7 +152,7 @@
   const UNSURE = 'Отправлено без шифрования, отправитель не подтверждён';
   const srvMsg = m => {
     const t = new Date(m.created_at), em = m.encMedia || null, mid = m.media ? m.media.id : null;
-    const base = { id: m.id, me: m.me, t, reply: m.reply || undefined, fwd: !!m.fwd, enc: !!m.enc, plain: m.plain || null, unsure: !!m.unsure, mid, em };
+    const base = { id: m.id, me: m.me, t, streamSeq: m.streamSeq, readAt: m.read_at || null, deliveredAt: m.delivered_at || null, reply: m.reply || undefined, fwd: !!m.fwd, enc: !!m.enc, plain: m.plain || null, unsure: !!m.unsure, mid, em };
     if (m.undec) return { ...base, type: 'text', text: UNDEC[m.undec] || (E2.linkNow() && E2.linkNow().all !== null) && 'Сообщение ещё загружается с другого устройства' || 'Зашифрованное сообщение. На этом устройстве нет ключа переписки', locked: true };
     const url = mid ? (em ? E2.fileReady(mid) : m.enc ? null : '/api/app/chats/media/' + mid) : null;   // у зашифрованного сообщения открытого файла быть не может
     if (em && mid && !url) encLoad(mid, em);
@@ -124,7 +169,7 @@
     return { ...base, type: 'text', text: m.body || '' };
   };
   // Подпись к медиа отправляется отдельным текстовым сообщением, как и раньше.
-  const withCaption = (list, m) => { list.push(srvMsg(m)); if (m.body && m.type !== 'text') list.push({ id: m.id + ':c', me: m.me, t: new Date(m.created_at), type: 'text', text: m.body, unsure: !!m.unsure }); return list; };
+  const withCaption = (list, m) => { list.push(srvMsg(m)); if (m.body && m.type !== 'text') list.push({ id: m.id + ':c', me: m.me, t: new Date(m.created_at), streamSeq: m.streamSeq, readAt: m.read_at || null, deliveredAt: m.delivered_at || null, type: 'text', text: m.body, unsure: !!m.unsure }); return list; };
   const srvApi = async (method, url, body) => {
     const r = await fetch('/api' + url, { method, credentials: 'same-origin', headers: body === undefined ? { 'x-hk-csrf': '1' } : { 'x-hk-csrf': '1', 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
     const d = await r.json().catch(() => ({}));
@@ -262,11 +307,11 @@
       if (!c) { c = { doc: key, sid: r.id, online: false, unread: 0, msgs: [], loaded: false }; chats.push(c); }
       c.sid = r.id; c.srv = true; c.iAmPro = r.iAmPro; peerState(c, r);
       const on0 = c.online; c.online = !!r.peer.online; c.lastSeen = r.peer.lastSeen ? new Date(r.peer.lastSeen) : null;
-      c.lastRead = r.last.read_at ? new Date(r.last.read_at) : null; c.lastDelivered = r.last.delivered_at ? new Date(r.last.delivered_at) : null;
+      c.lastId = r.last.id; c.lastRead = r.last.read_at ? new Date(r.last.read_at) : null; c.lastDelivered = r.last.delivered_at ? new Date(r.last.delivered_at) : null;
       if (on0 !== c.online && active === c && current === 'chat') headStatus(c);
       const lastT = new Date(r.last.created_at), have = c.msgs.at(-1);
       if (!c.loaded) { c.msgs = [srvMsg({ ...r.last, id: 'last', media: null, location: { lat: 0, lng: 0 } })]; c.msgs[0].t = lastT; }
-      else if (!have || lastT > have.t) { if (active === c && current === 'chat') pollActive(); else c.loaded = false, c.msgs = [srvMsg({ ...r.last, id: 'last', media: null, location: { lat: 0, lng: 0 } })]; }
+      else if (!have || (r.last.streamSeq && have.streamSeq ? BigInt(r.last.streamSeq) > BigInt(have.streamSeq) : lastT > have.t)) { if (active === c && current === 'chat') pollActive(); else c.loaded = false, c.msgs = [srvMsg({ ...r.last, id: 'last', media: null, location: { lat: 0, lng: 0 } })]; }
       c.unread = active === c && current === 'chat' ? 0 : r.unread;
     });
     renderList(); if (listTab === 'calls') loadCalls();
@@ -274,8 +319,20 @@
   }
   // Полная история переписки (или только новые сообщения).
   async function fetchMsgs(c, onlyNew) {
+    if (c.fetching) { if (onlyNew) return c.fetching; await c.fetching.catch(() => {}); }
+    const run = fetchMsgsInner(c, onlyNew); c.fetching = run;
+    try { return await run; } finally { if (c.fetching === run) c.fetching = null; }
+  }
+  const orderedMsgs = list => list.sort((a,b) => a.streamSeq && b.streamSeq ? (BigInt(a.streamSeq) < BigInt(b.streamSeq) ? -1 : BigInt(a.streamSeq) > BigInt(b.streamSeq) ? 1 : 0) : a.streamSeq ? -1 : b.streamSeq ? 1 : +a.t - +b.t);
+  function applyReceipts(c, receipts) {
+    const byId = new Map((receipts || []).map(x => [x.id,x])); let changed = false;
+    for (const m of c.msgs) { const r = byId.get(String(m.id).split(':')[0]); if (!r) continue; if (m.readAt !== r.read_at || m.deliveredAt !== r.delivered_at) changed = true; Object.assign(m, {readAt:r.read_at, deliveredAt:r.delivered_at}); }
+    return changed;
+  }
+  async function fetchMsgsInner(c, onlyNew) {
     const last = onlyNew && c.loaded && c.msgs.filter(m => m.id && !m.pending && !String(m.id).includes(':')).at(-1);
-    const d = await srvApi('GET', `/app/chats/${c.sid}/messages` + (last ? '?after=' + encodeURIComponent(last.t.toISOString()) : ''));
+    const query = onlyNew && c.loaded && c.cursor != null ? '&cursor=' + encodeURIComponent(c.cursor) : last ? '&after=' + encodeURIComponent(last.t.toISOString()) : '';
+    const d = await srvApi('GET', `/app/chats/${c.sid}/messages?sync=true` + query);
     await E2.init();
     for (const m of d.messages) await decOne(c.sid, d.peerId, m);
     sealOld(c, d.messages);
@@ -291,10 +348,12 @@
     if (on0 !== c.online && active === c) headStatus(c);
     if (dl0 !== (+c.peerDeliveredAt || 0)) c.dlChanged = true;
     const got = d.messages.reduce(withCaption, []);
-    if (!onlyNew || !c.loaded) { c.msgs = got.concat(c.msgs.filter(m => m.pending)); c.loaded = true; applyHearts(c, d.hearts); applyHeard(c, d.listened); await boxRestore(c); return true; }
+    c.cursor = typeof d.cursor === 'string' ? d.cursor : null;
+    if (c.cursor != null) { c.pendingReads ||= new Set(); for (const m of d.messages) if (!m.me && !m.read_at) c.pendingReads.add(m.id); }
+    if (!onlyNew || !c.loaded) { c.msgs = got.concat(c.msgs.filter(m => m.pending)); c.loaded = true; applyReceipts(c,d.receipts); applyHearts(c, d.hearts); applyHeard(c, d.listened); await boxRestore(c); return true; }
     const known = new Set(c.msgs.map(m => m.id)), fresh = got.filter(m => !known.has(m.id));
-    if (fresh.length) { const pend = c.msgs.filter(m => m.pending); c.msgs = c.msgs.filter(m => !m.pending).concat(fresh, pend); }
-    return applyHeard(c, d.listened) | applyHearts(c, d.hearts);
+    if (fresh.length) { const pend = c.msgs.filter(m => m.pending); c.msgs = c.msgs.filter(m => !m.pending).concat(fresh, pend); if (c.cursor != null) orderedMsgs(c.msgs); }
+    return applyReceipts(c,d.receipts) | applyHeard(c, d.listened) | applyHearts(c, d.hearts);
   }
   // Реакции ❤️ с сервера: hm — поставил я, hp — собеседник. Возвращает true, если что-то поменялось.
   const realId = m => m && m.id && !m.pending && m.id !== 'last' && !String(m.id).includes(':');
@@ -310,7 +369,14 @@
     c.msgs.forEach(m => { if (m.me && m.type === 'voice' && realId(m) && set.has(m.id) && !m.heard) { m.heard = true; ch = true; } });
     return ch;
   }
-  const markRead = c => { if (c.msgs.some(m => !m.me)) srvApi('POST', `/app/chats/${c.sid}/read`, {}).catch(() => {}); };
+  const markRead = async c => {
+    if (active !== c || current !== 'chat' || document.hidden || c.reading) return;
+    if (c.cursor == null) { if (c.msgs.some(m => !m.me)) srvApi('POST', `/app/chats/${c.sid}/read`, {}).catch(() => {}); return; }
+    c.reading = true;
+    try { while (active === c && current === 'chat' && !document.hidden && c.pendingReads?.size) {
+      const ids = [...c.pendingReads].slice(0,300); await srvApi('POST', `/app/chats/${c.sid}/read`, {ids}); ids.forEach(id => c.pendingReads.delete(id));
+    } } catch {} finally { c.reading = false; }
+  };
   async function pollActive() {
     const c = active; if (!c || !c.sid || current !== 'chat') return;
     const n0 = c.msgs.length, r0 = +c.peerReadAt || 0;
@@ -318,7 +384,8 @@
     try { hearts = await fetchMsgs(c, true); } catch { return; }
     boxFlush(c);
     if (active !== c) return;
-    if (c.msgs.length !== n0) { markRead(c); renderChat(true); renderList(); }
+    markRead(c);
+    if (c.msgs.length !== n0) { renderChat(true); renderList(); }
     else if (hearts || (+c.peerReadAt || 0) !== r0 || c.dlChanged) {
       const box = $('messages'), near = box.scrollHeight - box.scrollTop - box.clientHeight < 140;
       c.dlChanged = false; renderChat(false); if (near) box.scrollTop = box.scrollHeight;   // «печатает…» видно, если читали последние сообщения
@@ -587,6 +654,8 @@
       <button class="st-btn" type="button" data-e2ee-act="decline">Отклонить</button>`, 'e2link');
   }
   document.addEventListener('click', async e => {
+    const olderHK = e.target.closest('[data-hk-older]');
+    if (olderHK && current === 'chat' && isHK(active)) { olderHK.disabled = true; try { await loadHK(true); } finally { olderHK.disabled = false; } return; }
     if (e.target.closest('[data-e2ee-info]')) { e.preventDefault(); return e2Info(current === 'chat' && active && active.srv ? active : null); }
     const a = e.target.closest('[data-e2ee-act]'); if (!a) return;
     const k = a.dataset.e2eeAct;
@@ -817,9 +886,11 @@
     const box = $('hkFeed'); if (!box || hkFeedEnd || hkFeedBusy || !hkFeedLast) return;
     hkFeedBusy = true;
     try {
-      const r = await hkApi('GET', '/app/hk/feed?before=' + encodeURIComponent(hkFeedLast)); if (!r.ok) return;
+      const anchor = hkFeedLast;
+      const r = await hkApi('GET', '/app/hk/feed?before=' + encodeURIComponent(anchor.created_at) + (anchor.feedCursor ? '&cursor=' + encodeURIComponent(anchor.feedCursor) : '')); if (!r.ok) return;
       const posts = await r.json().catch(() => []);
-      hkFeedEnd = posts.length < 20; if (posts.length) hkFeedLast = posts[posts.length - 1].created_at;
+      if (hkFeedLast !== anchor) return; // a refresh replaced this page
+      hkFeedEnd = posts.length < 20; if (posts.length) hkFeedLast = posts[posts.length - 1];
       const have = new Set([...box.querySelectorAll('[data-hk-post]')].map(e => e.dataset.hkPost));   // последний показанный пост могли удалить: повторы не показываем
       const tmp = document.createElement('div'); tmp.innerHTML = posts.filter(p => !have.has(p.id)).map(hkPostHTML).join('');
       const tail = $('hkFeedMore'); [...tmp.children].forEach(el => { box.insertBefore(el, tail); if (hkViewObs) hkViewObs.observe(el); });
@@ -837,7 +908,7 @@
       return;
     }
     const posts = await r.json().catch(() => []);
-    hkFeedEnd = posts.length < 20; hkFeedLast = posts.length ? posts[posts.length - 1].created_at : null;
+    hkFeedEnd = posts.length < 20; hkFeedLast = posts.length ? posts[posts.length - 1] : null;
     let box = $('hkFeed');
     if (!box) { box = document.createElement('div'); box.id = 'hkFeed'; feed.prepend(box); }
     const fe = $('feedEmpty'); if (fe) fe.remove();
@@ -986,6 +1057,7 @@
   function renderChat(scroll = true) {
     const box = $('messages');
     let html = '';
+    if (isHK(active) && active.hkNext) html += '<button class="st-btn" type="button" data-hk-older>Показать ещё</button>';
     // Плашка шифрования над перепиской, как в WhatsApp; нажатие — код безопасности или открытие ключа.
     if (active.srv) {
       const st = E2.state();
@@ -1003,8 +1075,8 @@
       const tail = true; // хвостик у каждого сообщения
       html += bubble(m, i, tail);
       if (i === lastMe) {
-        if (active.sid) html += `<div class="m-status">${m.waiting ? 'Ожидает собеседника' : m.pending ? 'Отправка…' : m.type === 'voice' && m.heard ? '<b>Прослушано</b>' : active.peerReadAt && active.peerReadAt >= m.t ? '<b>Прочитано</b> ' + hm(active.peerReadAt)
-          : active.peerDeliveredAt && active.peerDeliveredAt >= m.t ? 'Доставлено' : 'Отправлено'}</div>`;
+        if (active.sid) html += `<div class="m-status">${m.waiting ? 'Ожидает собеседника' : m.pending ? 'Отправка…' : m.type === 'voice' && m.heard ? '<b>Прослушано</b>' : (active.cursor != null ? m.readAt : active.peerReadAt && active.peerReadAt >= m.t) ? '<b>Прочитано</b> ' + hm(active.cursor != null ? new Date(m.readAt) : active.peerReadAt)
+          : (active.cursor != null ? m.deliveredAt : active.peerDeliveredAt && active.peerDeliveredAt >= m.t) ? 'Доставлено' : 'Отправлено'}</div>`;
         else { const rd = msgs.slice(i + 1).find(x => !x.me);
           html += `<div class="m-status">${rd ? '<b>Прочитано</b> ' + hm(rd.t) : 'Доставлено'}</div>`; }
       }
@@ -1047,17 +1119,17 @@
   const tickOf = (c, last) => {
     if (!c.srv) return icon('check2', 'ci-read');
     if (last.pending) return '';
-    if (c.lastRead && c.lastRead >= last.t || c.peerReadAt && c.peerReadAt >= last.t) return icon('check2', 'ci-read');
-    if (c.lastDelivered && c.lastDelivered >= last.t || c.peerDeliveredAt && c.peerDeliveredAt >= last.t) return icon('check2', 'ci-read ci-dl');
+    if (last.readAt || (c.lastId === last.id && c.lastRead) || (c.cursor == null && (c.lastRead && c.lastRead >= last.t || c.peerReadAt && c.peerReadAt >= last.t))) return icon('check2', 'ci-read');
+    if (last.deliveredAt || (c.lastId === last.id && c.lastDelivered) || (c.cursor == null && (c.lastDelivered && c.lastDelivered >= last.t || c.peerDeliveredAt && c.peerDeliveredAt >= last.t))) return icon('check2', 'ci-read ci-dl');
     return icon('check1', 'ci-read ci-sent');
   };
   function showChat(c) {
     const id = c.doc;
-    active = c; c.unread = 0; syncUnread();
+    active = c; if (!isHK(c)) c.unread = 0; syncUnread();
     const d = who(id);
     // В чате HealKap ответить нельзя: это официальные сообщения, поле ввода и звонки скрыты.
     $('screen-chat').classList.toggle('hk-chat', isHK(c));
-    if (isHK(c)) { markHKRead(); swClear({ tag: 'chat-hk' }); }
+    if (isHK(c)) { markHKRead(c); swClear({ tag: 'chat-hk' }); }
     $('chatName').innerHTML = `<span class="cn">${esc(d.short)}</span> ${badgeOf(isHK(c) ? null : d)}`;
     headStatus(c);
     // Открыли переписку — убираем её уведомления с экрана телефона.

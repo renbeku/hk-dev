@@ -6,7 +6,12 @@ import path from 'node:path';
 const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'migrations');
 
 export function makePool(url) {
-  return new pg.Pool({ connectionString: url, max: 8 });
+  const pool = new pg.Pool({ connectionString: url, max: 8 });
+  // pg removes a broken idle connection before emitting error. Without this
+  // listener a PostgreSQL restart terminates the whole Node process.
+  // Log only the error class/code, never connection details or query values.
+  pool.on('error', (err) => console.error('PostgreSQL idle connection ended:', err.code || err.name || 'error'));
+  return pool;
 }
 
 /** Применяет миграции от роли-владельца и выдаёт приложению ограниченные права. */

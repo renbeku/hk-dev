@@ -66,6 +66,15 @@ test('лента: сначала настоящие посты, потом вс�
   const all = []; let page, before = '';
   do { page = await feed(a, before && '?before=' + encodeURIComponent(before)); all.push(...page); before = page.at(-1)?.created_at; } while (page.length === 20);
   assert.equal(all.length, 23 + 96); assert.equal(new Set(all.map((p) => p.id)).size, all.length);
+  const exact = []; let pos = null;
+  for (let guard = 0; guard < 10; guard++) {
+    const current = await feed(a, pos ? '?cursor=' + encodeURIComponent(pos) : '');
+    exact.push(...current);
+    if (current.length < 20) break;
+    pos = current.at(-1).feedCursor; assert.ok(pos);
+  }
+  assert.deepEqual(exact.map(p => p.id), all.map(p => p.id), 'new cursor retains all real and file-backed demo posts');
+
   assert.ok(all.slice(0, 23).every((p) => !p.demo) && all.slice(23).every((p) => p.demo && / · Демо$/.test((p.author || p.sender).name)));
   const at = all.slice(23).map((p) => +new Date(p.created_at)); assert.deepEqual(at, [...at].sort((x, y) => y - x));
   const doc = POSTS.find((p) => role.get(p.by) === 'doctor'), own = await feed(a, '?author=' + doc.by);
@@ -97,6 +106,13 @@ test('пост: настоящие лайки и просмотры прибав
 test('HealMarket: 60 товаров с фото, просмотрами и лайками, купить и положить в корзину нельзя, избранное сохраняется', async () => {
   const list = await market(), g = GOODS[7], one = async () => (await market()).find((x) => x.id === g.id);
   assert.equal(list.length, 60); assert.ok(list.every((x) => x.demo && !x.inStock && !x.promo && / · Демо$/.test(x.seller.name) && x.tr.hy.title && x.tr.en.specs.length === x.specs.length));
+  const paged = [], pageClient = new Client(app); let cursor = null;
+  do {
+    const page=(await pageClient.get('/api/public/market?paged=true&limit=17'+(cursor?'&cursor='+encodeURIComponent(cursor):''))).json;
+    assert.ok(page.products.length <= 17); paged.push(...page.products); cursor=page.next;
+  } while (cursor);
+  assert.deepEqual(paged.map(x=>x.id),list.map(x=>x.id));
+
   assert.equal((await new Client(app).get('/api/public/market/photo/' + g.id)).headers['content-type'], 'image/webp');
   const r = (await a.post('/api/app/market/saved', { items: [{ id: g.id, fav: true, qty: 2 }] })).json;
   assert.deepEqual([r.fav, r.cart], [[g.id], []]); assert.equal((await one()).likes, g.likes + 1);

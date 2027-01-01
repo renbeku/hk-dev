@@ -141,9 +141,14 @@ export default async function (app) {
   }));
 
   // ---- Сообщения ----
-  app.get('/chat/:id/messages', { ...open, schema: { ...byId, querystring: obj({ after: { type: 'integer', minimum: 0 }, before: { type: 'integer', minimum: 1 } }) } }, async (req) => {
+  app.get('/chat/:id/messages', { ...open, schema: { ...byId, querystring: obj({ after: { type: 'integer', minimum: 0 }, before: { type: 'integer', minimum: 1 }, sync: { type: 'boolean' } }) } }, async (req) => {
     const c = await chatOf(db, req, req.params.id), key = await myKey(db, req), now = await people(db, c), { after = null, before = null } = req.query;
-    const rows = (await db.query(`SELECT * FROM (SELECT ${MSG} FROM clinic_chat_messages x WHERE x.chat_id = $1 AND ${SEEN} AND ($3::bigint IS NULL OR x.seq > $3) AND ($4::bigint IS NULL OR x.seq < $4) ORDER BY x.seq DESC LIMIT ${PAGE}) t ORDER BY seq`, [c.id, req.auth.member.id, after, before])).rows;
+    const rows = (await db.query(`WITH unread AS (SELECT min(x.seq) AS first FROM clinic_chat_messages x WHERE x.chat_id = $1 AND ${SEEN} AND x.member_id <> $2 AND x.deleted_at IS NULL AND x.seq > coalesce((SELECT seq FROM clinic_chat_reads r WHERE r.chat_id=$1 AND r.member_id=$2), 0)),
+      recent AS (SELECT x.seq FROM clinic_chat_messages x WHERE x.chat_id = $1 AND ${SEEN} ORDER BY x.seq DESC OFFSET ${PAGE - 1} LIMIT 1),
+      catchup AS (SELECT CASE WHEN $5::boolean AND $3::bigint IS NULL AND $4::bigint IS NULL AND (SELECT seq FROM recent) > (SELECT first FROM unread) THEN (SELECT first FROM unread) END AS first)
+      SELECT * FROM (SELECT ${MSG} FROM clinic_chat_messages x WHERE x.chat_id = $1 AND ${SEEN} AND ($3::bigint IS NULL OR x.seq > $3) AND ($4::bigint IS NULL OR x.seq < $4)
+      AND ((SELECT first FROM catchup) IS NULL OR x.seq >= (SELECT first FROM catchup))
+      ORDER BY CASE WHEN $3::bigint IS NOT NULL OR (SELECT first FROM catchup) IS NOT NULL THEN x.seq END ASC, x.seq DESC LIMIT ${PAGE}) t ORDER BY seq`, [c.id, req.auth.member.id, after, before, !!req.query.sync])).rows;
     // Удалённые за сутки: чтобы они исчезли и там, где чат уже открыт.
     const gone = after === null ? [] : (await db.query(`SELECT ${MSG} FROM clinic_chat_messages x WHERE x.chat_id = $1 AND ${SEEN} AND x.deleted_at > now() - interval '1 day' AND x.seq <= $3`, [c.id, req.auth.member.id, after])).rows;
     const read = c.a && (await db.query('SELECT seq FROM clinic_chat_reads WHERE chat_id = $1 AND member_id <> $2', [c.id, req.auth.member.id])).rows[0];

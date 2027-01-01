@@ -97,13 +97,28 @@ fun JsonElement.specs() = (listOf(text("specialty")) + strings("specialtiesExtra
     }
 }
 
+private suspend fun personReviews(id: String): List<JsonElement> {
+    val result = linkedMapOf<String, JsonElement>()
+    val cursors = hashSetOf<String>()
+    var next: String? = null
+    do {
+        val page = Hk.api.get("/public/profiles/$id/reviews?paged=true&limit=100" + (next?.let { "&cursor=" + android.net.Uri.encode(it) } ?: ""))
+        if (page is kotlinx.serialization.json.JsonArray) return page.items() // older server
+        if (page.at("items") !is kotlinx.serialization.json.JsonArray) throw HkError("bad_answer")
+        for (r in page.list("items")) r.str("id")?.let { result[it] = r }
+        next = page.str("next")
+        if (next != null && !cursors.add(next)) throw HkError("bad_answer")
+    } while (next != null)
+    return result.values.toList()
+}
+
 /* ---------- страница врача или медцентра ---------- */
 
 @Composable fun PersonScreen(id: String) {
     val dir = load("dir") { directory() }; val d = dir.value?.find { it.str("id") == id }
     if (d == null) { Column { Top(""); dir.Show { Empty(tr("Профиль сейчас недоступен"), tr("Возможно, страница скрыта или удалена")) } }; return }
     val clinic = d.str("kind") == "clinic"; val center = d.center(); val all = dir.value.orEmpty(); var tab by remember { mutableStateOf("about") }; var book by remember { mutableStateOf(false) }
-    val page = load("page$id") { Hk.api.get("/app/profiles/$id/page") }; val reviews = load("rev$id") { Hk.api.get("/public/profiles/$id/reviews").items() }
+    val page = load("page$id") { Hk.api.get("/app/profiles/$id/page") }; val reviews = load("rev$id") { personReviews(id) }
     val posts = load("feed") { Hk.api.get("/app/hk/feed?limit=20").items() }; val work = all.filter { it.str("kind") == "clinic" && id in it.strings("staff") }
     val own = id == Hk.me.str("id"); var off by remember { mutableStateOf(false) }
     val demo = d.bool("demo"); val canBook = !Hk.pro && !demo && if (d.lab()) d.bool("hasServices") else if (clinic) center && (d.strings("staff").isNotEmpty() || !d.bool("cabinet")) else work.isNotEmpty()
