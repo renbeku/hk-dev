@@ -1,3 +1,4 @@
+import { readMirroredBlob, copyBlobIfEnabled } from '../blob-storage.js';
 // Этап 2: аккаунты, роли админов, записи, тарифы услуг и акции, статистика, лицензии, экстренные действия.
 // Все права проверяются на сервере при каждом запросе (app.panel). Содержимого приёмов, чатов и файлов здесь нет.
 import { cityName } from '../../../clinic/words-dict.mjs';   // город всегда латиницей
@@ -198,8 +199,8 @@ export default async function (app) {
     return u;
   });
   app.get('/accounts/:id/photo', { preHandler: perm('accounts'), config: { rateLimit: { max: 600, timeWindow: '1 minute' } }, schema: { params: idParams } }, async (req, reply) => {
-    const m = (await db.query(`SELECT mime, data FROM profile_media WHERE profile_id = $1 AND kind = 'avatar' ORDER BY pos, created_at LIMIT 1`, [req.params.id])).rows[0]
-      || (await db.query('SELECT mime, data FROM user_avatars WHERE user_id = $1', [req.params.id])).rows[0];
+    const m = await readMirroredBlob(db,app.objectStorage,'profile_media',async () => (await db.query(`SELECT m.id,m.mime,m.data,m.storage_object_id,CASE WHEN p.kind='clinic' THEN 'organizations' ELSE 'profiles' END AS storage_class FROM profile_media m JOIN profiles p ON p.user_id=m.profile_id WHERE m.profile_id=$1 AND m.kind='avatar' ORDER BY m.pos,m.created_at LIMIT 1`,[req.params.id])).rows[0])
+      || await readMirroredBlob(db,app.objectStorage,'user_avatars',async () => (await db.query(`SELECT a.user_id AS id,a.mime,a.data,a.storage_object_id,CASE WHEN u.role='clinic' THEN 'organizations' ELSE 'profiles' END AS storage_class FROM user_avatars a JOIN users u ON u.id=a.user_id WHERE a.user_id=$1`, [req.params.id])).rows[0]);
     if (!m) throw new HttpError(404, 'not_found');
     return reply.header('Content-Type', m.mime).header('X-Content-Type-Options', 'nosniff').header('Content-Security-Policy', "default-src 'none'; sandbox").header('Cache-Control', 'private, max-age=300').send(m.data);
   });
@@ -250,6 +251,7 @@ export default async function (app) {
         // заменяем и его, чтобы везде было видно новое фото.
         await q.query(`DELETE FROM profile_media WHERE profile_id = $1 AND kind = 'avatar'`, [uid]);
         await q.query(`INSERT INTO user_avatars(user_id, mime, data) VALUES($1,$2,$3) ON CONFLICT (user_id) DO UPDATE SET mime = EXCLUDED.mime, data = EXCLUDED.data, updated_at = now()`, [uid, img.mime, img.data]);
+        afterCommit(q, () => { void copyBlobIfEnabled(app,req,'user_avatars',uid); });
         changed.push('photo');
       }
       if (!changed.length) throw new HttpError(400, 'nothing_to_change');

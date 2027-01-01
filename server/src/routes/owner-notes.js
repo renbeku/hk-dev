@@ -7,6 +7,7 @@
 // а видео отдаётся по частям (Range): расшифровываются только нужные куски.
 import { randomUUID } from 'node:crypto';
 import { Readable } from 'node:stream';
+import { copyBlobIfEnabled, readMirroredBlob } from '../blob-storage.js';
 import { audit, HttpError } from '../lib.js';
 import { sealBuf, openBuf, sealStr, openStr } from '../filekey.js';
 import { sniff } from './hk-messages.js';
@@ -97,9 +98,11 @@ export default async function (app) {
     const fid = randomUUID(), name = cleanName(req.query.name);
     await db.query('INSERT INTO owner_note_files(id, note_id, name_enc) VALUES($1,$2,$3)', [fid, noteId, sealStr(k, name, aadFile(fid))]);
     let idx = 0, size = 0, head = null, parts = [], len = 0;
+    const chunkIds=[];
     const put = async (buf) => {
       if (idx === 0) head = buf.subarray(0, 64);
-      await db.query('INSERT INTO owner_note_chunks(file_id, idx, data) VALUES($1,$2,$3)', [fid, idx, sealBuf(k, buf, aadChunk(fid, idx))]);
+      const row=await db.query('INSERT INTO owner_note_chunks(file_id, idx, data) VALUES($1,$2,$3) RETURNING object_source_id', [fid, idx, sealBuf(k, buf, aadChunk(fid, idx))]);
+      chunkIds.push(row.rows[0].object_source_id);
       idx++;
     };
     try {
@@ -119,6 +122,7 @@ export default async function (app) {
       // Офисные документы (zip и ole) отдаются как файл для скачивания, а не открываются в панели.
       await db.query('UPDATE owner_note_files SET kind = $2, mime = $3, size = $4, chunks = $5, done = true WHERE id = $1', [fid, t.kind, t.mime, size, idx]);
       await db.query('UPDATE owner_notes SET updated_at = now() WHERE id = $1', [noteId]);
+      if(chunkIds.length<=4)for(const id of chunkIds)await copyBlobIfEnabled(app,req,'owner_note_chunks',id);
       return { id: fid, name, kind: t.kind, mime: t.mime, size };
     } catch (e) {
       await db.query('DELETE FROM owner_note_files WHERE id = $1', [fid]).catch(() => {});
@@ -151,7 +155,7 @@ export default async function (app) {
     const first = Math.floor(start / CHUNK), last = Math.floor(end / CHUNK);
     async function* parts() {
       for (let i = first; i <= last; i++) {
-        const row = (await db.query('SELECT data FROM owner_note_chunks WHERE file_id = $1 AND idx = $2', [f.id, i])).rows[0];
+        const row=await readMirroredBlob(db,app.objectStorage,'owner_note_chunks',async()=>(await db.query(`SELECT c.object_source_id AS id,c.data,c.storage_object_id FROM owner_note_chunks c JOIN owner_note_files f ON f.id=c.file_id JOIN owner_notes n ON n.id=f.note_id WHERE c.file_id=$1 AND c.idx=$2 AND f.done AND n.owner_id=$3`,[f.id,i,req.auth.user.id])).rows[0]);
         if (!row) throw new Error('chunk missing');
         const buf = openBuf(k, row.data, aadChunk(f.id, i));
         const from = i === first ? start - i * CHUNK : 0, to = i === last ? end - i * CHUNK + 1 : buf.length;

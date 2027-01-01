@@ -1,10 +1,15 @@
 // Вся конфигурация — из переменных окружения. Секретов в коде и репозитории нет.
 import { parseFileKey } from './filekey.js';
+import { objectStorageConfig } from './object-storage.js';
 const env = process.env;
 const need = (k) => { if (!env[k]) throw new Error(`Не задана переменная окружения ${k}`); return env[k]; };
 const int = (k, d) => (env[k] ? parseInt(env[k], 10) : d);
 
 export function loadConfig() {
+  const objectStorage=objectStorageConfig(env);
+  const backgroundS3Only=env.HK_BACKGROUND_S3_ONLY==='1',marketS3Only=env.HK_MARKET_S3_ONLY==='1',profileS3Only=env.HK_PROFILE_S3_ONLY==='1',medicalS3Only=env.HK_MEDICAL_S3_ONLY==='1',messengerS3Only=env.HK_MESSENGER_S3_ONLY==='1',feedS3Only=env.HK_FEED_S3_ONLY==='1';
+  const externalReady=env.HK_DB_MODE==='external'&&env.HK_STORAGE_SNAPSHOT_BACKUP==='1';
+  if((backgroundS3Only&&(!externalReady||objectStorage.system.mode!=='prefer'))||(marketS3Only&&(!externalReady||objectStorage.market.mode!=='prefer'))||(profileS3Only&&(!externalReady||objectStorage.profiles.mode!=='prefer'||objectStorage.organizations.mode!=='prefer'))||(medicalS3Only&&(!externalReady||objectStorage.medical.mode!=='prefer'))||(messengerS3Only&&(!externalReady||objectStorage.messenger.mode!=='prefer'))||(feedS3Only&&(!externalReady||objectStorage.feed.mode!=='prefer')))throw new Error('S3-only pilot requires external DB, class prefer and verified snapshot backup configuration');
   return Object.freeze({
     port: int('HK_PORT', 3100),
     host: env.HK_HOST || '127.0.0.1',
@@ -20,6 +25,7 @@ export function loadConfig() {
     databaseUrl: need('HK_DATABASE_URL'),               // роль приложения
     migrateDatabaseUrl: env.HK_MIGRATE_DATABASE_URL,    // роль-владелец, только для миграций
     appDbRole: env.HK_APP_DB_ROLE || 'healkap_app',
+    backgroundS3Only, marketS3Only, profileS3Only, medicalS3Only, messengerS3Only, feedS3Only, objectStorage, // Disabled by default; independent media credentials.
     // Гибридное шифрование: X25519, приватный ключ хранится вне репозитория.
     encPublicKey: need('HK_ENC_PUBLIC_KEY'),            // base64 (PEM spki)
     hmacKey: need('HK_HMAC_KEY'),                       // для поиска по телефону
@@ -39,6 +45,7 @@ export function loadConfig() {
     // Мониторинг: диск для проверки свободного места и папка с резервными копиями (healkap-backup-*.tar.gz), читаемая службой.
     diskPath: env.HK_DISK_PATH || '/',
     backupDir: env.HK_BACKUP_DIR || '',
+    backupRemoteOnly: env.HK_BACKUP_REMOTE_ONLY==='1',
     // Push-уведомления приложения (Web Push, VAPID). Без ключей уведомления выключены, остальное работает.
     // Серверы для установки соединения при звонках (WebRTC). По умолчанию — публичный STUN.
     // Для сетей, где прямое соединение невозможно, сюда добавляют свой TURN: [{"urls":"turn:...","username":"...","credential":"..."}].

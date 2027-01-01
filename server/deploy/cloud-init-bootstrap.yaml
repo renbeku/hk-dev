@@ -1,0 +1,24 @@
+#cloud-config
+# HealKap: только для НОВОЙ VM. Публичный SSH-ключ задаётся в панели провайдера.
+package_update: true
+package_upgrade: false
+packages:
+  - ca-certificates
+  - curl
+  - git
+  - openssl
+  - rsync
+  - fail2ban
+  - jq
+write_files:
+  - path: /etc/healkap/bootstrap-state
+    owner: root:root
+    permissions: '0600'
+    content: |
+      fresh-vm-bootstrap-only
+      No application, database, bucket or DNS changes have been made.
+runcmd:
+  - [install, -d, -m, '0750', -o, root, -g, root, /etc/healkap]
+  - [install, -d, -m, '0750', -o, root, -g, root, /opt/healkap]
+  - [systemctl, enable, --now, fail2ban]
+final_message: "HealKap bootstrap packages ready. Configure private network, DB, credentials and deployment separately."

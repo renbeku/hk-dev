@@ -1,3 +1,4 @@
+import { readMirroredBlob,copyBlobIfEnabled,reserveExternalBlob,confirmExternalBlob } from '../blob-storage.js';
 // Отзывы.
 // Приложение: по окончании приёма (время приёма прошло или он отмечен «состоялся») или выполненного заказа человек обязан
 // поставить звёзды и написать отзыв. Отзыв уходит на модерацию; автор не может его удалить или изменить.
@@ -89,19 +90,27 @@ export default async function (app) {
     if (!Buffer.isBuffer(req.body)) throw new HttpError(400, 'bad_doc');
     const t = sniff(req.body, req.query.name || '');
     if (!t || !DOC_MIME.has(t.mime) || req.body.length > DOC_MAX) throw new HttpError(400, 'bad_doc');
+    const name=cleanName(req.query.name),id=randomUUID(),k=app.cfg.fileKey;
+    const encrypted=k?sealBuf(k,req.body,'review_doc|'+id):req.body;
+    let prepared=null;
+    if(k&&app.cfg.medicalS3Only){
+      const count=(await db.query("SELECT count(*)::int n FROM review_docs WHERE owner_id=$1 AND review_id IS NULL AND created_at>=now()-interval '1 day'",[me])).rows[0].n;
+      if(count>=10)throw new HttpError(429,'too_many_docs');
+      prepared=await reserveExternalBlob(db,app.objectStorage,'review_docs','medical',encrypted,id);
+    }
     // Неиспользованные загрузки старше суток удаляются; параллельные загрузки сверяют общий лимит под замком.
     const result = await tx(db, async (q) => {
       await q.query('SELECT pg_advisory_xact_lock(hashtext($1))', ['review-docs:' + me]);
       await q.query(`DELETE FROM review_docs WHERE owner_id = $1 AND review_id IS NULL AND created_at < now() - interval '1 day'`, [me]);
       const loose = (await q.query('SELECT count(*)::int AS n FROM review_docs WHERE owner_id = $1 AND review_id IS NULL', [me])).rows[0].n;
       if (loose >= 10) return null;
-      const name = cleanName(req.query.name), id = randomUUID(), k = app.cfg.fileKey;
-      // С ключом HK_FILE_KEY файл и имя хранятся зашифрованными (утечка базы или копии их не раскроет).
-      await q.query('INSERT INTO review_docs(id, owner_id, name, mime, size, data, enc) VALUES($1,$2,$3,$4,$5,$6,$7)',
-        [id, me, k ? sealStr(k, name, 'review_doc_name|' + id) : name, t.mime, req.body.length, k ? sealBuf(k, req.body, 'review_doc|' + id) : req.body, k ? 1 : null]);
+      // С ключом HK_FILE_KEY файл и имя хранятся зашифрованными; AAD связывает исходный id.
+      await q.query('INSERT INTO review_docs(id, owner_id, name, mime, size, data, enc, storage_object_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8)',
+        [id, me, k ? sealStr(k, name, 'review_doc_name|' + id) : name, t.mime, req.body.length, prepared?null:encrypted, k ? 1 : null,prepared?await confirmExternalBlob(q,prepared):null]);
       return { id, name, size: req.body.length, pdf: t.mime === 'application/pdf' };
     });
     if (!result) throw new HttpError(429, 'too_many_docs');
+    if(app.cfg.fileKey&&!prepared) await copyBlobIfEnabled(app,req,'review_docs',result.id);
     return result;
   });
 
@@ -207,7 +216,7 @@ export default async function (app) {
     (await db.query('SELECT id, name, mime, size, created_at, enc FROM review_docs WHERE review_id = $1 ORDER BY created_at', [req.params.id])).rows
       .map(({ enc, ...d }) => ({ ...d, name: docName(d.id, d.name, enc) })));
   app.get('/panel/reviews/docs/:id', { preHandler: mod(), schema: { params: idParams } }, async (req, reply) => {
-    const d = (await db.query('SELECT review_id, name, mime, data, enc FROM review_docs WHERE id = $1 AND review_id IS NOT NULL', [req.params.id])).rows[0];
+    const d = await readMirroredBlob(db,app.objectStorage,'review_docs',async () => (await db.query('SELECT id,review_id,name,mime,data,enc,storage_object_id FROM review_docs WHERE id=$1 AND review_id IS NOT NULL',[req.params.id])).rows[0]);
     if (!d) throw new HttpError(404, 'not_found');
     if (d.enc) {
       if (!app.cfg.fileKey) throw new HttpError(503, 'file_key_missing');

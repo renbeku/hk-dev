@@ -1,3 +1,4 @@
+import { readMirroredBlob, copyBlobIfEnabled } from '../blob-storage.js';
 // Фото профиля, которое человек ставит себе в приложении. Его видят собеседники: в чатах, звонках, поиске.
 // У врача или медцентра фото из страницы профиля (панель) главнее; это — запасное.
 import { HttpError } from '../lib.js';
@@ -31,14 +32,15 @@ export default async function (app) {
     if (!t || t.kind !== 'image' || t.mime === 'image/gif') throw new HttpError(400, 'bad_media');
     // Фото меняется только через модерацию (у всех: пациент, врач, медцентр): фото уходит в заявку.
     // Для режима чтения шаг «фото» засчитан уже при загрузке; другие увидят фото после одобрения.
-    await tx(db, async (q) => { await upsertChange(q, req.auth.user.id, {}, { mime: t.mime, data: req.body }); await tryOpen(q, app, req.auth.user.id, req); });
+    const id=await tx(db, async (q) => { const id=await upsertChange(q, req.auth.user.id, {}, { mime: t.mime, data: req.body }); await tryOpen(q, app, req.auth.user.id, req); return id; });
+    if(id)await copyBlobIfEnabled(app,req,'profile_change_requests',id);
     return { pending: true };
   });
   // Удалить фото нельзя: его можно только заменить новым (через модерацию).
   app.post('/app/me/avatar/delete', { preHandler: app.appAuth() }, async () => { throw new HttpError(400, 'photo_cannot_remove'); });
   // Смотреть фото может любой вошедший в приложение; фото заблокированных и удалённых не отдаются.
   app.get('/app/user-avatar/:id', { preHandler: app.appAuth(), config: { rateLimit: { max: 600, timeWindow: '1 minute' } }, schema: { params: { type: 'object', properties: { id: { type: 'string', format: 'uuid' } } } } }, async (req, reply) => {
-    const r = (await db.query(`SELECT a.mime, a.data FROM user_avatars a JOIN users u ON u.id = a.user_id WHERE a.user_id = $1 AND (u.status = 'active' OR u.id = $2)`, [req.params.id, req.auth.user.id])).rows[0];
+    const r = await readMirroredBlob(db,app.objectStorage,'user_avatars',async () => (await db.query(`SELECT a.user_id AS id,a.mime,a.data,a.storage_object_id,CASE WHEN u.role='clinic' THEN 'organizations' ELSE 'profiles' END AS storage_class FROM user_avatars a JOIN users u ON u.id = a.user_id WHERE a.user_id = $1 AND (u.status = 'active' OR u.id = $2)`, [req.params.id, req.auth.user.id])).rows[0]);
     if (!r) throw new HttpError(404, 'not_found');
     return reply.header('content-type', r.mime).header('x-content-type-options', 'nosniff').header('content-security-policy', "default-src 'none'; sandbox").header('cache-control', 'private, max-age=86400').send(r.data);
   });

@@ -1,3 +1,4 @@
+import { readMirroredBlob, copyBlobIfEnabled, reserveExternalBlob, confirmExternalBlob } from '../blob-storage.js';
 // HealMarket: товары и чекапы медцентров, их модерация и заказы.
 //
 // Кто публикует: только корпоративный аккаунт (SELLER_ROLES, сейчас медцентр; решение владельца от 29.12.2026), действующий, если тариф (или личная настройка владельца) даёт
@@ -194,8 +195,8 @@ export default async function (app) {
   const sendPhoto = (reply, r) => reply.header('Content-Type', r.mime).header('X-Content-Type-Options', 'nosniff')
     .header('Content-Security-Policy', "default-src 'none'; sandbox").header('Cache-Control', 'public, max-age=86400, immutable').send(r.data);
   app.get('/public/market/photo/:id', { config: { rateLimit: { max: 600, timeWindow: '1 minute' } }, schema: { params: idParams } }, async (req, reply) => {
-    const r = (await db.query(`SELECT ph.mime, ph.data FROM product_photos ph JOIN products p ON p.id = ph.product_id JOIN users u ON u.id = p.seller_id
-      WHERE ph.id = $1 AND ph.live AND ${LIVE()}`, [req.params.id])).rows[0];
+    const r = await readMirroredBlob(db, app.objectStorage, 'product_photos', async () => (await db.query(`SELECT ph.id, ph.mime, ph.data, ph.storage_object_id FROM product_photos ph JOIN products p ON p.id = ph.product_id JOIN users u ON u.id = p.seller_id
+      WHERE ph.id = $1 AND ph.live AND ${LIVE()}`, [req.params.id])).rows[0]);
     if (!r && await demoPhoto(db, reply, req.params.id, 'goods')) return reply;
     if (!r) throw new HttpError(404, 'not_found');
     return sendPhoto(reply, r);
@@ -211,12 +212,29 @@ export default async function (app) {
     const t = sniff(req.body, 'x.jpg');
     if (!t || t.kind !== 'image' || t.mime === 'image/gif') throw new HttpError(400, 'bad_media');
     await db.query(`DELETE FROM product_photos WHERE product_id IS NULL AND created_at < now() - interval '1 day'`);
-    const n = (await db.query('SELECT count(*)::int n FROM product_photos WHERE owner_id = $1 AND product_id IS NULL', [req.auth.user.id])).rows[0].n;
-    if (n >= 30) throw new HttpError(429, 'too_many_photos');
-    return { id: (await db.query('INSERT INTO product_photos(owner_id, mime, data) VALUES($1,$2,$3) RETURNING id', [req.auth.user.id, t.mime, req.body])).rows[0].id };
+    let prepared=null;
+    if(app.cfg.marketS3Only){
+      const n=(await db.query('SELECT count(*)::int n FROM product_photos WHERE owner_id=$1 AND product_id IS NULL',[req.auth.user.id])).rows[0].n;
+      if(n>=30)throw new HttpError(429,'too_many_photos');
+      prepared=await reserveExternalBlob(db,app.objectStorage,'product_photos','market',req.body);
+    }
+    const id = await tx(db, async q => {
+      await q.query('SELECT pg_advisory_xact_lock(hashtext($1))', ['market-photos:' + req.auth.user.id]);
+      const n = (await q.query('SELECT count(*)::int n FROM product_photos WHERE owner_id = $1 AND product_id IS NULL', [req.auth.user.id])).rows[0].n;
+      if (n >= 30) throw new HttpError(429, 'too_many_photos');
+      if(prepared){
+        const status=await sellerState(q,req.auth.user.id);if(!status.can)throw new HttpError(403,status.reason);
+        const oid=await confirmExternalBlob(q,prepared);
+        await q.query('INSERT INTO product_photos(id,owner_id,mime,data,storage_object_id) VALUES($1,$2,$3,NULL,$4)',[prepared.id,req.auth.user.id,t.mime,oid]);
+        return prepared.id;
+      }
+      return (await q.query('INSERT INTO product_photos(owner_id, mime, data) VALUES($1,$2,$3) RETURNING id', [req.auth.user.id, t.mime, req.body])).rows[0].id;
+    });
+    if(!prepared)await copyBlobIfEnabled(app,req,'product_photos',id);
+    return { id };
   });
   app.get('/app/market/photo/:id', { preHandler: auth(), config: { rateLimit: { max: 600, timeWindow: '1 minute' } }, schema: { params: idParams } }, async (req, reply) => {
-    const r = (await db.query('SELECT mime, data FROM product_photos WHERE id = $1 AND owner_id = $2', [req.params.id, req.auth.user.id])).rows[0];
+    const r = await readMirroredBlob(db,app.objectStorage,'product_photos',async () => (await db.query('SELECT id,mime,data,storage_object_id FROM product_photos WHERE id = $1 AND owner_id = $2', [req.params.id, req.auth.user.id])).rows[0]);
     if (!r) throw new HttpError(404, 'not_found');
     return reply.header('Content-Type', r.mime).header('X-Content-Type-Options', 'nosniff').header('Content-Security-Policy', "default-src 'none'; sandbox").header('Cache-Control', 'private, max-age=3600').send(r.data);
   });
@@ -449,7 +467,7 @@ export default async function (app) {
     };
   });
   app.get('/panel/market/photo/:id', { preHandler: mod(), schema: { params: idParams } }, async (req, reply) => {
-    const r = (await db.query('SELECT mime, data FROM product_photos WHERE id = $1 AND product_id IS NOT NULL', [req.params.id])).rows[0];
+    const r = await readMirroredBlob(db,app.objectStorage,'product_photos',async () => (await db.query('SELECT id,mime,data,storage_object_id FROM product_photos WHERE id = $1 AND product_id IS NOT NULL', [req.params.id])).rows[0]);
     if (!r) throw new HttpError(404, 'not_found');
     return reply.header('Content-Type', r.mime).header('X-Content-Type-Options', 'nosniff').header('Content-Security-Policy', "default-src 'none'; sandbox").header('Cache-Control', 'private, no-store').send(r.data);
   });

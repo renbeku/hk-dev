@@ -1,5 +1,6 @@
 // Публикации HealKap в ленте как обычные посты: лайки, комментарии, просмотры. И страница HealKap (о платформе, контакты, фото).
 // Пишут и лайкают участники приложения; владелец в панели видит комментарии, скрывает их и отвечает от имени HealKap.
+import { hkMediaClass, readMirroredBlob, copyBlobIfEnabled, rehydrateBlob } from '../blob-storage.js';
 import { audit, tx, HttpError, validateReason } from '../lib.js';
 import { AVATAR_URL, PANEL_PHOTO } from './app-avatar.js';
 import { ORG } from '../org.js';
@@ -166,17 +167,17 @@ export default async function (app) {
   // Аватарка HealKap: своя (загружена владельцем) или стандартная. Один адрес для всех мест приложения;
   // ETag = id фото, поэтому после смены аватарки телефоны сразу получают новую.
   app.get('/public/hk-avatar', { config: { rateLimit: { max: 600, timeWindow: '1 minute' } } }, async (req, reply) => {
-    const id = (await page(db)).avatar;
-    const m = id ? (await db.query(`SELECT mime, data FROM hk_media WHERE id = $1 AND kind = 'image'`, [id])).rows[0] : null;
+    const load = async () => {const id=(await page(db)).avatar;return id?(await db.query(`SELECT t.id,t.mime,t.data,t.storage_object_id,${hkMediaClass('t')} AS storage_class FROM hk_media t WHERE t.id = $1 AND t.kind = 'image'`,[id])).rows[0]:null;};
+    const m=await readMirroredBlob(db,app.objectStorage,'hk_media',load);
     if (!m) return reply.header('Cache-Control', 'no-cache').redirect('/assets/icons/healkap-ava.jpg?v=3');
-    const etag = `"${id}"`;
+    const etag = `"${m.id}"`;
     reply.header('ETag', etag).header('Cache-Control', 'no-cache').header('X-Content-Type-Options', 'nosniff').header('Content-Security-Policy', "default-src 'none'; sandbox");
     if (req.headers['if-none-match'] === etag) return reply.code(304).send();
     return reply.header('Content-Type', m.mime).send(m.data);
   });
   app.get('/public/hk-page/photo/:id', { config: { rateLimit: { max: 300, timeWindow: '1 minute' } }, ...idParams }, async (req, reply) => {
-    if (!((await page(db)).photos || []).includes(req.params.id)) throw new HttpError(404, 'not_found');
-    const m = (await db.query(`SELECT mime, data FROM hk_media WHERE id = $1 AND kind = 'image'`, [req.params.id])).rows[0];
+    const load=async()=>{if(!((await page(db)).photos || []).includes(req.params.id))return null;return (await db.query(`SELECT t.id,t.mime,t.data,t.storage_object_id,${hkMediaClass('t')} AS storage_class FROM hk_media t WHERE t.id = $1 AND t.kind = 'image'`,[req.params.id])).rows[0];};
+    const m=await readMirroredBlob(db,app.objectStorage,'hk_media',load);
     if (!m) throw new HttpError(404, 'not_found');
     return reply.header('Content-Type', m.mime).header('X-Content-Type-Options', 'nosniff').header('Content-Security-Policy', "default-src 'none'; sandbox").header('Cache-Control', 'public, max-age=3600').send(m.data);
   });
@@ -192,14 +193,25 @@ export default async function (app) {
     const reason = validateReason(req.body.reason);
     const site = (req.body.website || '').trim();
     if (site && !/^https?:\/\/[^\s<>"]+$/i.test(site)) throw new HttpError(400, 'bad_website');
-    return tx(db, async (q) => {
+    // A feed-only picture reused as a platform photo must be rehydrated before
+    // adding a cross-class reference. The old immutable object is retained.
+    const beforeOutside=await page(db);
+    const chosen=[...new Set([...(req.body.photos??beforeOutside.photos??[]),...(req.body.avatar===undefined?(beforeOutside.avatar?[beforeOutside.avatar]:[]):req.body.avatar?[req.body.avatar]:[])])];
+    if(chosen.length){
+      const {rows}=await db.query('SELECT id FROM hk_media WHERE id=ANY($1::uuid[]) AND data IS NULL',[chosen]);
+      for(const {id} of rows)await rehydrateBlob(db,app.objectStorage,'hk_media',id);
+    }
+    const mediaIds=[];
+    const result=await tx(db, async (q) => {
       const before = await page(q);
       const photos = req.body.photos ?? before.photos ?? [];
       const avatar = req.body.avatar !== undefined ? req.body.avatar : (before.avatar || null);
       const media = [...photos, ...(avatar ? [avatar] : [])];
+      mediaIds.push(...new Set(media));
       if (media.length) {
-        const ok = (await q.query(`SELECT count(*)::int n FROM hk_media WHERE id = ANY($1::uuid[]) AND kind = 'image'`, [media])).rows[0].n;
-        if (ok !== new Set(media).size) throw new HttpError(400, 'bad_media');
+        const locked=(await q.query(`SELECT id,data IS NULL AS external_only FROM hk_media WHERE id=ANY($1::uuid[]) AND kind='image' ORDER BY id FOR UPDATE`,[media])).rows;
+        if(locked.length!==new Set(media).size)throw new HttpError(400,'bad_media');
+        if(locked.some(r=>r.external_only))throw new HttpError(409,'content_changed');
       }
       const value = { ...Object.fromEntries(PAGE_KEYS.map((k) => [k, (req.body[k] ?? before[k] ?? '').replace(/\u0000/g, '').trim()])), avatar, photos };
       await q.query(`INSERT INTO platform_settings(key, value, updated_by, updated_at) VALUES('hk_page', $1, $2, now())
@@ -210,6 +222,8 @@ export default async function (app) {
       await audit(q, { req, action: 'hk.page.update', targetType: 'setting', targetId: 'hk_page', after: { ...value, about: value.about.slice(0, 300) }, reason });
       return { ok: true };
     });
+    for(const id of mediaIds)await copyBlobIfEnabled(app,req,'hk_media',id);
+    return result;
   });
 
   // ---- Комментарии в панели: все (и скрытые), скрыть/вернуть, ответить от имени HealKap ----

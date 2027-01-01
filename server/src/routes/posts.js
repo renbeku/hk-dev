@@ -1,3 +1,4 @@
+import { readMirroredBlob, copyBlobIfEnabled, hkMediaClass, mirrorPublishedFeed } from '../blob-storage.js';
 // Посты врачей и медцентров в ленте. Публиковать можно, если это позволяет подписка (возможность «feed.publish»).
 // Пост сначала проверяет модератор. После одобрения он становится публикацией ленты (hk_posts с author_id): лайки, комментарии и просмотры общие.
 import { SEEN, checkSeen, versionField } from '../seen.js';
@@ -43,14 +44,16 @@ export default async function (app) {
     const t = Buffer.isBuffer(req.body) && req.body.length <= PHOTO_MAX ? sniff(req.body, 'x.jpg') : null;
     if (!t || t.kind !== 'image' || t.mime === 'image/gif') throw new HttpError(400, 'bad_media');
     await db.query(`DELETE FROM user_post_photos WHERE post_id IS NULL AND created_at < now() - interval '1 day'`);
-    return tx(db, async (q) => {
+    const result = await tx(db, async (q) => {
       await q.query('SELECT pg_advisory_xact_lock(hashtext($1))', ['posts:' + id]);
       if ((await q.query('SELECT count(*)::int n FROM user_post_photos WHERE owner_id = $1 AND post_id IS NULL', [id])).rows[0].n >= 30) throw new HttpError(429, 'too_many_photos');
       return { id: (await q.query('INSERT INTO user_post_photos(owner_id, mime, data) VALUES($1,$2,$3) RETURNING id', [id, t.mime, req.body])).rows[0].id };
     });
+    await copyBlobIfEnabled(app,req,'user_post_photos',result.id);
+    return result;
   });
   app.get('/app/posts/photo/:id', { preHandler: auth(), config: { rateLimit: { max: 600, timeWindow: '1 minute' } }, schema: byId }, async (req, reply) => {
-    const r = (await db.query('SELECT mime, data FROM user_post_photos WHERE id = $1 AND owner_id = $2', [req.params.id, req.auth.user.id])).rows[0];
+    const r = await readMirroredBlob(db,app.objectStorage,'user_post_photos',async () => (await db.query('SELECT id,mime,data,storage_object_id FROM user_post_photos WHERE id = $1 AND owner_id = $2', [req.params.id, req.auth.user.id])).rows[0]);
     if (!r) throw new HttpError(404, 'not_found');
     return sendPhoto(reply, r);
   });
@@ -105,8 +108,8 @@ export default async function (app) {
       FROM user_posts p JOIN users u ON u.id = p.author_id LEFT JOIN clinics c ON c.user_id = u.id WHERE p.status = $1 ORDER BY ${st === 'pending' ? 'p.submitted_at' : 'p.decided_at DESC'} LIMIT 200`, [st])).rows;
   });
   app.get('/panel/posts/photo/:id', { preHandler: mod(), schema: byId }, async (req, reply) => {
-    const r = (await db.query(`SELECT mime, data FROM user_post_photos WHERE id = $1 AND post_id IS NOT NULL
-      UNION ALL SELECT m.mime, m.data FROM hk_media m JOIN hk_post_media pm ON pm.media_id = m.id JOIN hk_posts p ON p.id = pm.post_id WHERE m.id = $1 AND p.author_id IS NOT NULL LIMIT 1`, [req.params.id])).rows[0];
+    const draft = await readMirroredBlob(db,app.objectStorage,'user_post_photos',async () => (await db.query('SELECT id,mime,data,storage_object_id FROM user_post_photos WHERE id = $1 AND post_id IS NOT NULL',[req.params.id])).rows[0]);
+    const r = draft || await readMirroredBlob(db,app.objectStorage,'hk_media',async () => (await db.query(`SELECT m.id,m.mime,m.data,m.storage_object_id,${hkMediaClass('m')} AS storage_class FROM hk_media m JOIN hk_post_media pm ON pm.media_id=m.id JOIN hk_posts p ON p.id=pm.post_id WHERE m.id=$1 AND p.author_id IS NOT NULL LIMIT 1`,[req.params.id])).rows[0]);
     if (!r) throw new HttpError(404, 'not_found');
     return sendPhoto(reply, r);
   });
@@ -115,7 +118,8 @@ export default async function (app) {
   const TELL = { approve: 'Пост опубликован в ленте', reject: 'Пост не прошёл проверку', block: 'HealKap снял пост', unblock: 'Пост снова в ленте' };
   for (const act of Object.keys(NEED)) app.post(`/panel/posts/:id/${act}`, { preHandler: mod(), schema: dec }, async (req) => {
     const reason = act === 'approve' ? null : validateReason(req.body?.reason), by = req.auth.user.id;
-    return tx(db, async (q) => {
+    const publishedMedia=[];
+    const result=await tx(db, async (q) => {
       let post = null;
       const p = (await q.query('SELECT * FROM user_posts WHERE id = $1 FOR UPDATE', [req.params.id])).rows[0];
       if (!p) throw new HttpError(404, 'not_found');
@@ -125,8 +129,9 @@ export default async function (app) {
         await allow(q, p.author_id);
         post = (await q.query(`INSERT INTO hk_posts(channels, body, audience, recipients, author_id) VALUES('{feed}', $1, '{"type":"all"}', 0, $2) RETURNING id`, [p.body, p.author_id])).rows[0].id;
         for (const f of (await q.query('SELECT id FROM user_post_photos WHERE post_id = $1 ORDER BY pos', [p.id])).rows) {
-          await q.query(`WITH m AS (INSERT INTO hk_media(kind, mime, name, size, data) SELECT 'image', mime, 'photo', octet_length(data), data FROM user_post_photos WHERE id = $1 RETURNING id)
-            INSERT INTO hk_post_media(post_id, media_id, pos) SELECT $2, m.id, (SELECT count(*) FROM hk_post_media WHERE post_id = $2) FROM m`, [f.id, post]);
+          const copied=await q.query(`WITH m AS (INSERT INTO hk_media(kind, mime, name, size, data) SELECT 'image', mime, 'photo', octet_length(data), data FROM user_post_photos WHERE id = $1 RETURNING id)
+            INSERT INTO hk_post_media(post_id, media_id, pos) SELECT $2, m.id, (SELECT count(*) FROM hk_post_media WHERE post_id = $2) FROM m RETURNING media_id`, [f.id, post]);
+          publishedMedia.push(copied.rows[0].media_id);
         }
         await q.query('DELETE FROM user_post_photos WHERE post_id = $1', [p.id]);
         await q.query(`UPDATE user_posts SET status = 'published', note = NULL, post_id = $2, published_at = now(), decided_at = now(), decided_by = $3 WHERE id = $1`, [p.id, post, by]);
@@ -139,5 +144,7 @@ export default async function (app) {
       await audit(q, { req, action: 'post.' + act, targetType: 'user_post', targetId: p.id, reason: reason || undefined });
       return { ok: true };
     });
+    for(const id of publishedMedia)await mirrorPublishedFeed(app,req,id);
+    return result;
   });
 }

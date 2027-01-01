@@ -11,6 +11,7 @@ ARCH="${1:?Укажите путь к архиву резервной копии
 SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 umask 077
+if [ "${HK_DB_MODE:-}" = external ] || grep -qx 'HK_DB_MODE=external' /etc/healkap/healkap.env 2>/dev/null; then echo "Managed DB uses a separate verified empty-database restore procedure"; exit 1; fi
 case "$ARCH" in
   *.enc)
     KEY="${2:?Укажите файл приватного ключа: bash scripts/restore.sh копия.tar.gz.enc enc-private.key}"
@@ -22,6 +23,7 @@ case "$ARCH" in
     tar -C "$T" -xzf "$T/b.tar.gz" ;;
   *) tar -C "$T" -xzf "$ARCH" ;;
 esac
+if grep -qx 'HK_DB_MODE=external' "$T/healkap.env"; then echo "This managed DB backup cannot be restored with the local installer"; exit 1; fi
 mkdir -p /etc/healkap && install -m 600 "$T/healkap.env" /etc/healkap/healkap.env
 [ -f "$T/migrate.env" ] && install -m 600 "$T/migrate.env" /etc/healkap/migrate.env
 [ -f "$T/s3.env" ] && install -m 600 "$T/s3.env" /etc/healkap/s3.env

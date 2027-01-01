@@ -1,3 +1,4 @@
+import { mirrorBackground, reserveExternalBackground, linkExternalBackground } from '../background-storage.js';
 // Настройки платформы. Глобальные изменения требуют повторной проверки, причины и не работают в период «охлаждения».
 import { audit, tx, HttpError, validateReason } from '../lib.js';
 import { hmac, safeEqual } from '../crypto.js';
@@ -103,11 +104,26 @@ export default async function (app) {
     if (!/^[A-Za-z0-9+/]+={0,2}$/.test(req.body.data)) throw new HttpError(400, 'bad_image');
     const buf = Buffer.from(req.body.data, 'base64');
     const mime = sniff(buf);
-    if (!mime || buf.length > MAX_IMG) throw new HttpError(400, 'bad_image');
-    if ((await db.query('SELECT count(*)::int n FROM background_images WHERE in_gallery')).rows[0].n >= GALLERY_MAX) throw new HttpError(409, 'gallery_full');
-    const r = await db.query('INSERT INTO background_images(mime, data, created_by, in_gallery) VALUES($1,$2,$3,true) RETURNING id', [mime, buf, req.auth.user.id]);
-    await audit(db, { req, action: 'settings.background_upload', targetType: 'background', targetId: r.rows[0].id, after: { mime, bytes: buf.length } });
-    return { id: r.rows[0].id, url: `/api/public/background/${r.rows[0].id}` };
+    if (!mime || buf.length < 100 || buf.length > MAX_IMG) throw new HttpError(400, 'bad_image');
+    let prepared=null;
+    if(cfg.backgroundS3Only){
+      if((await db.query('SELECT count(*)::int n FROM background_images WHERE in_gallery')).rows[0].n>=GALLERY_MAX)throw new HttpError(409,'gallery_full');
+      prepared=await reserveExternalBackground(db,app.objectStorage,buf);
+    }
+    const id = await tx(db, async q => {
+      await q.query("SELECT pg_advisory_xact_lock(hashtext('background-gallery'))");
+      if ((await q.query('SELECT count(*)::int n FROM background_images WHERE in_gallery')).rows[0].n >= GALLERY_MAX) throw new HttpError(409, 'gallery_full');
+      const id=prepared?await linkExternalBackground(q,prepared,mime,req.auth.user.id):(await q.query('INSERT INTO background_images(mime, data, created_by, in_gallery) VALUES($1,$2,$3,true) RETURNING id',[mime,buf,req.auth.user.id])).rows[0].id;
+      await audit(q, { req, action: 'settings.background_upload', targetType: 'background', targetId: id, after: { mime, bytes: buf.length } });
+      return id;
+    });
+    // The successful API response represents committed PostgreSQL bytes. A
+    // failed mirror is recoverable by bounded backfill, not a lost file.
+    if (!prepared && app.objectStorage.policy('system').mode !== 'legacy') {
+      try { await mirrorBackground(db, app.objectStorage, id); }
+      catch { req.log.warn('background object mirror pending; legacy bytes retained'); }
+    }
+    return { id, url: `/api/public/background/${id}` };
   });
 
   // Размытие блоков, кнопок и окон на всех страницах платформы (приложение, публичные страницы, панель). Только владелец.

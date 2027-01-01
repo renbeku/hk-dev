@@ -23,12 +23,26 @@ ENV_FILE="$HK_ENV_DIR/healkap.env"
 MIGRATE_ENV="$HK_ENV_DIR/migrate.env"   # пароль владельца базы: только root и шаг миграций, не процесс API
 SRC_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"   # корень репозитория
 [ "$(id -u)" = 0 ] || { echo "Запустите от root: sudo bash $0"; exit 1; }
+# Managed DB is opt-in and requires restored owner-controlled configuration.
+HK_DB_MODE="${HK_DB_MODE:-local}"
+if [ -f "$ENV_FILE" ] && grep -qx 'HK_DB_MODE=external' "$ENV_FILE"; then HK_DB_MODE=external; fi
+if [ "$HK_DB_MODE" = external ]; then
+  for F in "$ENV_FILE" "$MIGRATE_ENV"; do
+    [ -f "$F" ] && [ ! -L "$F" ] && [ "$(stat -c '%u:%a' "$F")" = 0:600 ] || { echo "External DB requires restored root-only configuration"; exit 1; }
+  done
+  grep -qx 'HK_DB_MODE=external' "$ENV_FILE" || { echo "External DB mode must be persisted"; exit 1; }
+  for K in HK_HMAC_KEY HK_ENC_PUBLIC_KEY HK_FILE_KEY; do grep -q "^${K}=." "$ENV_FILE" || { echo "Encryption configuration missing"; exit 1; }; done
+  HK_DB_AFTER=network-online.target
+elif [ "$HK_DB_MODE" = local ]; then HK_DB_AFTER=postgresql.service
+else echo "Invalid HK_DB_MODE"; exit 1
+fi
 export DEBIAN_FRONTEND=noninteractive
 log() { echo -e "\n==> $*"; }
 
 log "1/8 Пакеты"
 apt-get update -y
-apt-get install -y nginx postgresql curl ca-certificates rsync openssl fail2ban
+if [ "$HK_DB_MODE" = external ]; then PG_PACKAGE=postgresql-client; else PG_PACKAGE=postgresql; fi
+apt-get install -y nginx "$PG_PACKAGE" curl ca-certificates rsync openssl fail2ban
 # fail2ban: адрес, который несколько раз ошибся с паролем SSH, блокируется (боты перебирают пароли root круглосуточно,
 # а при массовом переборе sshd начинает сбрасывать и обычные подключения). Вход по паролю скрипт не отключает.
 systemctl enable --now fail2ban >/dev/null 2>&1 || true
@@ -101,6 +115,10 @@ for P in "$HK_PANEL_PATH" "$HK_ADMIN_PATH"; do
   case "$P" in api|p|assets|admin|clinic|index.html|sw.js) echo "Адрес панели «$P» занят сайтом. Выберите другой в $ENV_FILE"; exit 1;; esac
 done
 [ "$HK_PANEL_PATH" != "$HK_ADMIN_PATH" ] || { echo "HK_PANEL_PATH и HK_ADMIN_PATH должны различаться ($ENV_FILE)"; exit 1; }
+if [ "$HK_DB_MODE" = external ]; then
+  log "5/8 Managed PostgreSQL (no local database changes)"
+  ( cd "$HK_APP_DIR/server" && node src/external-db.js check )
+else
 APP_PW="$(echo "$HK_DATABASE_URL" | sed -E 's#^[^:]+://[^:]+:([^@]+)@.*#\1#')"
 OWNER_PW="$(echo "$HK_MIGRATE_DATABASE_URL" | sed -E 's#^[^:]+://[^:]+:([^@]+)@.*#\1#')"
 
@@ -126,6 +144,7 @@ ALTER ROLE healkap_app PASSWORD '$APP_PW';
 SQL
 sudo -u postgres psql -tAc "SELECT 1 FROM pg_database WHERE datname='$HK_DB_NAME'" | grep -q 1 || sudo -u postgres createdb -O healkap_owner "$HK_DB_NAME"
 sudo -u postgres psql -d "$HK_DB_NAME" -v ON_ERROR_STOP=1 -c "REVOKE ALL ON DATABASE $HK_DB_NAME FROM PUBLIC; GRANT CONNECT ON DATABASE $HK_DB_NAME TO healkap_app, healkap_owner; ALTER SCHEMA public OWNER TO healkap_owner;"
+fi
 # Миграции запускает только root (healkap-migrate); процесс API пароля владельца базы не видит.
 cat > /usr/local/sbin/healkap-migrate <<CTL
 #!/usr/bin/env bash
@@ -140,7 +159,7 @@ log "6/8 Служба"
 cat > /etc/systemd/system/healkap-api.service <<UNIT
 [Unit]
 Description=HealKap API
-After=network.target postgresql.service
+After=network.target $HK_DB_AFTER
 [Service]
 User=$HK_USER
 WorkingDirectory=$HK_APP_DIR/server
@@ -225,7 +244,7 @@ mkdir -p "$HK_BACKUP_DIR"; chown root:"$HK_USER" "$HK_BACKUP_DIR"; chmod 750 "$H
 cat > /etc/systemd/system/healkap-backup.service <<UNIT
 [Unit]
 Description=HealKap backup (database + settings)
-After=postgresql.service
+After=$HK_DB_AFTER
 [Service]
 Type=oneshot
 EnvironmentFile=$ENV_FILE

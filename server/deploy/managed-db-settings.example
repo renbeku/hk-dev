@@ -1,0 +1,44 @@
+# НЕ заменяет существующие настройки. Не копируйте шаблон как .env целиком.
+# Восстановите оригинальные HK_HMAC_KEY, HK_ENC_PUBLIC_KEY, HK_FILE_KEY,
+# параметры сессий/passkey, VAPID/SMTP и конфигурацию домена из проверенной
+# зашифрованной резервной копии. Пароли/токены не публиковать.
+#
+# Только фрагмент /etc/healkap/healkap.env (root:root 0600):
+HK_DB_MODE=external
+HK_DB_EXPECTED_MAJOR=18
+HK_APP_DB_ROLE=healkap_app
+# URL должен быть shell-quoted: & внутри строки, пароль URL-encoded.
+HK_DATABASE_URL='postgresql://healkap_app:URL_ENCODED_PASSWORD@PRIVATE_DB_HOST:5432/healkap?sslmode=verify-full&sslrootcert=/etc/healkap/db-ca.crt'
+#
+# Фрагмент ОТДЕЛЬНОГО /etc/healkap/migrate.env (root:root 0600):
+# HK_MIGRATE_DATABASE_URL='postgresql://healkap_owner:URL_ENCODED_OWNER_PASSWORD@PRIVATE_DB_HOST:5432/healkap?sslmode=verify-full&sslrootcert=/etc/healkap/db-ca.crt'
+#
+# После подтверждённых резервных копий / проверки доступа настройте каждый class.
+# Пока режимы legacy; не передавайте реальные ключи в чат, не храните их в Git.
+HK_OBJECT_FEED_MODE=legacy
+HK_OBJECT_MESSENGER_MODE=legacy
+HK_OBJECT_MARKET_MODE=legacy
+HK_OBJECT_MEDICAL_MODE=legacy
+HK_OBJECT_PROFILES_MODE=legacy
+HK_OBJECT_SYSTEM_MODE=legacy
+HK_OBJECT_ORGANIZATIONS_MODE=legacy
+HK_OBJECT_REPORTS_MODE=legacy
+# Например, позднее для FEED:
+# HK_OBJECT_FEED_ENDPOINT='https://PROVIDER_S3_ENDPOINT'
+# HK_OBJECT_FEED_REGION='PROVIDER_REGION'
+# HK_OBJECT_FEED_BUCKET='hk-feed'
+# HK_OBJECT_FEED_ACCESS_KEY='DEDICATED_FEED_KEY'
+# HK_OBJECT_FEED_SECRET_KEY='DEDICATED_FEED_SECRET'
+# HK_OBJECT_FEED_MODE=mirror
+#
+# Backup имеет ОТДЕЛЬНЫЙ root-only /etc/healkap/s3.env — не в API env.
+# Сначала подтвердить реально восстановленный backup, сетевые права и отдельное согласование,
+# только затем обсуждать включение external-only и remote-only flags.
+HK_STORAGE_SNAPSHOT_BACKUP=0
+HK_BACKGROUND_S3_ONLY=0
+HK_MARKET_S3_ONLY=0
+HK_PROFILE_S3_ONLY=0
+HK_MEDICAL_S3_ONLY=0
+HK_MESSENGER_S3_ONLY=0
+HK_FEED_S3_ONLY=0
+HK_BACKUP_REMOTE_ONLY=0

@@ -2,6 +2,8 @@
 // Отправляет только владелец, после предпросмотра и повторной проверки ключом. Каждая отправка пишется в журнал.
 import { ORG } from '../org.js';
 import { audit, tx, HttpError, nameHas, nameWords } from '../lib.js';
+import { hkMediaClass, mirrorPublishedFeed } from '../blob-storage.js';
+import { messengerPartReader } from '../messenger-storage.js';
 import { sendStored } from '../media.js';
 import { withRatio } from '../image-ratio.js';
 import { hmac, safeEqual } from '../crypto.js';
@@ -79,16 +81,19 @@ export default async function (app) {
     return { id: r.rows[0].id, kind: t.kind, name, size: req.body.length };
   });
 
-  const send = (req, reply, m) => sendStored(db, req, reply.header('Content-Type', m.mime).header('X-Content-Type-Options', 'nosniff')
+  const send = (req, reply, m, partReader) => sendStored(db, req, reply.header('Content-Type', m.mime).header('X-Content-Type-Options', 'nosniff')
     .header('Content-Security-Policy', "default-src 'none'; sandbox").header('Cache-Control', 'private, max-age=3600')
-    .header('Content-Disposition', `${INLINE.has(m.kind) || m.mime === 'application/pdf' ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(m.name)}`), 'hk_media', m.id, m);
+    .header('Content-Disposition', `${INLINE.has(m.kind) || m.mime === 'application/pdf' ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(m.name)}`), 'hk_media', m.id, m, partReader);
   const idParams = { schema: { params: { type: 'object', properties: { id: uuid } } } };
 
   // Предпросмотр вложения в панели (только владелец).
   app.get('/panel/hk/media/:id', { preHandler: owner(), ...idParams }, async (req, reply) => {
-    const m = (await db.query('SELECT id, kind, mime, name, octet_length(data) AS size FROM hk_media WHERE id = $1', [req.params.id])).rows[0];
+    const load = async () => (await db.query(`SELECT t.id, t.kind, t.mime, t.name, CASE WHEN t.data IS NULL THEN t.size ELSE octet_length(t.data) END AS size,t.data IS NULL AS external_only,t.storage_object_id,${hkMediaClass('t')} AS storage_class FROM hk_media t WHERE t.id = $1`, [req.params.id])).rows[0];
+    const m=await load();
     if (!m) throw new HttpError(404, 'not_found');
-    return send(req, reply, m);
+    const reader=await messengerPartReader(db,app.objectStorage,'hk_media',m.id,load,m);
+    if(m.external_only&&!reader)throw new HttpError(503,'object_storage_unavailable');
+    return send(req,reply,m,reader);
   });
 
   // Поиск получателей: по ФИО, id (начало), почте или номеру телефона (точное совпадение). В ответе только имя, роль и маска контакта.
@@ -196,6 +201,7 @@ export default async function (app) {
     });
     // Push уведомление получателям — после сохранения и в фоне: ответ панели не ждёт служб уведомлений.
     notify(sent.id, n).catch((e) => app.log.warn({ err: e.message }, 'hk push'));
+    if(n.channels.length===1 && n.channels[0]==='feed') for(const id of n.mediaIds) await mirrorPublishedFeed(app,req,id);
     return sent;
   });
   const notify = async (postId, n) => {
@@ -383,12 +389,15 @@ export default async function (app) {
     return { ok: true };
   });
   app.get('/app/hk/media/:id', { preHandler: auth(), ...idParams }, async (req, reply) => {
-    const m = (await db.query(
-      `SELECT m.id, m.kind, m.mime, m.name, octet_length(m.data) AS size FROM hk_media m JOIN hk_post_media pm ON pm.media_id = m.id JOIN hk_posts p ON p.id = pm.post_id
+    const load = async () => (await db.query(
+      `SELECT m.id, m.kind, m.mime, m.name, CASE WHEN m.data IS NULL THEN m.size ELSE octet_length(m.data) END AS size,m.data IS NULL AS external_only,m.storage_object_id,${hkMediaClass('m')} AS storage_class FROM hk_media m JOIN hk_post_media pm ON pm.media_id = m.id JOIN hk_posts p ON p.id = pm.post_id
         WHERE m.id = $1
           AND ((NOT EXISTS (SELECT 1 FROM hk_post_hidden h WHERE h.post_id = p.id) AND EXISTS (SELECT 1 FROM hk_deliveries d WHERE d.post_id = p.id AND d.user_id = $2)) OR ${VISIBLE('p', '$2')} OR p.author_id = $2)`, [req.params.id, req.auth.user.id])).rows[0];
+    const m=await load();
     if (!m && await demoPhoto(db, reply, req.params.id, 'posts')) return reply;
     if (!m) throw new HttpError(404, 'not_found');
-    return send(req, reply, m);
+    const reader=await messengerPartReader(db,app.objectStorage,'hk_media',m.id,load,m);
+    if(m.external_only&&!reader)throw new HttpError(503,'object_storage_unavailable');
+    return send(req,reply,m,reader);
   });
 }

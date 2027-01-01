@@ -52,10 +52,23 @@ export function signRequest(c, method, key, query = {}, payloadHash = sha256('')
   return { url: c.endpoint + uri + (qs ? '?' + qs : ''), headers };
 }
 
-function call(c, method, key, { query = {}, body = null, size = 0, hash, saveTo = null } = {}) {
+function call(c, method, key, { query = {}, body = null, size = 0, hash, saveTo = null, verify = null } = {}) {
   const { url, headers } = signRequest(c, method, key, query, hash || sha256(''));
   return new Promise((resolve, reject) => {
     const req = (url.startsWith('https:') ? https : http).request(url, { method, headers: { ...headers, ...(body ? { 'content-length': size } : {}) }, timeout: 120000 }, (res) => {
+      if (verify) {
+        if (res.statusCode !== 200) {
+          res.destroy();
+          reject(new Error(`S3 backup verification expected HTTP 200, got ${res.statusCode}`));
+          return;
+        }
+        const h=crypto.createHash('sha256');let total=0;
+        res.on('error',reject);
+        res.on('aborted',()=>reject(new Error('S3 verification response interrupted')));
+        res.on('data',d=>{total+=d.length;if(total>verify.size)res.destroy(new Error('S3 backup size mismatch'));else h.update(d);});
+        res.on('end',()=>{if(total!==verify.size||h.digest('hex')!==verify.sha)reject(new Error('S3 backup checksum mismatch'));else resolve('');});
+        return;
+      }
       if (saveTo && res.statusCode === 200) {
         const part = saveTo + '.part-' + crypto.randomUUID();
         // Pipeline rejects on interrupted HTTP responses or write errors and closes
@@ -97,6 +110,28 @@ export async function put(c, file, key = c.prefix + path.basename(file)) {
   return key;
 }
 
+// Never attest or rotate older backups until the exact encrypted bytes are
+// readable back from the backup bucket. Streaming SHA avoids a second disk copy.
+export async function putVerifiedBackup(c,file,key=c.prefix+path.basename(file)){
+  const expected=await backupFingerprint(file);
+  await put(c,file,key);
+  await call(c,'GET',key,{verify:expected});
+  return key;
+}
+async function backupFingerprint(file) {
+  return {size:fs.statSync(file).size,sha:await fileHash(file)};
+}
+export async function verifyBackup(c,file,key=c.prefix+path.basename(file)) {
+  await call(c,'GET',key,{verify:await backupFingerprint(file)});
+}
+export async function putRotateVerifiedBackup(c,file,key=c.prefix+path.basename(file)) {
+  const expected=await backupFingerprint(file);
+  await put(c,file,key);
+  await call(c,'GET',key,{verify:expected});
+  await prune(c,key);
+  await call(c,'GET',key,{verify:expected});
+  return key;
+}
 export async function list(c) {
   const out = [];
   let token;
@@ -119,9 +154,13 @@ export async function get(c, name, file) {
 }
 
 /** Оставить последние keep копий HealKap; чужие файлы в той же папке не трогаются. */
-export async function prune(c) {
+export async function prune(c, protectedKey = null) {
   const ours = (await list(c)).filter((o) => /healkap-backup-[^/]*\.tar\.gz\.enc$/.test(o.key)).sort((a, b) => b.key.localeCompare(a.key));
-  const old = ours.slice(c.keep);
+  // A stale LIST cannot justify deleting the previous copies.
+  if (protectedKey !== null && !ours.some((o) => o.key === protectedKey)) return 0;
+  // Count the current verified archive toward retention.
+  const others = protectedKey === null ? ours : ours.filter((o) => o.key !== protectedKey);
+  const old = others.slice(Math.max(0,c.keep-(protectedKey === null ? 0 : 1)));
   for (const o of old) await call(c, 'DELETE', o.key);
   return old.length;
 }
@@ -129,9 +168,15 @@ export async function prune(c) {
 async function main() {
   const [cmd, arg] = process.argv.slice(2);
   const c = s3Config();
-  if (cmd === 'put') {
+  if (['put','put-verified','put-rotate-verified','verify'].includes(cmd)) {
     if (!arg || !fs.existsSync(arg)) throw new Error('Укажите файл: node s3.js put файл');
-    console.log('Отправлено в S3: ' + c.bucket + '/' + await put(c, arg));
+    if (cmd==='verify') {
+      await verifyBackup(c,arg);
+      console.log('Копия в S3 проверена.');
+    } else {
+      const write = cmd==='put-rotate-verified' ? putRotateVerifiedBackup : cmd==='put-verified' ? putVerifiedBackup : put;
+      console.log('Отправлено в S3: ' + c.bucket + '/' + await write(c,arg));
+    }
   } else if (cmd === 'prune') {
     const n = await prune(c);
     if (n) console.log(`Удалено старых копий в S3: ${n}`);
@@ -158,7 +203,7 @@ async function main() {
       await call(c, 'DELETE', key);
     } finally { fs.rmSync(path.dirname(tmp), { recursive: true, force: true }); }
     console.log(`S3 работает: ${c.endpoint}, хранилище ${c.bucket}, папка ${c.prefix || '(корень)'}. Запись, список и удаление проходят.`);
-  } else throw new Error('Команды: check | put <файл> | prune | list | get [имя [куда]]');
+  } else throw new Error('Команды: check | put <файл> | put-verified <файл> | put-rotate-verified <файл> | verify <файл> | prune | list | get [имя [куда]]');
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
