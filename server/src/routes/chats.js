@@ -1,3 +1,5 @@
+import { copyBlobIfEnabled, reserveExternalBlob, confirmExternalBlob, readMirroredBlob } from '../blob-storage.js';
+import { messengerPartReader } from '../messenger-storage.js';
 // Переписка в приложении: человек пишет врачу или медцентру, тот отвечает.
 // Это клиническая переписка: читают её только два участника. У панели (включая владельца) маршрутов сюда нет.
 // Уведомление на телефон не содержит текста сообщения: только имя отправителя.
@@ -351,6 +353,16 @@ export default async function (app) {
     const src = (await db.query('SELECT * FROM chat_messages WHERE id = $1 AND chat_id = $2', [req.params.mid, c.id])).rows[0];
     if (!src) throw new HttpError(404, 'not_found');
     if (src.type === 'call') throw new HttpError(400, 'cannot_forward');
+    let externalSource=null;
+    if(src.media_id){
+      const sourceLoad=async()=>(await db.query(`SELECT md.id,md.data,md.enc,md.storage_object_id FROM chat_media md JOIN chat_messages m ON m.media_id=md.id JOIN chats c ON c.id=m.chat_id
+        WHERE md.id=$1 AND m.id=$2 AND m.chat_id=$3 AND md.chat_id=c.id AND $4 IN (c.starter_id,c.pro_id)`,[src.media_id,src.id,c.id,me])).rows[0];
+      const raw=await sourceLoad();
+      if(raw?.data===null){
+        externalSource=await readMirroredBlob(db,app.objectStorage,'chat_media',sourceLoad);
+        if(!externalSource||!Buffer.isBuffer(externalSource.data))throw new HttpError(404,'not_found');
+      }
+    }
     const results = [], pushTo = [];
     for (const to of req.body.to) {
       try {
@@ -365,15 +377,18 @@ export default async function (app) {
           if (await peerGate(q, t, me, src.type)) await accept(q, t.id);
           const enc = (req.body.enc || {})[to];
           if (!enc) throw new HttpError(400, 'enc_required');
+          if(externalSource&&!(await q.query(`SELECT 1 FROM chat_messages m JOIN chat_media md ON md.id=m.media_id JOIN chats c ON c.id=m.chat_id WHERE m.id=$1 AND m.chat_id=$2 AND md.id=$3 AND md.storage_object_id=$4 AND $5 IN (c.starter_id,c.pro_id)`,[src.id,c.id,externalSource.id,externalSource.storage_object_id,me])).rowCount)throw new HttpError(404,'not_found');
+          // Forward stays DB-authoritative until its own mirror is independently verified.
           const media = src.media_id ? (await q.query(`INSERT INTO chat_media(chat_id, owner_id, kind, mime, name, size, data, enc)
-              SELECT $2, $3, kind, mime, name, size, data, enc FROM chat_media WHERE id = $1 AND enc RETURNING id`, [src.media_id, t.id, me])).rows[0] : null;
+              SELECT $2, $3, kind, mime, name, size, coalesce(data,$4::bytea), enc FROM chat_media WHERE id = $1 AND enc AND (data IS NOT NULL OR storage_object_id=$5) RETURNING id`, [src.media_id, t.id, me,externalSource?.data??null,externalSource?.storage_object_id??null])).rows[0] : null;
           if (src.media_id && !media) throw new HttpError(400, 'enc_required');   // прежний открытый файл сначала шифруют (seal)
           const r = (await q.query(`INSERT INTO chat_messages(chat_id, sender_id, type, duration, media_id, forwarded, enc)
               VALUES($1,$2,$3,$4,$5,true,$6) RETURNING id`, [t.id, me, src.type, src.duration, media ? media.id : null, enc])).rows[0];
           await q.query('UPDATE chats SET last_at = now() WHERE id = $1', [t.id]);
           const m = (await q.query(`SELECT ${MSG_COLS} FROM chat_messages m LEFT JOIN chat_media md ON md.id = m.media_id WHERE m.id = $1`, [r.id])).rows[0];
-          return { msg: msgOut(m, me), peerId };
+          return { msg: msgOut(m, me), peerId, copyId:media?.id };
         });
+        if(out.copyId) await copyBlobIfEnabled(app,req,'chat_media',out.copyId);
         results.push({ chat: to, ok: true, message: out.msg }); pushTo.push([to, out.peerId, out.msg]);
       } catch (e) { results.push({ chat: to, ok: false, error: e instanceof HttpError ? e.code : 'failed' }); if (!(e instanceof HttpError)) app.log.warn({ err: e.message }, 'chat forward'); }
     }
@@ -396,18 +411,30 @@ export default async function (app) {
     const kind = req.query.kind;
     // AES-GCM добавляет к файлу 16 байт метки, допуск — 1 КБ.
     if (!kind || !req.body.length || req.body.length > MAX[kind] * 1024 * 1024 + 1024) throw new HttpError(400, 'bad_media');
-    const r = await db.query(`INSERT INTO chat_media(chat_id, owner_id, kind, mime, name, size, data, enc) VALUES($1,$2,$3,'application/octet-stream','file',$4,$5,true) RETURNING id`,
-      [c.id, me, kind, req.body.length, req.body]);
-    return { id: r.rows[0].id, kind, name: 'file', size: req.body.length, enc: true };
+    let id;
+    if(app.cfg.messengerS3Only){
+      const prepared=await reserveExternalBlob(db,app.objectStorage,'chat_media','messenger',req.body);
+      id=await tx(db,async q=>{
+        const current=await myChat(q,c.id,me);await peerGate(q,current,me,'media');
+        await q.query(`INSERT INTO chat_media(id,chat_id,owner_id,kind,mime,name,size,data,enc,storage_object_id) VALUES($1,$2,$3,$4,'application/octet-stream','file',$5,NULL,true,$6)`,
+          [prepared.id,c.id,me,kind,req.body.length,await confirmExternalBlob(q,prepared)]);
+        return prepared.id;
+      });
+    }else{
+      const r=await db.query(`INSERT INTO chat_media(chat_id,owner_id,kind,mime,name,size,data,enc) VALUES($1,$2,$3,'application/octet-stream','file',$4,$5,true) RETURNING id`,[c.id,me,kind,req.body.length,req.body]);
+      id=r.rows[0].id;await copyBlobIfEnabled(app,req,'chat_media',id);
+    }
+    return { id, kind, name: 'file', size: req.body.length, enc: true };
   });
 
   // Файл из переписки: только участникам этой переписки.
   app.get('/app/chats/media/:id', { preHandler: auth(), schema: idParams }, async (req, reply) => {
-    const m = (await db.query(`SELECT md.kind, md.mime, md.name, md.enc, octet_length(md.data) AS size FROM chat_media md JOIN chats c ON c.id = md.chat_id
+    const loadAllowed=async ()=>(await db.query(`SELECT md.kind, md.mime, md.name, md.enc, md.storage_object_id,md.data IS NULL AS external_only,CASE WHEN md.data IS NULL AND o.size_bytes=md.size THEN o.size_bytes ELSE octet_length(md.data) END AS size FROM chat_media md JOIN chats c ON c.id = md.chat_id LEFT JOIN storage_objects o ON o.id=md.storage_object_id AND o.source_type='chat_media' AND o.source_id=md.id AND o.class='messenger' AND o.state='verified'
       WHERE md.id = $1 AND $2 IN (c.starter_id, c.pro_id)`, [req.params.id, req.auth.user.id])).rows[0];
+    const m=await loadAllowed();
     if (!m) throw new HttpError(404, 'not_found');
     reply.header('X-Content-Type-Options', 'nosniff').header('Content-Security-Policy', "default-src 'none'; sandbox").header('Cache-Control', 'private, max-age=3600');
-    if (m.enc) return sendStored(db, req, reply.header('Content-Type', 'application/octet-stream'), 'chat_media', req.params.id, { ...m, mime: 'application/octet-stream' });
+    if(m.enc){ const reader=await messengerPartReader(db,app.objectStorage,'chat_media',req.params.id,loadAllowed,m); if(m.external_only&&!reader)throw new HttpError(503,'object_storage_unavailable'); return sendStored(db,req,reply.header('Content-Type','application/octet-stream'),'chat_media',req.params.id,{...m,mime:'application/octet-stream'},reader); }
     reply.header('Content-Type', m.mime)
       .header('Content-Disposition', `${INLINE.has(m.kind) || m.mime === 'application/pdf' ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(m.name)}`);
     return sendStored(db, req, reply, 'chat_media', req.params.id, m);

@@ -1,3 +1,4 @@
+import { readMirroredBlob, copyBlobIfEnabled, reserveExternalBlob, confirmExternalBlob } from '../blob-storage.js';
 // Публичные страницы врачей и медцентров: поля страницы, фото и галерея, врачи медцентра.
 // Сейчас страницу заполняет владелец платформы в панели; позже эти же методы вызовет кабинет самого врача или медцентра.
 import { cityInside, cityName, cityWords } from '../../../clinic/words-dict.mjs';   // город всегда латиницей
@@ -103,16 +104,27 @@ export default async function (app) {
     if (!Buffer.isBuffer(req.body)) throw new HttpError(400, 'bad_media');
     const t = sniff(req.body, 'x.jpg');
     if (!t || t.kind !== 'image' || t.mime === 'image/gif' || req.body.length > MAX_IMG) throw new HttpError(400, 'bad_media');
-    return tx(db, async (q) => {
-      const p = await loadProfile(q, req.params.id);
+    let prepared=null;
+    if(app.cfg.profileS3Only){
+      const p=await loadProfile(db,req.params.id);
+      prepared=await reserveExternalBlob(db,app.objectStorage,'profile_media',p.kind==='clinic'?'organizations':'profiles',req.body);
+    }
+    const result = await tx(db, async (q) => {
+      const p = await loadProfile(q, req.params.id,true);
+      if(prepared&&prepared.cls!==(p.kind==='clinic'?'organizations':'profiles'))throw new HttpError(409,'profile_changed');
       // Новое фото заменяет прежнее: удаляются и старое фото страницы, и старое фото из приложения.
       if (req.query.kind === 'avatar') { await q.query(`DELETE FROM profile_media WHERE profile_id = $1 AND kind = 'avatar'`, [p.user_id]); await q.query('DELETE FROM user_avatars WHERE user_id = $1', [p.user_id]); }
       else if ((await q.query(`SELECT count(*)::int n FROM profile_media WHERE profile_id = $1 AND kind = 'gallery'`, [p.user_id])).rows[0].n >= MAX_GALLERY) throw new HttpError(400, 'gallery_full');
-      const r = (await q.query(`INSERT INTO profile_media(profile_id, kind, mime, size, data, pos, created_by) VALUES($1,$2,$3,$4,$5, coalesce((SELECT max(pos)+1 FROM profile_media WHERE profile_id=$1 AND kind=$2),0), $6) RETURNING id`,
+      const r=prepared?(await q.query(`INSERT INTO profile_media(id,profile_id,kind,mime,size,data,pos,created_by,storage_object_id)
+        VALUES($1,$2,$3,$4,$5,NULL,coalesce((SELECT max(pos)+1 FROM profile_media WHERE profile_id=$2 AND kind=$3),0),$6,$7) RETURNING id`,
+        [prepared.id,p.user_id,req.query.kind,t.mime,req.body.length,req.auth.user.id,await confirmExternalBlob(q,prepared)])).rows[0]:
+        (await q.query(`INSERT INTO profile_media(profile_id, kind, mime, size, data, pos, created_by) VALUES($1,$2,$3,$4,$5, coalesce((SELECT max(pos)+1 FROM profile_media WHERE profile_id=$1 AND kind=$2),0), $6) RETURNING id`,
         [p.user_id, req.query.kind, t.mime, req.body.length, req.body, req.auth.user.id])).rows[0];
       await audit(q, { req, action: 'profile.media_add', targetType: 'profile', targetId: p.user_id, after: { kind: req.query.kind, bytes: req.body.length } });
       return { id: r.id, url: `/api/public/profile-media/${r.id}` };
     });
+    if(!prepared)await copyBlobIfEnabled(app,req,'profile_media',result.id);
+    return result;
   });
   app.post('/panel/profiles/:id/media/:mid/delete', { preHandler: owner(), schema: { params: { type: 'object', properties: { id: uuid, mid: uuid } } } }, async (req) =>
     tx(db, async (q) => {
@@ -203,13 +215,13 @@ export default async function (app) {
   });
   // Фото из приложения у врача или медцентра с опубликованной страницей — открыто, как и сама страница (нужно для превью ссылки).
   app.get('/public/user-avatar/:id', { config: { rateLimit: { max: 300, timeWindow: '1 minute' } }, ...params }, async (req, reply) => {
-    const r = (await db.query(`SELECT a.mime, a.data FROM user_avatars a JOIN profiles p ON p.user_id = a.user_id JOIN users u ON u.id = a.user_id
-      WHERE a.user_id = $1 AND p.published AND p.nick IS NOT NULL AND u.status = 'active' AND u.is_open`, [req.params.id])).rows[0];
+    const r = await readMirroredBlob(db,app.objectStorage,'user_avatars',async () => (await db.query(`SELECT a.user_id AS id,a.mime,a.data,a.storage_object_id,CASE WHEN u.role='clinic' THEN 'organizations' ELSE 'profiles' END AS storage_class FROM user_avatars a JOIN profiles p ON p.user_id = a.user_id JOIN users u ON u.id = a.user_id
+      WHERE a.user_id = $1 AND p.published AND p.nick IS NOT NULL AND u.status = 'active' AND u.is_open`, [req.params.id])).rows[0]);
     if (!r) throw new HttpError(404, 'not_found');
     return reply.header('Content-Type', r.mime).header('X-Content-Type-Options', 'nosniff').header('Content-Security-Policy', "default-src 'none'; sandbox").header('Cache-Control', 'public, max-age=3600').send(r.data);
   });
   app.get('/public/profile-media/:id', { config: { rateLimit: { max: 300, timeWindow: '1 minute' } }, ...params }, async (req, reply) => {
-    const m = (await db.query(`SELECT m.mime, m.data FROM profile_media m JOIN profiles p ON p.user_id = m.profile_id JOIN users u ON u.id = p.user_id WHERE m.id = $1 AND p.published AND u.status = 'active' AND u.is_open`, [req.params.id])).rows[0];
+    const m = await readMirroredBlob(db,app.objectStorage,'profile_media',async () => (await db.query(`SELECT m.id,m.mime,m.data,m.storage_object_id,CASE WHEN p.kind='clinic' THEN 'organizations' ELSE 'profiles' END AS storage_class FROM profile_media m JOIN profiles p ON p.user_id = m.profile_id JOIN users u ON u.id = p.user_id WHERE m.id = $1 AND p.published AND u.status = 'active' AND u.is_open`, [req.params.id])).rows[0]);
     if (!m) throw new HttpError(404, 'not_found');
     return reply.header('Content-Type', m.mime).header('X-Content-Type-Options', 'nosniff').header('Content-Security-Policy', "default-src 'none'; sandbox").header('Cache-Control', 'public, max-age=3600').send(m.data);
   });
@@ -275,7 +287,7 @@ export default async function (app) {
   });
   // Фото профиля для приложения: любого активного врача или медцентра, даже если публичная веб-страница выключена.
   app.get('/app/profile-media/:id', { preHandler: app.appAuth(), config: { rateLimit: { max: 600, timeWindow: '1 minute' } }, ...params }, async (req, reply) => {
-    const m = (await db.query(`SELECT m.mime, m.data FROM profile_media m JOIN users u ON u.id = m.profile_id WHERE m.id = $1 AND u.status = 'active'`, [req.params.id])).rows[0];
+    const m = await readMirroredBlob(db,app.objectStorage,'profile_media',async () => (await db.query(`SELECT m.id,m.mime,m.data,m.storage_object_id,CASE WHEN p.kind='clinic' THEN 'organizations' ELSE 'profiles' END AS storage_class FROM profile_media m JOIN users u ON u.id = m.profile_id JOIN profiles p ON p.user_id=m.profile_id WHERE m.id = $1 AND u.status = 'active'`, [req.params.id])).rows[0]);
     if (!m) throw new HttpError(404, 'not_found');
     return reply.header('Content-Type', m.mime).header('X-Content-Type-Options', 'nosniff').header('Content-Security-Policy', "default-src 'none'; sandbox").header('Cache-Control', 'private, max-age=3600').send(m.data);
   });

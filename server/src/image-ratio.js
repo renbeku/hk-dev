@@ -39,7 +39,7 @@ export function ratioOf(b) {
 /** Дописывает ratio к фото постов: rows[].media[] = { id, kind, … }. */
 export async function withRatio(db, rows) {
   const pics = rows.flatMap((r) => r.media).filter((m) => m.kind === 'image'), need = [...new Set(pics.map((m) => m.id).filter((id) => !seen.has(id)))];
-  const got = new Map(need.length ? (await db.query('SELECT id, substring(data FROM 1 FOR $2) AS d FROM hk_media WHERE id = ANY($1::uuid[])', [need, HEAD])).rows.map((r) => [r.id, ratioOf(r.d)]) : []);
+  const got = new Map(need.length ? (await db.query('SELECT id,aspect_ratio, substring(data FROM 1 FOR $2) AS d FROM hk_media WHERE id = ANY($1::uuid[])', [need, HEAD])).rows.map((r) => [r.id,r.aspect_ratio??ratioOf(r.d)]) : []);
   for (const m of pics) m.ratio = seen.get(m.id) ?? got.get(m.id) ?? null;
   if (seen.size + got.size > KEEP) seen.clear();
   for (const [id, r] of got) seen.set(id, r);

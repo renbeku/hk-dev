@@ -1,3 +1,4 @@
+import { copyBlobIfEnabled, readMirroredBlob } from '../blob-storage.js';
 // Изменение данных любого аккаунта (пациент, врач, медцентр) — только через модерацию.
 // Человек отправляет заявку: новый логин (ник), имя, город, телефон, почту, пол (пациент), фото (или убрать фото). Пока заявка на проверке,
 // везде остаются прежние данные. Модератор с правом «verify_review» одобряет (данные меняются) или отклоняет с причиной.
@@ -191,10 +192,10 @@ export default async function (app) {
        FROM profile_change_requests r JOIN users u ON u.id = r.user_id LEFT JOIN profiles p ON p.user_id = r.user_id WHERE r.status = 'pending' ORDER BY r.created_at LIMIT 200`)).rows.map((r) => ({ ...r, data: openRequest(cfg, r.user_id, r.data) })));
   // Фото отдаётся для той версии заявки, что в списке: иначе рядом с одной версией было бы видно фото другой.
   app.get('/panel/profile-changes/:id/photo', { preHandler: panel(), schema: { params: { type: 'object', properties: { id: uuid } }, querystring: { type: 'object', properties: { v: versionField } } } }, async (req, reply) => {
-    const r = (await db.query(`SELECT photo, photo_mime, ${SEEN.profile_change_requests('r')} AS version FROM profile_change_requests r WHERE id = $1 AND photo IS NOT NULL`, [req.params.id])).rows[0];
+    const r=await readMirroredBlob(db,app.objectStorage,'profile_change_requests',async()=>(await db.query(`SELECT r.id,r.photo AS data,r.photo_mime,r.status,r.storage_object_id,CASE WHEN EXISTS (SELECT 1 FROM users u WHERE u.id=r.user_id AND u.role='clinic') THEN 'organizations' ELSE 'profiles' END AS storage_class,${SEEN.profile_change_requests('r')} AS version FROM profile_change_requests r WHERE id = $1 AND photo IS NOT NULL`,[req.params.id])).rows[0]);
     if (!r) throw new HttpError(404, 'not_found');
     if (req.query.v && req.query.v !== r.version) throw new HttpError(409, 'content_changed');
-    return reply.header('Content-Type', r.photo_mime).header('X-Content-Type-Options', 'nosniff').header('Content-Security-Policy', "default-src 'none'; sandbox").header('Cache-Control', 'private, no-store').send(r.photo);
+    return reply.header('Content-Type', r.photo_mime).header('X-Content-Type-Options', 'nosniff').header('Content-Security-Policy', "default-src 'none'; sandbox").header('Cache-Control', 'private, no-store').send(r.data);
   });
   const dec = { params: { type: 'object', properties: { id: uuid } }, body: { type: 'object', properties: { version: versionField, reason: { type: 'string', maxLength: 1000 } } } };
   app.post('/panel/profile-changes/:id/approve', { preHandler: panel(), schema: dec }, async (req) => tx(db, async (q) => {
@@ -231,6 +232,7 @@ export default async function (app) {
     if (r.photo) await q.query(`DELETE FROM profile_media WHERE profile_id = $1 AND kind = 'avatar'`, [uid]);
     if (r.photo) await q.query(`INSERT INTO user_avatars(user_id, mime, data) VALUES($1,$2,$3) ON CONFLICT (user_id) DO UPDATE SET mime = EXCLUDED.mime, data = EXCLUDED.data, updated_at = now()`, [uid, r.photo_mime, r.photo]);
     else if (r.remove_photo) await q.query('DELETE FROM user_avatars WHERE user_id = $1', [uid]);
+    if (r.photo) afterCommit(q, () => { void copyBlobIfEnabled(app,req,'user_avatars',uid); });
     await q.query(`UPDATE profile_change_requests SET status = 'approved', decided_at = now(), decided_by = $2, photo = NULL WHERE id = $1`, [r.id, req.auth.user.id]);
     await notify(q, app, uid, { kind: 'profile_approved', title: 'Изменения одобрены', body: r.photo || r.remove_photo ? (Object.keys(d).length ? 'HealKap проверил и применил новые данные и фото.' : 'HealKap проверил и применил новое фото.') : 'HealKap проверил и применил новые данные.', open: 'personal' });
     await audit(q, { req, action: 'profile.change_approve', targetType: 'user', targetId: uid, before: { login: before?.login, name: before?.display_name, city: before?.city, sex: before?.sex, specialties: specsBefore || undefined },

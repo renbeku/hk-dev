@@ -1,3 +1,4 @@
+import { readBackground } from '../background-storage.js';
 // Публичные эндпоинты и эндпоинты приложения (сеанс приложения, не панели).
 import { demoOnly } from '../demo-content.js';
 import { notDemo } from '../demo.js';
@@ -78,7 +79,7 @@ export default async function (app) {
 
   // Фоновое изображение платформы (то, что загружено в панели). Адрес содержит случайный id, поэтому кэш безопасен.
   app.get('/public/background/:id', { schema: { params: { type: 'object', properties: { id: uuid } } } }, async (req, reply) => {
-    const r = (await db.query('SELECT mime, data FROM background_images WHERE id = $1', [req.params.id])).rows[0];
+    const r = await readBackground(db, app.objectStorage, req.params.id);
     if (!r) throw new HttpError(404, 'not_found');
     return reply.header('Content-Type', r.mime).header('X-Content-Type-Options', 'nosniff')
       .header('Cross-Origin-Resource-Policy', 'cross-origin').header('Cache-Control', 'public, max-age=31536000, immutable').send(r.data);

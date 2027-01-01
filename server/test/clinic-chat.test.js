@@ -1,9 +1,22 @@
+import { buildApp } from '../src/app.js';
+import { objectStorageConfig,makeObjectStorage,makeS3ObjectClient,digest } from '../src/object-storage.js';
 // Чат сотрудников: кто что видит и может, и само шифрование (clinic/crew-keys.mjs) на нескольких «компьютерах» сразу.
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { setup, cli, tokenFrom, Authenticator, Client, ORIGIN } from './helpers.js';
 
 let app, db, hk, cur;
+const s3Objects=new Map();
+const storageConfig=objectStorageConfig({HK_OBJECT_MESSENGER_MODE:'prefer',HK_OBJECT_MESSENGER_ENDPOINT:'https://mock.example.test',HK_OBJECT_MESSENGER_REGION:'test-1',HK_OBJECT_MESSENGER_BUCKET:'hk-crew-test',HK_OBJECT_MESSENGER_ACCESS_KEY:'synthetic',HK_OBJECT_MESSENGER_SECRET_KEY:'dummy'});
+const storage=makeObjectStorage(storageConfig,{clientFactory:p=>makeS3ObjectClient(p,{fetchImpl:async(url,opts)=>{
+ const key=new URL(url).pathname;
+ if(opts.method==='PUT'){if(s3Objects.has(key))return new Response(null,{status:412});s3Objects.set(key,Buffer.from(opts.body));return new Response(null,{status:200});}
+ if(!s3Objects.has(key))return new Response(null,{status:404});
+ const b=s3Objects.get(key);
+ if(opts.headers.range){const m=/^bytes=(\d+)-(\d+)$/.exec(opts.headers.range),a=Number(m[1]),z=Number(m[2]);return new Response(b.subarray(a,z+1),{status:206,headers:{'content-range':`bytes ${a}-${z}/${b.length}`}});}
+ return new Response(b,{status:200});
+}})});
+
 const X = {}, A = '/clinic/api/app/clinic', C = A + '/chat';
 const good = (r) => { assert.equal(r.status, 200, JSON.stringify(r.json)); return r.json; };
 const bad = (r, status, error) => { assert.equal(r.status, status, JSON.stringify(r.json)); if (error) assert.equal(r.json.error, error); return r.json; };
@@ -44,7 +57,7 @@ before(async () => {
     const { jar } = cur.c, r = await app.inject({ method: o.method || 'GET', url: String(url).replace(/^\/api/, '/clinic/api'), payload: o.body instanceof Blob ? Buffer.from(await o.body.arrayBuffer()) : o.body, headers: { ...o.headers, origin: ORIGIN, cookie: Object.entries(jar).map(([k, v]) => `${k}=${v}`).join('; ') } });
     return { ok: r.statusCode < 400, status: r.statusCode, json: async () => r.json(), arrayBuffer: async () => new Uint8Array(r.rawPayload).buffer };
   };
-  ({ app, db } = await setup());
+  const initial=await setup();app=initial.app;db=initial.db;await app.close();app=await buildApp({...initial.cfg,messengerS3Only:true},db,{logger:false,objectStorage:storage});
   const k1 = new Authenticator(), token = tokenFrom(cli('owner-init', 'Владелец'));
   hk = new Client(app); await hk.enroll(token, k1); await hk.enroll(token, new Authenticator()); await hk.login(k1); await hk.stepup(k1);
   X.clinic = await make(null, 'Alfa'); X.lab = await make('lab', 'Labora');
@@ -121,8 +134,13 @@ test('подмена на сервере: чужая подпись, друго�
 
 test('удалить: своё везде, владелец в общем чате любое; файл видят только участники, шифр и файл стираются', async () => {
   const { owner, anna, boris } = X, all = await common(anna), id = await pair(anna, boris);
-  await as(anna, async (K) => { const f = await K.sealFile(new File(['анализ'], 'a.txt', { type: 'text/plain' })), up = good(await anna.c.upload(`${C}/${id}/files`, Buffer.from(await f.blob.arrayBuffer()))); await K.send(id, { file: f.info }, up.id); X.file = up.id; });
+  await as(anna, async (K) => { const f = await K.sealFile(new File(['анализ'], 'a.txt', { type: 'text/plain' })), cipher=Buffer.from(await f.blob.arrayBuffer()),up = good(await anna.c.upload(`${C}/${id}/files`,cipher)); X.cipher=cipher; await K.send(id, { file: f.info }, up.id); X.file = up.id; });
   const m = good(await boris.c.get(`${C}/${id}/messages`)).messages.at(-1); assert.equal(m.file, X.file);
+  const obj=(await db.query('SELECT o.id,o.class,o.sha256,f.data FROM clinic_chat_files f JOIN storage_objects o ON o.id=f.storage_object_id WHERE f.id=$1',[X.file])).rows[0];
+  assert.equal(obj.class,'messenger');assert.equal(obj.data,null);assert.equal(obj.sha256,digest(X.cipher));assert.deepEqual(s3Objects.get('/hk-crew-test/objects/'+obj.id),X.cipher);
+  assert.ok(!X.cipher.includes(Buffer.from('анализ')),'ciphertext remains the original encrypted data');
+  assert.deepEqual((await boris.c.get(`${C}/file/${m.file}`)).raw,X.cipher);
+
   assert.equal((await boris.c.get(`${C}/file/${m.file}`)).status, 200); bad(await owner.c.get(`${C}/file/${m.file}`), 404); bad(await boris.c.post(`${C}/${id}/messages/${m.id}/delete`), 403);
   good(await anna.c.post(`${C}/${id}/messages/${m.id}/delete`)); bad(await boris.c.get(`${C}/file/${m.file}`), 404); assert.equal((await db.query('SELECT 1 FROM clinic_chat_files WHERE id = $1', [m.file])).rowCount, 0);
   const w = await say(boris, all, 'Лишнее'); bad(await anna.c.post(`${C}/${all}/messages/${w.id}/delete`), 403); good(await owner.c.post(`${C}/${all}/messages/${w.id}/delete`));

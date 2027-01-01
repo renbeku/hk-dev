@@ -1,3 +1,4 @@
+import { readMirroredBlob, copyBlobIfEnabled, reserveExternalBlob, confirmExternalBlob } from '../blob-storage.js';
 // «Мои документы» в приложении: снимки, фото и файлы пользователя. Видит, скачивает и удаляет их только владелец.
 // Новые документы шифруются на телефоне ключом аккаунта (e2ee.js): приходит шифротекст и конверт в заголовке X-HK-Doc-Enc,
 // имя и тип сервер не знает. Старые открытые документы приложение заменяет зашифрованными (PUT).
@@ -49,19 +50,26 @@ export default async function (app) {
       kind = t.kind === 'image' ? (req.query.kind === 'xray' ? 'xray' : 'photo') : 'file';
       mime = t.mime;
     }
-    return tx(db, async (q) => {
+    let prepared=null;
+    if(enc&&app.cfg.medicalS3Only){
+      if((await db.query('SELECT count(*)::int n FROM user_documents WHERE user_id=$1',[me])).rows[0].n>=MAX_COUNT)throw new HttpError(400,'too_many_documents');
+      prepared=await reserveExternalBlob(db,app.objectStorage,'user_documents','medical',req.body);
+    }
+    const result = await tx(db, async (q) => {
       // Both encrypted and legacy uploads share the same per-account limit.
       // Serialize just the short count+insert transaction, not upload or validation.
       await q.query('SELECT pg_advisory_xact_lock(hashtext($1))', ['my-documents:' + me]);
       if ((await q.query('SELECT count(*)::int n FROM user_documents WHERE user_id = $1', [me])).rows[0].n >= MAX_COUNT) throw new HttpError(400, 'too_many_documents');
-      const d = (await q.query('INSERT INTO user_documents(user_id, kind, mime, name, size, data, enc) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id, created_at',
-        [me, kind, mime, name, req.body.length, req.body, enc])).rows[0];
+      const d=prepared?(await q.query('INSERT INTO user_documents(id,user_id,kind,mime,name,size,data,enc,storage_object_id) VALUES($1,$2,$3,$4,$5,$6,NULL,$7,$8) RETURNING id,created_at',[prepared.id,me,kind,mime,name,req.body.length,enc,await confirmExternalBlob(q,prepared)])).rows[0]:
+        (await q.query('INSERT INTO user_documents(user_id, kind, mime, name, size, data, enc) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id, created_at',[me,kind,mime,name,req.body.length,req.body,enc])).rows[0];
       return { id: d.id, kind, mime, name, size: req.body.length, createdAt: d.created_at, url: `/api/app/me/documents/${d.id}`, own: true, ...(enc ? { enc } : {}) };
     });
+    if(enc&&!prepared) await copyBlobIfEnabled(app,req,'user_documents',result.id);
+    return result;
   });
 
   app.get('/app/me/documents/:id', { preHandler: auth(), schema: idParams }, async (req, reply) => {
-    const d = (await db.query('SELECT mime, name, data, enc FROM user_documents WHERE id = $1 AND user_id = $2', [req.params.id, req.auth.user.id])).rows[0];
+    const d = await readMirroredBlob(db,app.objectStorage,'user_documents',async () => (await db.query('SELECT id,mime,name,data,enc,storage_object_id FROM user_documents WHERE id=$1 AND user_id=$2',[req.params.id,req.auth.user.id])).rows[0]);
     if (!d) throw new HttpError(404, 'not_found');
     if (d.enc) return reply.header('Content-Type', 'application/octet-stream').header('X-Content-Type-Options', 'nosniff').header('Cache-Control', 'private, no-store').send(d.data);
     const inline = d.mime.startsWith('image/') || d.mime.startsWith('video/') || d.mime.startsWith('audio/') || d.mime === 'application/pdf';
@@ -79,6 +87,7 @@ export default async function (app) {
     const r = await db.query(`UPDATE user_documents SET data = $3, enc = $4, size = $5, mime = 'application/octet-stream', name = ''
       WHERE id = $1 AND user_id = $2 AND enc IS NULL RETURNING id`, [req.params.id, req.auth.user.id, req.body, enc, req.body.length]);
     if (!r.rowCount) throw new HttpError(404, 'not_found');
+    await copyBlobIfEnabled(app,req,'user_documents',req.params.id);
     return { ok: true };
   });
 

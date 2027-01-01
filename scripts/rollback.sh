@@ -55,6 +55,7 @@ finish() {
   exit 1
 }
 trap finish EXIT
+if [ "${HK_DB_MODE:-}" = external ] || grep -qx 'HK_DB_MODE=external' /etc/healkap/healkap.env 2>/dev/null; then fail external_db_rollback_requires_verified_procedure; fi
 trap 'exit 1' HUP INT TERM
 
 status running $STEP

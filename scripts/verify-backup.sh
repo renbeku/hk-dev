@@ -20,4 +20,10 @@ grep -q '^HK_ENC_PUBLIC_KEY=' "$T/healkap.env" && grep -q '^HK_DATABASE_URL=' "$
 N="$(pg_restore --list "$T/db.dump" | grep -c ' TABLE DATA ' || true)"
 [ "$N" -gt 0 ] || { echo "✗ дамп базы не читается или пуст"; exit 1; }
 echo "✓ дамп базы читается: таблиц с данными — $N"
-echo "Копия годится для восстановления: HK_DOMAIN=домен bash scripts/restore.sh $ARCH $KEY"
+if grep -qx 'HK_DB_MODE=external' "$T/healkap.env"; then
+  [ -d "$T/media" ] || { echo "✗ отсутствует manifest внешних объектов"; exit 1; }
+  node "$SRC/server/src/external-media-backup.js" verify "$T/media"
+  echo "✓ структура архива проверена. Внешняя БД требует проверку восстановления в пустую среду и сверку объектов; local restore.sh не использовать."
+else
+  echo "✓ структура архива проверена; это не заменяет фактическую репетицию восстановления."
+fi

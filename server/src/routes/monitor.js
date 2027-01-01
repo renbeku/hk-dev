@@ -52,11 +52,20 @@ async function s3Status(dir) {
       history = (await readFile(path.join(dir, 's3-history.jsonl'), 'utf8')).split('\n').filter(Boolean).slice(-14)
         .map((l) => { try { const o = JSON.parse(l); return { ok: !!o.ok, at: o.at || null, size: Number(o.size) || 0, sec: Number(o.sec) || 0 }; } catch { return null; } }).filter(Boolean);
     } catch { /* истории ещё нет */ }
-    return { history, ok: !!s.ok, at: s.at || null, name: s.name || null, error: s.ok ? null : String(s.error || '').replace(/^ОШИБКА S3: /, '').slice(0, 200),
+    return { history, ok: !!s.ok, verified:s.ok===true&&s.verified===true, size:Number(s.size)||0, at: s.at || null, name: s.name || null, error: s.ok ? null : String(s.error || '').replace(/^ОШИБКА S3: /, '').slice(0, 200),
       ageHours: Number.isFinite(t) ? Math.round((Date.now() - t) / 360000) / 10 : null };
   } catch { return null; }
 }
 
+// A root-written read-back receipt is evidence of the last successful remote
+// verification, not a new check of the bucket. Only opt-in remote mode uses it
+// as a substitute for a local copy. An unverified old receipt is not enough.
+export async function backupState(dir,remoteOnly=false){
+  const local=await lastBackup(dir),s3=await s3Status(dir);
+  const verified=remoteOnly&&s3?.verified&&Number.isFinite(Date.parse(s3.at))&&s3.size>0&&/^healkap-backup-[A-Za-z0-9_.-]+\.tar\.gz\.enc$/.test(s3.name||'');
+  if(verified&&(!local?.name||Date.parse(s3.at)>=Date.parse(local.at)))return {name:s3.name,at:s3.at,size:s3.size,ageHours:s3.ageHours,storage:'s3',s3};
+  return local?{...local,s3}:local;
+}
 // История нагрузки сервера за последний час (раз в минуту, в памяти службы) — для графика блока «Сервер».
 const loadHistory = [];
 async function sampleLoad() {
@@ -86,8 +95,7 @@ export async function monitorSnapshot(app) {
     } catch { dbInfo = { ok: false }; }
 
     const x = dbInfo._x || {}; delete dbInfo._x;
-    const mem = await memory(), dsk = await disk(cfg.diskPath), backup = await lastBackup(cfg.backupDir);
-    if (backup && !backup.error) backup.s3 = await s3Status(cfg.backupDir);
+    const mem = await memory(), dsk = await disk(cfg.diskPath), backup = await backupState(cfg.backupDir,cfg.backupRemoteOnly);
     const load = os.loadavg(), cpus = os.cpus().length || 1;
     const traffic = app.metrics.snapshot(60), last5 = app.metrics.recent5xx(5);
     const pm = process.memoryUsage();
@@ -114,6 +122,7 @@ export async function monitorSnapshot(app) {
       if (backup?.error) add('warn', 'backup_unreadable', 'Папка резервных копий недоступна для чтения.');
       else if (!backup?.name) add('crit', 'backup_none', 'В папке резервных копий нет ни одной копии.');
       else if (backup.ageHours > 36) add('warn', 'backup_old', `Последней резервной копии ${Math.round(backup.ageHours)} ч.`);
+      if(cfg.backupRemoteOnly&&!backup?.s3?.verified)add('warn','backup_s3_unverified','Копия в S3 не подтверждена контрольной суммой; локальная копия сохранена, если доступна.');
       if (backup?.s3 && !backup.s3.ok) add('warn', 'backup_s3_failed', `Копия не отправилась в S3: ${backup.s3.error}`);
       else if (backup?.s3 && backup.s3.ageHours > 36) add('warn', 'backup_s3_old', `В S3 копия не отправлялась ${Math.round(backup.s3.ageHours)} ч.`);
     } else add('info', 'backup_unknown', 'Папка резервных копий не задана, свежесть копий не проверяется.');

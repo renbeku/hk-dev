@@ -1,3 +1,5 @@
+import { copyBlobIfEnabled, reserveExternalBlob, confirmExternalBlob } from '../blob-storage.js';
+import { messengerPartReader } from '../messenger-storage.js';
 // Чат сотрудников: общий на всё учреждение и личные. Содержимое шифруют компьютеры сотрудников (clinic/crew-keys.mjs), здесь только шифр и открытые ключи.
 // Общий чат видят все, кому открыт вход. Личный видят только двое: ни владельцу, ни HealKap он не открыт.
 // Человек видит сообщения под теми ключами, в составе которых он был: новый сотрудник читает с того дня, как пришёл, уволенный не читает ничего.
@@ -188,12 +190,25 @@ export default async function (app) {
   app.post('/chat/:id/files', { onRequest: guard, bodyLimit: MAX_FILE + 1024, config: limit(30), schema: byId }, async (req) => {
     const c = await chatOf(db, req, req.params.id);
     if (!Buffer.isBuffer(req.body) || !req.body.length) throw new HttpError(400, 'bad_media');
-    return (await db.query('INSERT INTO clinic_chat_files(chat_id, member_id, data) VALUES($1,$2,$3) RETURNING id', [c.id, req.auth.member.id, req.body])).rows[0];
+    if(app.cfg.messengerS3Only){
+      const prepared=await reserveExternalBlob(db,app.objectStorage,'clinic_chat_files','messenger',req.body);
+      return tx(db,async q=>{
+        const current=await chatOf(q,req,c.id);
+        await q.query('INSERT INTO clinic_chat_files(id,chat_id,member_id,data,storage_object_id) VALUES($1,$2,$3,NULL,$4)',[prepared.id,current.id,req.auth.member.id,await confirmExternalBlob(q,prepared)]);
+        return {id:prepared.id};
+      });
+    }
+    const r=(await db.query('INSERT INTO clinic_chat_files(chat_id, member_id, data) VALUES($1,$2,$3) RETURNING id', [c.id, req.auth.member.id, req.body])).rows[0];
+    await copyBlobIfEnabled(app,req,'clinic_chat_files',r.id);
+    return r;
   });
   app.get('/chat/file/:id', { ...open, schema: byId }, async (req, reply) => {
-    const f = (await db.query(`SELECT octet_length(f.data) AS size FROM clinic_chat_files f JOIN clinic_chat_messages x ON x.file_id = f.id JOIN clinic_chats c ON c.id = x.chat_id WHERE f.id = $3 AND c.clinic_id = $1 AND (c.a IS NULL OR $2 IN (c.a, c.b)) AND ${SEEN}`, [...mine(req), req.params.id])).rows[0];
+    const loadAllowed=async ()=>(await db.query(`SELECT f.storage_object_id,f.data IS NULL AS external_only,CASE WHEN f.data IS NULL THEN o.size_bytes ELSE octet_length(f.data) END AS size FROM clinic_chat_files f JOIN clinic_chat_messages x ON x.file_id=f.id JOIN clinic_chats c ON c.id=x.chat_id LEFT JOIN storage_objects o ON o.id=f.storage_object_id AND o.source_type='clinic_chat_files' AND o.source_id=f.id AND o.class='messenger' AND o.state='verified' WHERE f.id = $3 AND c.clinic_id = $1 AND (c.a IS NULL OR $2 IN (c.a, c.b)) AND ${SEEN}`, [...mine(req), req.params.id])).rows[0];
+    const f=await loadAllowed();
     if (!f) throw new HttpError(404, 'not_found');
     reply.header('content-type', 'application/octet-stream').header('x-content-type-options', 'nosniff').header('content-security-policy', "default-src 'none'; sandbox").header('cache-control', 'private, max-age=3600');
-    return sendStored(db, req, reply, 'clinic_chat_files', req.params.id, { size: f.size, mime: 'application/octet-stream' });
+    const reader=await messengerPartReader(db,app.objectStorage,'clinic_chat_files',req.params.id,loadAllowed,f);
+    if(f.external_only&&!reader)throw new HttpError(503,'object_storage_unavailable');
+    return sendStored(db, req, reply, 'clinic_chat_files', req.params.id, { size: f.size, mime: 'application/octet-stream' },reader);
   });
 }

@@ -1,3 +1,4 @@
+import { makeObjectStorage } from './object-storage.js';
 import demo776 from './demo776.js';
 import Fastify from 'fastify';
 import cookie from '@fastify/cookie';
@@ -72,7 +73,7 @@ import { apptCareTick } from './appt-care.js';
 import { remindTick } from './mail-notify.js';
 import { purgeOldReviewDocs } from './routes/reviews.js';
 
-export async function buildApp(cfg, db, { logger = true } = {}) {
+export async function buildApp(cfg, db, { logger = true, objectStorage = makeObjectStorage(cfg.objectStorage) } = {}) {
   // forceCloseConnections: при остановке закрываем и «вечные» соединения (поток консоли сервера). Иначе остановка
   // ждёт их до тайм-аута systemd, процесс убивают, и после обновления приходит ложное «Сбой: сервер падал».
   // Панель консоли переподключается сама и дочитывает вывод.
@@ -81,6 +82,7 @@ export async function buildApp(cfg, db, { logger = true } = {}) {
     rewriteUrl: (req) => (/^\/clinic\/api\/(app|public)\//.test(req.url) ? req.url.slice('/clinic'.length) : req.url) });
   app.decorate('cfg', cfg);
   app.decorate('db', db);
+  app.decorate('objectStorage', objectStorage);
 
   await app.register(helmet, { contentSecurityPolicy: { directives: { defaultSrc: ["'none'"] } } });
   await app.register(cookie);

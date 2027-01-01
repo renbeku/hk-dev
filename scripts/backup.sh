@@ -20,30 +20,46 @@
 set -euo pipefail
 SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DIR="${HK_BACKUP_DIR:-}"
-STAMP="$(date +%F-%H%M%S)"
+STAMP="$(date -u +%F-%H%M%S)-$(openssl rand -hex 4)"
 OUT="${1:-${DIR:+$DIR/healkap-backup-$STAMP.tar.gz.enc}}"
 OUT="${OUT:-/root/healkap-backup-$STAMP.tar.gz.enc}"
 DB="${HK_DB_NAME:-healkap}"
+REMOTE_ONLY="${HK_BACKUP_REMOTE_ONLY:-0}"
+[ "$REMOTE_ONLY" = 0 ] || [ "$REMOTE_ONLY" = 1 ] || { echo "Invalid backup mode"; exit 1; }
+if [ "$REMOTE_ONLY" = 1 ]; then
+  [ -n "$DIR" ] && [ -d "$DIR" ] && [ -f /etc/healkap/s3.env ] && [ "$(stat -c '%u:%a' /etc/healkap/s3.env)" = 0:600 ] || { echo "Remote-only backup requires private root S3 configuration"; exit 1; }
+fi
+# Serialize timer and manual backup runs on this host, including all retention.
+exec 9>/run/lock/healkap-backup.lock
+flock -n 9 || { echo "Backup already in progress"; exit 1; }
+[ ! -e "$OUT" ] && [ ! -e "$OUT.part" ] || { echo "Backup target already exists"; exit 1; }
 [ -n "${HK_ENC_PUBLIC_KEY:-}" ] || { echo "Нет HK_ENC_PUBLIC_KEY: без него копию не зашифровать (запуск: set -a; . /etc/healkap/healkap.env; set +a)"; exit 1; }
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 umask 077
-sudo -u postgres pg_dump -Fc "$DB" > "$T/db.dump"
+if grep -qx 'HK_DB_MODE=external' /etc/healkap/healkap.env 2>/dev/null; then
+  [ "${HK_DB_MODE:-}" = external ] || { echo "Load external DB config before backup"; exit 1; }
+fi
+if [ "${HK_DB_MODE:-local}" = external ]; then
+  [ -f /etc/healkap/migrate.env ] && [ "$(stat -c '%u:%a' /etc/healkap/migrate.env)" = 0:600 ] || { echo "Migration config missing or not private"; exit 1; }
+  ( set -a; . /etc/healkap/migrate.env; set +a; node "$SRC/server/src/external-media-backup.js" snapshot "$T/db.dump" "$T/media" )
+elif [ "${HK_DB_MODE:-local}" = local ]; then
+  sudo -u postgres pg_dump -Fc "$DB" > "$T/db.dump"
+else echo "Invalid HK_DB_MODE"; exit 1
+fi
 cp /etc/healkap/healkap.env "$T/healkap.env"
 FILES=(db.dump healkap.env)
+[ -d "$T/media" ] && FILES+=(media)
 [ -f /etc/healkap/migrate.env ] && { cp /etc/healkap/migrate.env "$T/migrate.env"; FILES+=(migrate.env); }
 [ -f /etc/healkap/s3.env ] && { cp /etc/healkap/s3.env "$T/s3.env"; FILES+=(s3.env); }   # после переезда копии сами пойдут в то же хранилище
 [ -f /etc/healkap/android-release.p12 ] && { cp /etc/healkap/android-release.p12 "$T/android-release.p12"; FILES+=(android-release.p12); }   # без этого ключа приложение для Android не обновить
 tar -C "$T" -czf "$T/backup.tar.gz" "${FILES[@]}"
 rm -f "$T/db.dump" "$T/healkap.env" "$T/migrate.env" "$T/s3.env" "$T/android-release.p12"
+[ ! -d "$T/media" ] || rm -rf -- "$T/media"
 node "$SRC/server/src/filecrypt.js" encrypt "$T/backup.tar.gz" "$OUT.part"
 mv "$OUT.part" "$OUT"   # в папке появляется только готовый файл
-# Ротация: только при записи в папку копий по умолчанию. Старые незашифрованные копии тоже уходят по очереди.
-if [ -z "${1:-}" ] && [ -n "$DIR" ]; then
-  KEEP="${HK_BACKUP_KEEP:-14}"
-  { ls -1t "$DIR"/healkap-backup-*.tar.gz "$DIR"/healkap-backup-*.tar.gz.enc 2>/dev/null || true; } | tail -n +"$((KEEP + 1))" | xargs -r rm -f --
-fi
 echo "Готово: $OUT ($(du -h "$OUT" | cut -f1)), зашифровано."
 S3_FAIL=0
+S3_VERIFIED=0
 if [ -f /etc/healkap/s3.env ]; then
   # Итог отправки для «Мониторинга» панели: файл читает служба API (группа папки копий), ключей в нём нет.
   STATUS_DIR="${DIR:-$(dirname "$OUT")}"
@@ -51,9 +67,10 @@ if [ -f /etc/healkap/s3.env ]; then
   # История отправок (последние 30) — для графика блока «S3» в «Мониторинге».
   s3_hist() { [ -d "$STATUS_DIR" ] || return 0; H="$STATUS_DIR/s3-history.jsonl"; { tail -n 29 "$H" 2>/dev/null || true; printf '%s\n' "$1"; } > "$H.part" && chgrp "$(stat -c %G "$STATUS_DIR")" "$H.part" && chmod 640 "$H.part" && mv "$H.part" "$H"; }
   T0=$(date +%s); SIZE=$(stat -c %s "$OUT")
-  if MSG="$(set -a; . /etc/healkap/s3.env; set +a; node "$SRC/server/src/s3.js" put "$OUT" 2>&1 && node "$SRC/server/src/s3.js" prune 2>&1)"; then
+  if MSG="$(set -a; . /etc/healkap/s3.env; set +a; node "$SRC/server/src/s3.js" put-rotate-verified "$OUT" 2>&1)"; then
     echo "$MSG"
-    s3_status "{\"ok\":true,\"at\":\"$(date -u +%FT%TZ)\",\"name\":\"$(basename "$OUT")\"}"
+    s3_status "{\"ok\":true,\"verified\":true,\"size\":$SIZE,\"at\":\"$(date -u +%FT%TZ)\",\"name\":\"$(basename "$OUT")\"}"
+    S3_VERIFIED=1
     s3_hist "{\"ok\":true,\"at\":\"$(date -u +%FT%TZ)\",\"size\":$SIZE,\"sec\":$(( $(date +%s) - T0 ))}"
   else
     echo "$MSG"; S3_FAIL=1
@@ -73,5 +90,33 @@ elif [ ! -f /etc/healkap/s3.env ]; then
   echo "Копия только на этом сервере. Подключите S3 (healkap-s3 setup), скачайте копию в панели или задайте HK_BACKUP_REMOTE (см. начало scripts/backup.sh)."
 fi
 [ "$S3_FAIL" = 0 ] || { echo "ОШИБКА: копия сделана на сервере, но в S3 не отправилась"; exit 3; }
+# Remote-only may remove the fresh automatic archive after all transfers.
+# Recheck the exact key before allowing any local retention to run.
+REMOVE_FRESH=0
+if [ "$REMOTE_ONLY" = 1 ] && [ -z "${1:-}" ]; then
+  [ "$S3_VERIFIED" = 1 ] || { echo "Remote backup not verified; local archive retained"; exit 4; }
+  [ "$(dirname "$OUT")" = "$DIR" ] && [[ "$(basename "$OUT")" = healkap-backup-*.tar.gz.enc ]] || { echo "Unexpected local backup path; archive retained"; exit 4; }
+  if ! (set -a; . /etc/healkap/s3.env; set +a; node "$SRC/server/src/s3.js" verify "$OUT"); then
+    s3_status "{\"ok\":false,\"at\":\"$(date -u +%FT%TZ)\",\"error\":\"remote final verification failed\"}"
+    echo "Remote backup not verified; local archive retained"; exit 4
+  fi
+  REMOVE_FRESH=1
+fi
+# Rotate history only after all configured transfers succeed. Protect the
+# fresh local archive even if filesystem timestamps tie or retention is one.
+if [ -z "${1:-}" ] && [ -n "$DIR" ]; then
+  KEEP="${HK_BACKUP_KEEP:-14}"
+  [[ "$KEEP" =~ ^[1-9][0-9]{0,8}$ ]] || { echo "Invalid local backup retention"; exit 1; }
+  { ls -1t -- "$DIR"/healkap-backup-*.tar.gz "$DIR"/healkap-backup-*.tar.gz.enc 2>/dev/null || true; } |
+    ( remaining=$((KEEP - 1))
+      while IFS= read -r file; do
+        [ "$file" != "$OUT" ] || continue
+        if [ "$remaining" -gt 0 ]; then remaining=$((remaining - 1)); else rm -f -- "$file" || exit 1; fi
+      done )
+fi
+if [ "${REMOVE_FRESH:-0}" = 1 ]; then
+  rm -f -- "$OUT"
+  echo "Verified S3 archive retained; fresh local archive removed"
+fi
 # Отметка во внешнем мониторинге: копия сделана (и отправлена, если задано). Нет отметки сутки — сервис предупредит.
 [ -n "${HK_BACKUP_PING_URL:-}" ] && curl -fsS -m 10 --retry 2 "$HK_BACKUP_PING_URL" >/dev/null || true

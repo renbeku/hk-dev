@@ -22,14 +22,15 @@ export function parseRange(header, size) {
 const readPart = async (db, table, id, from, len) => (await db.query(`SELECT substring(data FROM $2 FOR $3) AS d FROM ${table} WHERE id = $1`, [id, from + 1, len])).rows[0]?.d;
 
 // Байты start..end включительно. Маленький ответ — одним куском, большой — потоком.
-async function sendBytes(db, req, reply, table, id, start, end) {
+async function sendBytes(db, req, reply, table, id, start, end, partReader) {
   const total = end - start + 1;
+  const part = partReader || ((from,len) => readPart(db,table,id,from,len));
   // HEAD: пустой поток, а не send() — иначе Fastify подставит Content-Length: 0.
   if (req.method === 'HEAD') return reply.header('Content-Length', String(total)).send(Readable.from([]));
-  if (total <= PART) return reply.send((total > 0 && await readPart(db, table, id, start, total)) || Buffer.alloc(0));
+  if (total <= PART) return reply.send((total > 0 && await part(start,total)) || Buffer.alloc(0));
   async function* parts() {
     for (let at = start; at <= end; at += PART) {
-      const len = Math.min(PART, end - at + 1), d = await readPart(db, table, id, at, len);
+      const len = Math.min(PART, end - at + 1), d = await part(at,len);
       if (d?.length !== len) throw new Error('media part missing');   // файл удалили во время отдачи: обрываем ответ
       yield d;
     }
@@ -38,7 +39,7 @@ async function sendBytes(db, req, reply, table, id, start, end) {
 }
 
 /** m — строка с size (octet_length(data)) и mime, без самих данных; id — её id в table. Заголовки ответа ставит вызывающий. */
-export async function sendStored(db, req, reply, table, id, m) {
+export async function sendStored(db, req, reply, table, id, m, partReader) {
   if (!TABLES.has(table)) throw new Error('bad table');
   const size = Number(m.size);
   if (req.method === 'GET' && /^(video|audio)\//i.test(m.mime || '')) {
@@ -47,8 +48,8 @@ export async function sendStored(db, req, reply, table, id, m) {
     if (r === 'bad') return reply.code(416).header('Content-Range', `bytes */${size}`).send(Buffer.alloc(0));
     if (r) {
       reply.code(206).header('Content-Range', `bytes ${r.start}-${r.end}/${size}`);
-      return sendBytes(db, req, reply, table, id, r.start, r.end);
+      return sendBytes(db, req, reply, table, id, r.start, r.end, partReader);
     }
   }
-  return sendBytes(db, req, reply, table, id, 0, size - 1);
+  return sendBytes(db, req, reply, table, id, 0, size - 1, partReader);
 }

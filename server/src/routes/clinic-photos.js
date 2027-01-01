@@ -1,3 +1,4 @@
+import { readMirroredBlob, copyBlobIfEnabled } from '../blob-storage.js';
 // Фото сотрудников медцентра. Своё меняет сам сотрудник, фото остальных владелец. Пациенты их не видят,
 // поэтому модерации нет; в базе снимок лежит зашифрованным ключом HK_FILE_KEY.
 import { tx, HttpError } from '../lib.js';
@@ -11,10 +12,10 @@ const aad = (id) => 'clinic_photo|' + id;
 
 /** Отдаёт фото сотрудника этого медцентра; панель пользуется тем же. */
 export async function sendPhoto(app, reply, clinicId, memberId) {
-  const r = (await app.db.query('SELECT p.mime, p.data_enc FROM clinic_photos p JOIN clinic_members m ON m.id = p.member_id WHERE m.id = $1 AND m.clinic_id = $2', [memberId, clinicId])).rows[0];
+  const r = await readMirroredBlob(app.db,app.objectStorage,'clinic_photos',async () => (await app.db.query('SELECT p.member_id AS id,p.mime,p.data_enc AS data,p.storage_object_id FROM clinic_photos p JOIN clinic_members m ON m.id = p.member_id WHERE m.id = $1 AND m.clinic_id = $2', [memberId, clinicId])).rows[0]);
   if (!r) throw new HttpError(404, 'not_found');
   if (!app.cfg.fileKey) throw new HttpError(503, 'file_key_missing');
-  return reply.header('content-type', r.mime).header('x-content-type-options', 'nosniff').header('content-security-policy', "default-src 'none'; sandbox").header('cache-control', 'private, max-age=300').send(openBuf(app.cfg.fileKey, r.data_enc, aad(memberId)));
+  return reply.header('content-type', r.mime).header('x-content-type-options', 'nosniff').header('content-security-policy', "default-src 'none'; sandbox").header('cache-control', 'private, max-age=300').send(openBuf(app.cfg.fileKey, r.data, aad(memberId)));
 }
 
 export default async function (app) {
@@ -35,13 +36,15 @@ export default async function (app) {
     const t = Buffer.isBuffer(req.body) && req.body.length <= MAX ? sniff(req.body, 'x.jpg') : null;
     if (!t || !MIME.includes(t.mime)) throw new HttpError(400, 'bad_media');
     if (!cfg.fileKey) throw new HttpError(503, 'file_key_missing');
-    return tx(db, async (q) => {
+    const result = await tx(db, async (q) => {
       const m = await target(q, req);
       const r = (await q.query(`INSERT INTO clinic_photos(member_id, mime, data_enc) VALUES($1,$2,$3)
         ON CONFLICT (member_id) DO UPDATE SET mime = EXCLUDED.mime, data_enc = EXCLUDED.data_enc, updated_at = now() RETURNING ${PHOTO_V('updated_at')} AS v`, [m.id, t.mime, sealBuf(cfg.fileKey, req.body, aad(m.id))])).rows[0];
       await clinicAudit(q, { req, action: 'member.photo', target: m.full_name });
-      return { photo: photoUrl(m.id, r.v) };
+      return { photo: photoUrl(m.id, r.v), memberId:m.id };
     });
+    await copyBlobIfEnabled(app,req,'clinic_photos',result.memberId);
+    return {photo:result.photo};
   };
   const drop = (req) => tx(db, async (q) => {
     const m = await target(q, req);
