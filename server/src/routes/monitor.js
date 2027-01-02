@@ -1,12 +1,14 @@
 // Мониторинг сервера (только владелец): нагрузка, память, диск, база данных, поток запросов, резервные копии.
 // Только чтение. Данных пользователей здесь нет.
 import os from 'node:os';
-import { statfs, readFile, readdir, stat } from 'node:fs/promises';
+import { statfs, readFile, readdir, stat, open } from 'node:fs/promises';
 import path from 'node:path';
 import { rollbackStatus } from './console.js';
 import { mailEnabled, sendMail } from '../mail.js';
 import { saveSentMail } from './owner-mail.js';
 import { HttpError } from '../lib.js';
+
+import { resourceMonitor, resourceName } from './monitor-resources.js';
 
 const GB = 1024 ** 3;
 
@@ -41,19 +43,41 @@ async function lastBackup(dir) {
   } catch { return { error: true }; }
 }
 
-/** Итог последней отправки копии в S3 (пишет scripts/backup.sh); null — S3 не подключён. */
+async function readReceipt(dir, name, limit) {
+  const file = await open(path.join(dir, name), 'r');
+  try {
+    const data = Buffer.alloc(limit + 1);
+    const { bytesRead } = await file.read(data, 0, data.length, 0);
+    if (bytesRead > limit) throw new Error('oversize_monitor_receipt');
+    return data.toString('utf8', 0, bytesRead);
+  } finally { await file.close(); }
+}
+
+const receiptDate = (value) => typeof value === 'string' && Number.isFinite(Date.parse(value))
+  ? new Date(value).toISOString() : null;
+const receiptNumber = (value) => Number.isSafeInteger(value) && value >= 0 ? value : null;
+
+/** Итог последней отправки копии в S3 (пишет scripts/backup.sh). */
 async function s3Status(dir) {
   if (!dir) return null;
   try {
-    const s = JSON.parse(await readFile(path.join(dir, 's3-status.json'), 'utf8'));
-    const t = Date.parse(s.at);
+    const s = JSON.parse(await readReceipt(dir, 's3-status.json', 4096));
+    const at = receiptDate(s.at);
     let history = [];
     try {
-      history = (await readFile(path.join(dir, 's3-history.jsonl'), 'utf8')).split('\n').filter(Boolean).slice(-14)
-        .map((l) => { try { const o = JSON.parse(l); return { ok: !!o.ok, at: o.at || null, size: Number(o.size) || 0, sec: Number(o.sec) || 0 }; } catch { return null; } }).filter(Boolean);
+      history = (await readReceipt(dir, 's3-history.jsonl', 16 * 1024)).split('\n').filter(Boolean).slice(-14)
+        .flatMap((line) => {
+          try {
+            const o = JSON.parse(line), at = receiptDate(o.at);
+            return at ? [{ ok: o.ok === true, verified: o.ok === true && o.verified === true, at,
+              size: receiptNumber(o.size), sec: receiptNumber(o.sec) }] : [];
+          } catch { return []; }
+        });
     } catch { /* истории ещё нет */ }
-    return { history, ok: !!s.ok, verified:s.ok===true&&s.verified===true, size:Number(s.size)||0, at: s.at || null, name: s.name || null, error: s.ok ? null : String(s.error || '').replace(/^ОШИБКА S3: /, '').slice(0, 200),
-      ageHours: Number.isFinite(t) ? Math.round((Date.now() - t) / 360000) / 10 : null };
+    return { history, ok: s.ok === true, verified: s.ok === true && s.verified === true,
+      size: receiptNumber(s.size), at, bucket: resourceName(s.bucket),
+      name: typeof s.name === 'string' && /^healkap-backup-[A-Za-z0-9_.-]{1,140}\.tar\.gz(\.enc)?$/.test(s.name) ? s.name : null,
+      ageHours: at ? Math.round((Date.now() - Date.parse(at)) / 360000) / 10 : null };
   } catch { return null; }
 }
 
@@ -123,12 +147,12 @@ export async function monitorSnapshot(app) {
       else if (!backup?.name) add('crit', 'backup_none', 'В папке резервных копий нет ни одной копии.');
       else if (backup.ageHours > 36) add('warn', 'backup_old', `Последней резервной копии ${Math.round(backup.ageHours)} ч.`);
       if(cfg.backupRemoteOnly&&!backup?.s3?.verified)add('warn','backup_s3_unverified','Копия в S3 не подтверждена контрольной суммой; локальная копия сохранена, если доступна.');
-      if (backup?.s3 && !backup.s3.ok) add('warn', 'backup_s3_failed', `Копия не отправилась в S3: ${backup.s3.error}`);
+      if (backup?.s3 && !backup.s3.ok) add('warn', 'backup_s3_failed', 'Не удалось подтвердить резервную копию в S3.');
       else if (backup?.s3 && backup.s3.ageHours > 36) add('warn', 'backup_s3_old', `В S3 копия не отправлялась ${Math.round(backup.s3.ageHours)} ч.`);
     } else add('info', 'backup_unknown', 'Папка резервных копий не задана, свежесть копий не проверяется.');
     if (settings.platform?.enabled === false) add('info', 'platform_off', 'Платформа отключена для пользователей.');
     else if (settings.maintenance?.enabled) add('info', 'maintenance_on', 'Включён режим обслуживания.');
-    if (!cfg.fileKey) add('warn', 'file_key_missing', 'Не задан ключ шифрования файлов (HK_FILE_KEY): документы к отзывам хранятся открыто. Выполните bash install.sh.');
+    if (!cfg.fileKey) add('warn', 'file_key_missing', 'Не задан ключ шифрования файлов (HK_FILE_KEY): документы к отзывам хранятся открыто.');
     if (cfg.testSmsCode) add('crit', 'test_sms', 'Включён тестовый SMS код. В боевом режиме он должен быть пустым.');
 
     const rank = { crit: 0, warn: 1, info: 2 };
@@ -154,6 +178,11 @@ export default async function (app) {
   sampleLoad();
   const timer = setInterval(sampleLoad, 60_000); timer.unref();
   app.addHook('onClose', async () => clearInterval(timer));
+  const resources = resourceMonitor(app, { memory, disk, s3Status });
+  app.get('/panel/monitor/resources', { preHandler: app.panel({ owner: true }) }, async (_req, reply) => {
+    reply.header('cache-control', 'no-store');
+    return resources();
+  });
   app.get('/panel/monitor', { preHandler: app.panel({ owner: true }) }, async () => monitorSnapshot(app));
   // Тестовое письмо: проверить, что почта настроена и письма доходят. Ошибку SMTP показываем владельцу как есть (без пароля).
   app.post('/panel/monitor/mail-test', { preHandler: app.panel({ owner: true }), config: { rateLimit: { max: 5, timeWindow: '10 minutes' } },

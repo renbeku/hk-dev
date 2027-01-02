@@ -3266,39 +3266,163 @@ function bars(rows, key, color) {
   return svg;
 }
 
-const s3Codes = new Set(['backup_s3_failed', 'backup_s3_old']);
-// Линия по точкам (нагрузка за час).
-function lineChart(rows, key, color) {
-  const ns = 'http://www.w3.org/2000/svg', svg = document.createElementNS(ns, 'svg'), mx = Math.max(0.5, ...rows.map((x) => x[key] || 0)) * 1.15;
-  svg.setAttribute('viewBox', '0 0 280 60'); svg.setAttribute('class', 'spark mon-spark'); svg.setAttribute('preserveAspectRatio', 'none');
-  const pts = rows.map((x, i) => `${(i / Math.max(1, rows.length - 1)) * 280},${56 - ((x[key] || 0) / mx) * 50}`).join(' ');
-  const pl = document.createElementNS(ns, 'polyline'); pl.setAttribute('points', pts); pl.setAttribute('fill', 'none'); pl.setAttribute('stroke', color); pl.setAttribute('stroke-width', '2.5'); pl.setAttribute('stroke-linejoin', 'round'); pl.setAttribute('vector-effect', 'non-scaling-stroke');
-  svg.append(pl); return svg;
+const MONITOR_CLASSES = {
+  backup: 'Резервные копии', feed: 'Лента', messenger: 'Мессенджер', market: 'HealMarket',
+  medical: 'Медицинские файлы', profiles: 'Профили', system: 'Системные файлы',
+  organizations: 'Организации', reports: 'Отчёты',
+};
+const MONITOR_STATUS = {
+  active: ['Активен', 'green'], stale: ['Нет свежих данных', 'gold'],
+  unavailable: ['Недоступен', 'red'], disabled: ['Отключён', ''],
+};
+const MONITOR_INTERVAL = 8000, MONITOR_WINDOW = 6 * 60_000;
+const MONITOR_NUMBER = new Intl.NumberFormat(LOC, { maximumFractionDigits: 2 });
+const monTr = (s) => window.hkTr?.(s) ?? s;
+const monValue = (n, unit = '') => Number.isFinite(n) ? MONITOR_NUMBER.format(n) + (unit ? ' ' + monTr(unit) : '') : '—';
+const monBytes = (n) => Number.isFinite(n) ? fmtBytes(n) : '—';
+const monTime = (at) => new Date(at).toLocaleString(LOC, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+
+function monitorGraph(svg, series, now, archive) {
+  const svgEl = (name, attrs) => {
+    const node = document.createElementNS('http://www.w3.org/2000/svg', name);
+    for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, value);
+    return node;
+  };
+  const max = Math.max(1, ...series.map((x) => x.value ?? 0));
+  const y = (value) => 45 - value / max * 39;
+  const out = [];
+  const add = (points) => {
+    if (points.length > 1) {
+      out.push(svgEl('polyline', { points: points.map(([x, y]) => x + ',' + y).join(' '),
+        fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linejoin': 'round', 'vector-effect': 'non-scaling-stroke' }));
+    } else if (points.length) out.push(svgEl('circle', { cx: points[0][0], cy: points[0][1], r: 2, fill: 'currentColor' }));
+  };
+  if (archive) {
+    const step = 202 / Math.max(14, series.length);
+    series.forEach((x, i) => {
+      const top = x.ok && x.value != null ? Math.min(42, y(x.value)) : 37;
+      out.push(svgEl('rect', { x: 207 - (series.length - i) * step, y: top, width: step - 3,
+        height: 45 - top, rx: 2, class: x.verified ? '' : x.ok ? 'mon-bar-old' : 'mon-bar-error', fill: 'currentColor' }));
+    });
+  } else {
+    let points = [], prev;
+    for (const x of series) {
+      if (x.value == null || x.time - prev > 2.5 * MONITOR_INTERVAL) { add(points); points = []; }
+      if (x.value != null) points.push([6 + 208 * Math.max(0, 1 - (now - x.time) / MONITOR_WINDOW), y(x.value)]);
+      prev = x.time;
+    }
+    add(points);
+  }
+  svg.replaceChildren(...out);
+  return out.length > 0;
 }
-// Столбики отправок в S3: высота — размер копии, красный — неудачная отправка.
-function s3Bars(rows) {
-  const ns = 'http://www.w3.org/2000/svg', svg = document.createElementNS(ns, 'svg'), mx = Math.max(1, ...rows.map((x) => x.size)), n = Math.max(rows.length, 14), w = 280 / n;
-  svg.setAttribute('viewBox', '0 0 280 60'); svg.setAttribute('class', 'spark mon-spark'); svg.setAttribute('preserveAspectRatio', 'none');
-  rows.forEach((x, i) => { const hh = x.ok ? Math.max(4, (x.size / mx) * 52) : 10; const r = document.createElementNS(ns, 'rect');
-    r.setAttribute('x', (n - rows.length + i) * w + 2); r.setAttribute('y', 58 - hh); r.setAttribute('width', Math.max(2, w - 4)); r.setAttribute('height', hh); r.setAttribute('rx', 3);
-    r.setAttribute('fill', x.ok ? '#27EC43' : '#E70D0D'); svg.append(r); });
-  return svg;
-}
-// Сегодня — только время, иначе дата.
-const shortAt = (iso) => { const d = new Date(iso), n = new Date(); return d.toDateString() === n.toDateString() ? d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }) : d.toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit' }); };
-function srvTile(m, skip) {
-  const own = m.alerts.filter((a) => !skip.has(a.code)), sv = m.server, hist = sv.history || [];
-  const st = own.some((a) => a.level === 'crit') ? ['Сбой', 'red'] : own.some((a) => a.level === 'warn') ? ['Замечания', 'gold'] : ['Активен', 'green'];
-  return h('div', { class: 'card mon-tile' }, h('div', { class: 'mon-tile-head' }, h('h2', {}, 'Сервер'), tapInfo(pill(st[0], st[1]), 'Сервер', own.length ? own.map((a) => a.text).join(' ') : 'Сервер работает без замечаний. График показывает нагрузку процессора за последний час и обновляется раз в минуту.')),
-    hist.length > 1 ? lineChart(hist, 'load', '#0D8AF7') : h('div', { class: 'mon-empty muted' }, 'Собираю данные…'),
-    h('div', { class: 'mon-tile-foot' }, h('span', { class: 'muted' }, 'Нагрузка'), h('b', {}, String(sv.load[0]))));
-}
-function s3Tile(bk) {
-  const s3 = bk?.s3, hist = s3?.history || [];
-  const st = !s3 ? ['Не подключено', ''] : !s3.ok ? ['Ошибка', 'red'] : s3.ageHours > 36 ? ['Устарело', 'gold'] : ['Активно', 'green'];
-  return h('div', { class: 'card mon-tile' }, h('div', { class: 'mon-tile-head' }, h('h2', {}, 'S3'), tapInfo(pill(st[0], st[1]), 'Хранилище S3', !s3 ? 'Внешнее хранилище для резервных копий не подключено.' : !s3.ok ? 'Последняя копия не отправилась в S3: ' + (s3.error || 'причина неизвестна') + '.' : s3.ageHours > 36 ? 'Копия не отправлялась в S3 больше 36 часов.' : 'Копии отправляются в S3 после каждой резервной копии. Столбики показывают размер последних отправок, красный означает неудачную.')),
-    hist.length ? s3Bars(hist) : h('div', { class: 'mon-empty muted' }, s3 ? 'График появится после следующей копии' : 'Хранилище не подключено'),
-    h('div', { class: 'mon-tile-foot' }, h('span', { class: 'muted' }, 'Последняя'), h('b', {}, s3?.at ? shortAt(s3.at) : 'нет')));
+
+function mountMonitorResources(grid) {
+  const views = new Map();
+  function tile(id, title, metric) {
+    if (views.has(id)) return views.get(id);
+    const name = h('div', { class: 'mon-name', 'data-no-i18n': '' });
+    const status = h('span', { class: 'status gold' });
+    const when = h('time', { class: 'mon-time muted', title: 'Время последнего измерения' });
+    const value = h('b', { class: 'mon-value' });
+    const note = h('span', { class: 'mon-no-data muted' });
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', '0 0 220 50');
+    svg.setAttribute('preserveAspectRatio', 'none');
+    svg.setAttribute('aria-hidden', 'true');
+    const description = h('div', { class: 'mon-description' });
+    const node = h('article', { class: 'card mon-resource', 'data-resource': id },
+      h('h2', {}, title), name, status, h('div', { class: 'mon-plot' }, svg, note),
+      h('div', { class: 'mon-reading' }, h('span', { class: 'muted' }, metric), value),
+      when, h('details', {}, h('summary', {}, 'Подробности'), description));
+    const view = { name, status, when, value, note, svg, description, series: [] };
+    grid.append(node);
+    views.set(id, view);
+    return view;
+  }
+
+  const updateText = (el, text) => { if (el.textContent !== text) el.textContent = text; };
+  function update(view, { name, state, at, value, main, details, history }, time) {
+    const [status, color] = MONITOR_STATUS[state] || MONITOR_STATUS.stale;
+    updateText(view.name, name || '—');
+    updateText(view.status, monTr(status));
+    view.status.className = 'status ' + color;
+    updateText(view.when, at ? monTime(at) : '—');
+    if (at) view.when.dateTime = at;
+    else view.when.removeAttribute('datetime');
+    updateText(view.value, main);
+    updateText(view.description, details.map(([label, value]) => monTr(label) + ' · ' + value).join('\n'));
+    if (view.series.at(-1)?.time !== time) view.series.push({ time, value });
+    view.series = view.series.filter((x) => x.time >= time - MONITOR_WINDOW).slice(-46);
+    const points = history ? history.map((x) => ({ ...x, value: x.size })) : view.series;
+    const hasGraph = monitorGraph(view.svg, points, time, !!history);
+    view.svg.hidden = !hasGraph;
+    view.note.hidden = hasGraph;
+    updateText(view.note, monTr('Пока нет измерений'));
+  }
+  const vps = tile('vps', 'Сервер VPS', 'Нагрузка за 1 мин');
+  const pg = tile('database', 'PostgreSQL', 'Время ответа');
+  for (const [cls, title] of Object.entries(MONITOR_CLASSES)) {
+    if (cls !== 'reports') tile(cls, title, cls === 'backup' ? 'Размер копии' : 'Запросы за 60 с');
+  }
+  function apply(sample) {
+    const time = Date.parse(sample.sampledAt), s = sample.vps, p = sample.database;
+    update(vps, { ...s, value: s.load, main: monValue(s.load),
+      details: [['Процессор VPS', monValue(s.cpuPct, '%')], ['Память занята', monValue(s.memoryPct, '%')], ['Диск занят', monValue(s.diskPct, '%')]] }, time);
+    update(pg, { ...p, name: [p.label, p.name].filter(Boolean).join(' · '), value: p.latencyMs, main: monValue(p.latencyMs, 'мс'),
+      details: [['Подключения', monValue(p.connections)], ['Размер базы', monBytes(p.sizeBytes)],
+        ['Транзакции в секунду', monValue(p.transactionsPerSecond)], ['CPU и память PostgreSQL', monTr('Метрики недоступны')]] }, time);
+    for (const s3 of sample.storage) {
+      const archive = s3.class === 'backup', view = tile(s3.class, MONITOR_CLASSES[s3.class], archive ? 'Размер копии' : 'Запросы за 60 с');
+      if (archive) {
+        update(view, { ...s3, main: monBytes(s3.sizeBytes),
+          details: [['Контрольная сумма копии', monTr(s3.verified ? 'Проверена' : 'Нет подтверждения')],
+            ['Последняя отправка', monValue(s3.history.at(-1)?.sec, 'с')],
+            ['Хранение копий только в S3', monTr(s3.remoteOnly ? 'Включено' : 'Выключено')]], history: s3.history }, time);
+      } else {
+        const m = s3.metrics, fresh = m?.recent ? m : null;
+        update(view, { ...s3, at: m?.lastAt, value: fresh?.requests, main: monValue(fresh?.requests),
+          details: [['Ошибки HTTP и сети за 60 с', monValue(fresh?.errors)],
+            ['Среднее время до заголовков', monValue(fresh?.avgMs, 'мс')],
+            ['Прочитано с проверкой SHA-256 за 60 с', monBytes(fresh?.verifiedBytes)],
+            ['Источник', monTr('Запросы текущего процесса API')]] }, time);
+      }
+    }
+  }
+  let timer, stopped = false, busy = false;
+  const stop = () => {
+    stopped = true;
+    clearTimeout(timer);
+    document.removeEventListener('visibilitychange', onVisibility);
+    navigation.disconnect();
+  };
+  async function refresh() {
+    if (busy || stopped || document.hidden) return;
+    busy = true;
+    try {
+      const sample = await api('GET', '/monitor/resources');
+      if (!stopped && !document.hidden) apply(sample);
+    } catch {
+      if (!stopped && !document.hidden) for (const view of views.values()) {
+        updateText(view.status, monTr('Нет свежих данных'));
+        view.status.className = 'status gold';
+        updateText(view.value, '—');
+      }
+    } finally {
+      busy = false;
+      if (!stopped && !document.hidden) timer = setTimeout(refresh, MONITOR_INTERVAL);
+    }
+  }
+  function onVisibility() {
+    clearTimeout(timer);
+    if (!document.hidden) refresh();
+  }
+  const navigation = new MutationObserver(() => { if (!grid.isConnected) stop(); });
+  for (let parent = grid.parentNode; parent && parent !== document; parent = parent.parentNode) {
+    navigation.observe(parent, { childList: true });
+  }
+  document.addEventListener('visibilitychange', onVisibility);
+  onVisibility();
 }
 
 // Откат базы к копии из S3. Копии зашифрованы, а закрытого ключа на сервере нет: владелец вставляет его здесь,
@@ -3481,13 +3605,13 @@ async function pgMonitor(el) {
   };
   loadBk();
   const box = h('div');
-  el.append(box);
+  const resources = h('div', { class: 'mon-grid' });
+  el.append(resources, box);
+  mountMonitorResources(resources);
   const LV = { crit: ['Срочно', 'red'], warn: ['Внимание', 'gold'], info: ['К сведению', ''] };
   const draw = async () => {
     const m = await api('GET', '/monitor'), sv = m.server, db = m.db, t = m.traffic, ac = m.activity, bk = m.backup;
     const cards = [
-      // Два блока рядом: основной сервер и хранилище S3, у каждого свой статус и график.
-      h('div', { class: 'mon-duo' }, srvTile(m, s3Codes), s3Tile(bk)),
       h('p', { class: 'muted mon-upd' }, 'Обновлено ' + fmt(m.checkedAt) + ', обновляется само'),
       m.alerts.length ? h('div', { class: 'card' }, h('h2', {}, 'Предупреждения'), h('div', { class: 'list' }, m.alerts.map((a) => h('div', { class: 'row', style: 'flex-wrap:nowrap;gap:10px;align-items:flex-start' }, pill(LV[a.level][0], LV[a.level][1]), h('span', {}, a.text))))) : null,
       h('div', { class: 'card' }, h('h2', {}, 'Сервер'), h('div', { class: 'list' },

@@ -168,6 +168,7 @@ export async function prune(c, protectedKey = null) {
 async function main() {
   const [cmd, arg] = process.argv.slice(2);
   const c = s3Config();
+  if (cmd === 'bucket') { console.log(c.bucket); return; }
   if (['put','put-verified','put-rotate-verified','verify'].includes(cmd)) {
     if (!arg || !fs.existsSync(arg)) throw new Error('Укажите файл: node s3.js put файл');
     if (cmd==='verify') {
