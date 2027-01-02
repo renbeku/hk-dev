@@ -351,9 +351,6 @@ main, .col { padding-bottom:calc(110px + env(safe-area-inset-bottom)); }
 .bg-del::before, .bg-del::after { content:''; position:absolute; left:50%; top:50%; width:12px; height:2px; margin:-1px 0 0 -6px; border-radius:1px; background:#fff; transform:rotate(45deg); }
 .bg-del::after { transform:rotate(-45deg); }
 
-/* Телефон в Safari: верхняя панель не заходит под часы. */
-@media (hover:none) and (pointer:coarse) and (orientation:portrait){.top{padding-top:max(calc(env(safe-area-inset-top) + 8px),3rem)}}
-
 /* Шесть разделов в нижнем меню (у владельца): чуть меньше подписи, чтобы всё помещалось на телефоне. */
 nav.tabs.many { padding-left:4px; padding-right:4px; }
 nav.tabs.many button { font-size:10px; padding:6px 1px; letter-spacing:-.2px; }
@@ -866,9 +863,8 @@ html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) .lk-step { position:relat
 html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) .lk-step::before { content:''; position:absolute; left:50%; top:50%; width:16px; height:16px; transform:translate(-50%, -50%); pointer-events:none;
   background:linear-gradient(#fff, #fff) center / 16px 2px no-repeat, linear-gradient(#fff, #fff) center / 2px 16px no-repeat; border-radius:1px; }
 html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) .lk-step.lk-minus::before { background:linear-gradient(#fff, #fff) center / 16px 2px no-repeat; }
-/* iPhone (iOS 26): Safari сам слегка размывает полосу под строкой состояния у страниц, которые прокручиваются целиком.
-   Круглые кнопки шапки попадали в эту полосу и выглядели мутными. В шапке нет логотипа: заголовок и кнопки — одной строкой,
-   и на телефоне эта строка опущена ниже полосы размытия. */
+/* На телефоне строка заголовка и кнопки остаются под системной безопасной
+   областью; не добавляем к ней вторую искусственную «строку состояния». */
 @media (max-width:440px) {
   header.top h1, header.top .owner-name { order:0; flex:1 1 auto; min-width:0; font-size:clamp(18px, 5.4vw, 22px) !important; line-height:1.15; overflow:hidden; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; }   /* длинный заголовок переносится по словам на вторую строку; длинное слово уменьшает fitTitle() */
   header.top .top-acts { order:1; align-self:center; }
@@ -879,7 +875,7 @@ html:not(#_g1):not(#_g2):not(#_g3):not(#_g4):not(#_g5) .lk-step.lk-minus::before
   header.top h1 { order:2; flex:1 0 100%; font-size:24px !important; }
 }
 @media (hover:none) and (pointer:coarse) and (orientation:portrait) {
-  header.top, .top { padding-top:calc(env(safe-area-inset-top) + 48px); }
+  header.top, .top { padding-top:calc(env(safe-area-inset-top, 0px) + 4px); }
 }
 
 /* Шестерёнка в «Уведомлениях» и настройки уведомлений: переключатели видов push. */
