@@ -43,6 +43,8 @@ export function loadConfig() {
     // Тестовый SMS код приложения. В production оставить пустым.
     testSmsCode: env.HK_TEST_SMS_CODE || '',
     // Мониторинг: диск для проверки свободного места и папка с резервными копиями (healkap-backup-*.tar.gz), читаемая службой.
+    monitorServerLabel: env.HK_MONITOR_SERVER_LABEL,
+    monitorDbLabel: env.HK_MONITOR_DB_LABEL,
     diskPath: env.HK_DISK_PATH || '/',
     backupDir: env.HK_BACKUP_DIR || '',
     backupRemoteOnly: env.HK_BACKUP_REMOTE_ONLY==='1',

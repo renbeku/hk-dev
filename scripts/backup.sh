@@ -67,16 +67,20 @@ if [ -f /etc/healkap/s3.env ]; then
   # История отправок (последние 30) — для графика блока «S3» в «Мониторинге».
   s3_hist() { [ -d "$STATUS_DIR" ] || return 0; H="$STATUS_DIR/s3-history.jsonl"; { tail -n 29 "$H" 2>/dev/null || true; printf '%s\n' "$1"; } > "$H.part" && chgrp "$(stat -c %G "$STATUS_DIR")" "$H.part" && chmod 640 "$H.part" && mv "$H.part" "$H"; }
   T0=$(date +%s); SIZE=$(stat -c %s "$OUT")
+  BUCKET="$(set -a; . /etc/healkap/s3.env; set +a; node "$SRC/server/src/s3.js" bucket 2>/dev/null)" || BUCKET=""
+  [[ "$BUCKET" =~ ^[a-z0-9][a-z0-9.-]{1,62}$ ]] || BUCKET=""
+  s3_receipt() {
+    local at elapsed
+    at="$(date -u +%FT%TZ)"; elapsed=$(( $(date +%s) - T0 ))
+    s3_status "{\"ok\":$1,\"verified\":$1,\"bucket\":\"$BUCKET\",\"size\":$SIZE,\"at\":\"$at\",\"name\":\"$(basename "$OUT")\"}"
+    s3_hist "{\"ok\":$1,\"verified\":$1,\"at\":\"$at\",\"size\":$SIZE,\"sec\":$elapsed}"
+  }
   if MSG="$(set -a; . /etc/healkap/s3.env; set +a; node "$SRC/server/src/s3.js" put-rotate-verified "$OUT" 2>&1)"; then
-    echo "$MSG"
-    s3_status "{\"ok\":true,\"verified\":true,\"size\":$SIZE,\"at\":\"$(date -u +%FT%TZ)\",\"name\":\"$(basename "$OUT")\"}"
-    S3_VERIFIED=1
-    s3_hist "{\"ok\":true,\"at\":\"$(date -u +%FT%TZ)\",\"size\":$SIZE,\"sec\":$(( $(date +%s) - T0 ))}"
+    echo "$MSG"; S3_VERIFIED=1
+    if [ "$REMOTE_ONLY" != 1 ] || [ -n "${1:-}" ]; then s3_receipt true; fi
   else
     echo "$MSG"; S3_FAIL=1
-    ERR="$(echo "$MSG" | tail -n 1 | tr -d '"\\' | cut -c1-200)"
-    s3_status "{\"ok\":false,\"at\":\"$(date -u +%FT%TZ)\",\"error\":\"$ERR\"}"
-    s3_hist "{\"ok\":false,\"at\":\"$(date -u +%FT%TZ)\",\"size\":$SIZE,\"sec\":$(( $(date +%s) - T0 ))}"
+    s3_receipt false
   fi
 fi
 if [ -n "${HK_BACKUP_REMOTE:-}" ]; then
@@ -97,9 +101,10 @@ if [ "$REMOTE_ONLY" = 1 ] && [ -z "${1:-}" ]; then
   [ "$S3_VERIFIED" = 1 ] || { echo "Remote backup not verified; local archive retained"; exit 4; }
   [ "$(dirname "$OUT")" = "$DIR" ] && [[ "$(basename "$OUT")" = healkap-backup-*.tar.gz.enc ]] || { echo "Unexpected local backup path; archive retained"; exit 4; }
   if ! (set -a; . /etc/healkap/s3.env; set +a; node "$SRC/server/src/s3.js" verify "$OUT"); then
-    s3_status "{\"ok\":false,\"at\":\"$(date -u +%FT%TZ)\",\"error\":\"remote final verification failed\"}"
+    s3_receipt false
     echo "Remote backup not verified; local archive retained"; exit 4
   fi
+  s3_receipt true
   REMOVE_FRESH=1
 fi
 # Rotate history only after all configured transfers succeed. Protect the

@@ -69,17 +69,68 @@ async function consume(response, expected) {
   return Buffer.concat(chunks, total);
 }
 
+// Per-client, per-process rolling window. Only traffic already made by the app
+// is observed, with constant memory and no storage requests for monitoring.
+const METRIC_SECONDS = 60;
+function requestMetrics() {
+  const bins = new Array(METRIC_SECONDS);
+  let lastAt = null, lastSecond, unavailable;
+  function bin() {
+    const second = Math.floor(performance.now() / 1000), slot = second % METRIC_SECONDS;
+    if (bins[slot]?.second !== second) bins[slot] = { second, requests: 0, errors: 0, responses: 0, ms: 0, verifiedBytes: 0 };
+    return bins[slot];
+  }
+  return {
+    record(ms, error, inaccessible) {
+      const sample = bin();
+      sample.requests++;
+      sample.errors += Number(error);
+      if (ms !== null) {
+        sample.responses++;
+        sample.ms += ms;
+      }
+      lastSecond = sample.second;
+      lastAt = new Date().toISOString();
+      unavailable = inaccessible;
+    },
+    verified(bytes) { bin().verifiedBytes += bytes; },
+    snapshot() {
+      if (lastAt === null) return null;
+      const cutoff = Math.floor(performance.now() / 1000) - METRIC_SECONDS;
+      let requests = 0, errors = 0, responses = 0, ms = 0, verifiedBytes = 0;
+      for (const sample of bins) {
+        if (!sample || sample.second <= cutoff) continue;
+        requests += sample.requests;
+        errors += sample.errors;
+        responses += sample.responses;
+        ms += sample.ms;
+        verifiedBytes += sample.verifiedBytes;
+      }
+      return { lastAt, recent: lastSecond > cutoff, unavailable, requests, errors, verifiedBytes,
+        avgMs: responses ? Math.round(ms * 10 / responses) / 10 : null };
+    },
+  };
+}
+
 /** Private server-to-S3 transport. No redirects, no public URLs, bounded timeout/response.
  * Conditional PUT never intentionally overwrites a previously reserved key.
  * Read-back SHA-256, not an ETag, decides whether data is verified. */
 export function makeS3ObjectClient(config, { fetchImpl = globalThis.fetch, timeoutMs = 10000 } = {}) {
+  const metrics = requestMetrics();
   async function request(method, key, body, range) {
     const { url, headers } = signRequest(config, method, key, {}, body ? digest(body) : undefined);
+    const start = performance.now();
+    let failed = true, inaccessible = true, headerMs = null;
     try {
-      return await fetchImpl(url, { method, headers: { ...headers, ...(body ? {
+      const response = await fetchImpl(url, { method, headers: { ...headers, ...(body ? {
         'content-type':'application/octet-stream', 'content-length':String(body.length), 'if-none-match':'*'
       } : {}), ...(range ? { range } : {}) }, ...(body ? { body } : {}), redirect:'manual', signal: AbortSignal.timeout(timeoutMs) });
+      headerMs = performance.now() - start;
+      failed = method === 'PUT' ? ![200, 201, 204, 412].includes(response.status) : response.status !== (range ? 206 : 200);
+      inaccessible = response.status >= 500 || response.status === 401 || response.status === 403;
+      return response;
     } catch { throw new ObjectStorageError('object_transport_failed'); }
+    finally { metrics.record(headerMs, failed, inaccessible); }
   }
   async function readVerified(id, size, sha) {
     validateObject(size, sha);
@@ -89,6 +140,7 @@ export function makeS3ObjectClient(config, { fetchImpl = globalThis.fetch, timeo
     try { bytes = await consume(res, size); }
     catch (e) { if (e instanceof ObjectStorageError) throw e; throw new ObjectStorageError('object_transport_failed'); }
     if (digest(bytes) !== sha) throw new ObjectStorageError('object_hash_mismatch');
+    metrics.verified(bytes.length);
     return bytes;
   }
   async function readChunkVerified(id, total, index, sha) {
@@ -103,6 +155,7 @@ export function makeS3ObjectClient(config, { fetchImpl = globalThis.fetch, timeo
     let bytes;try{bytes=await consume(res,end-start+1);}
     catch(e){if(e instanceof ObjectStorageError)throw e;throw new ObjectStorageError('object_transport_failed');}
     if(digest(bytes)!==sha)throw new ObjectStorageError('object_hash_mismatch');
+    metrics.verified(bytes.length);
     return bytes;
   }
   async function putVerified(id, payload, sha) {
@@ -115,7 +168,7 @@ export function makeS3ObjectClient(config, { fetchImpl = globalThis.fetch, timeo
     // 412 means an earlier attempt may have succeeded: verify rather than overwrite.
     await readVerified(id, payload.length, sha);
   }
-  return Object.freeze({ putVerified, readVerified, readChunkVerified });
+  return Object.freeze({ putVerified, readVerified, readChunkVerified, metrics: metrics.snapshot });
 }
 
 export function makeObjectStorage(config = objectStorageConfig({}), { clientFactory = makeS3ObjectClient } = {}) {
@@ -130,5 +183,5 @@ export function makeObjectStorage(config = objectStorageConfig({}), { clientFact
     if (!clients.has(cls)) clients.set(cls, clientFactory(p));
     return clients.get(cls);
   }
-  return Object.freeze({ policy, client });
+  return Object.freeze({ policy, client, metrics: (cls) => clients.get(cls)?.metrics?.() ?? null });
 }

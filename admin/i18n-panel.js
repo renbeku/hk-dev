@@ -421,6 +421,41 @@
       "Product deleted", "Product deleted permanently", "Delete the product permanently", "“{1}” will disappear from HealMarket, carts and favourites and can’t be restored. Orders will stay. The seller will see the reason."]
     : ["Ապրանքների և չեկափերի հրապարակում HealMarket-ում (միայն բժշկական կենտրոններ)", "Քանի ապրանք կարող է պահել բժշկական կենտրոնը HealMarket-ում", "Բժիշկների ապրանքները հեռացվել են HealMarket-ից", "Բժիշկներն այլևս չեն վաճառում HealMarket-ում", "Ապրանքը հեռացված է. բժիշկներն այլևս չեն վաճառում HealMarket-ում",
       "Ապրանքը ջնջված է", "Ապրանքը ջնջված է ընդմիշտ", "Ջնջել ապրանքն ընդմիշտ", "«{1}»-ը կանհետանա HealMarket-ից, զամբյուղներից և ընտրվածներից և չի վերականգնվի։ Պատվերները կպահպանվեն։ Վաճառողը կտեսնի պատճառը։"]);
+  // Карточки ресурсов мониторинга.
+  K.push("Сервер VPS"); T.push(L === 'en' ? "VPS server" : "VPS սերվեր");
+  K.push("Мессенджер"); T.push(L === 'en' ? "Messenger" : "Հաղորդագրություններ");
+  K.push("Медицинские файлы"); T.push(L === 'en' ? "Medical files" : "Բժշկական ֆայլեր");
+  K.push("Системные файлы"); T.push(L === 'en' ? "System files" : "Համակարգային ֆայլեր");
+  K.push("Организации"); T.push(L === 'en' ? "Organizations" : "Կազմակերպություններ");
+  K.push("Нагрузка за 1 мин"); T.push(L === 'en' ? "1-minute load" : "1 րոպեի բեռնվածություն");
+  K.push("Нет свежих данных"); T.push(L === 'en' ? "No recent data" : "Թարմ տվյալներ չկան");
+  K.push("Запросы за 60 с"); T.push(L === 'en' ? "Requests in 60 s" : "Հարցումներ 60 վրկ-ում");
+  K.push("Пока нет измерений"); T.push(L === 'en' ? "No measurements yet" : "Չափումներ դեռ չկան");
+  K.push("Процессор VPS"); T.push(L === 'en' ? "VPS CPU" : "VPS պրոցեսոր");
+  K.push("Размер базы"); T.push(L === 'en' ? "Database size" : "Բազայի չափ");
+  K.push("Транзакции в секунду"); T.push(L === 'en' ? "Transactions per second" : "Գործարքներ վայրկյանում");
+  K.push("CPU и память PostgreSQL"); T.push(L === 'en' ? "PostgreSQL CPU and memory" : "PostgreSQL-ի CPU և հիշողություն");
+  K.push("Метрики недоступны"); T.push(L === 'en' ? "Metrics unavailable" : "Չափումները հասանելի չեն");
+  K.push("Контрольная сумма копии"); T.push(L === 'en' ? "Backup checksum" : "Պատճենի ստուգիչ գումար");
+  K.push("Проверена"); T.push(L === 'en' ? "Verified" : "Ստուգված է");
+  K.push("Нет подтверждения"); T.push(L === 'en' ? "Unverified" : "Չի հաստատվել");
+  K.push("Последняя отправка"); T.push(L === 'en' ? "Last upload" : "Վերջին վերբեռնում");
+  K.push("Хранение копий только в S3"); T.push(L === 'en' ? "Backups stored only in S3" : "Պատճենները պահվում են միայն S3-ում");
+  K.push("Ошибки HTTP и сети за 60 с"); T.push(L === 'en' ? "HTTP and network errors in 60 s" : "HTTP և ցանցային սխալներ 60 վրկ-ում");
+  K.push("Среднее время до заголовков"); T.push(L === 'en' ? "Mean time to response headers" : "Պատասխանի վերնագրերին սպասելու միջին ժամանակ");
+  K.push("Прочитано с проверкой SHA-256 за 60 с"); T.push(L === 'en' ? "SHA-256-verified reads in 60 s" : "SHA-256-ով ստուգված ընթերցում 60 վրկ-ում");
+  K.push("Запросы текущего процесса API"); T.push(L === 'en' ? "Requests from this API process" : "API-ի այս գործընթացի հարցումներ");
+  K.push("Не удалось подтвердить резервную копию в S3."); T.push(L === 'en' ? "Could not verify the backup in S3." : "Չհաջողվեց ստուգել S3-ի պահուստային պատճենը։");
+  K.push("Не задан ключ шифрования файлов (HK_FILE_KEY): документы к отзывам хранятся открыто."); T.push(L === 'en' ? "The file encryption key (HK_FILE_KEY) is unset. Review documents are stored unencrypted." : "Ֆայլերի գաղտնագրման բանալին (HK_FILE_KEY) սահմանված չէ։ Կարծիքների փաստաթղթերը չեն գաղտնագրվում։");
+  K.push("Отключён"); T.push(L === 'en' ? "Disabled" : "Անջատված է");
+  K.push("Недоступен"); T.push(L === 'en' ? "Unavailable" : "Անհասանելի է");
+  K.push("Подробности"); T.push(L === 'en' ? "Details" : "Մանրամասներ");
+  K.push("Размер копии"); T.push(L === 'en' ? "Backup size" : "Պատճենի չափ");
+  K.push("с"); T.push(L === 'en' ? "s" : "վրկ");
+  K.push("мс"); T.push(L === 'en' ? "ms" : "մվ");
+  K.push("Время последнего измерения"); T.push(L === 'en' ? "Last measurement time" : "Վերջին չափման ժամը");
+  K.push("Отчёты"); T.push(L === 'en' ? "Reports" : "Հաշվետվություններ");
+  K.push("Источник"); T.push(L === 'en' ? "Source" : "Աղբյուր");
   var EXACT = new Map(), TRIM = new Map(), PAT = [];
   var esc = function (s) { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); };
   K.forEach(function (k, i) {

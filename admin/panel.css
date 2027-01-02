@@ -1167,16 +1167,37 @@ html:not(#_h1):not(#_h2) .bk-s3 { display:flex; flex-direction:column; gap:6px; 
 html:not(#_h1):not(#_h2) .bk-s3-head { display:flex; align-items:baseline; justify-content:space-between; gap:10px; padding-top:10px; border-top:1px solid var(--stroke); font-weight:700; font-size:15px; }
 html:not(#_h1):not(#_h2) .bk-s3-head small { font-weight:400; font-size:13px; color:var(--muted, rgba(255,255,255,.6)); }
 
-/* «Мониторинг»: два блока рядом — сервер и S3, у каждого статус и график */
-html:not(#_h1):not(#_h2) .mon-duo { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
-html:not(#_h1):not(#_h2) .mon-duo .mon-tile { margin:0; aspect-ratio:1; min-height:0; display:flex; flex-direction:column; gap:6px; padding:14px; min-width:0; }
-html:not(#_h1):not(#_h2) .mon-tile-head { display:flex; flex-direction:column; align-items:flex-start; gap:6px; }
-html:not(#_h1):not(#_h2) .mon-tile-head h2 { margin:0; }
-html:not(#_h1):not(#_h2) .mon-tile .mon-spark { flex:1; min-height:40px; height:auto; margin:4px 0; border-radius:14px; padding:6px 4px; box-sizing:border-box; }
-html:not(#_h1):not(#_h2) .mon-empty { flex:1; display:flex; align-items:center; font-size:13px; }
-html:not(#_h1):not(#_h2) .mon-tile-foot { display:flex; justify-content:space-between; align-items:baseline; gap:6px; font-size:13px; white-space:nowrap; }
-html:not(#_h1):not(#_h2) .mon-tile-foot b { font-size:16px; }
-html:not(#_h1):not(#_h2) .mon-tile-foot b { overflow:hidden; text-overflow:ellipsis; }
+/* «Мониторинг»: независимые карточки инфраструктуры. */
+html:not(#_h1):not(#_h2) .mon-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:start; gap:10px; margin-bottom:12px; }
+html:not(#_h1):not(#_h2) .mon-grid .mon-resource {
+  min-width:0; margin:0; padding:12px; border-radius:22px;
+  border-color:rgba(255,255,255,.16);
+  display:grid; grid-template-rows:minmax(2.25em,auto) minmax(2.5em,auto) auto 54px minmax(2.5em,auto) auto auto; gap:5px;
+}
+html:not(#_h1):not(#_h2) .mon-resource h2 { margin:0; font-size:15px; line-height:1.13; overflow-wrap:anywhere; }
+html:not(#_h1):not(#_h2) .mon-name { font-size:12px; line-height:1.2; font-weight:600; overflow-wrap:anywhere; }
+html:not(#_h1):not(#_h2) .mon-resource .status { justify-self:start; max-width:100%; min-height:2em; white-space:normal; line-height:1.1; }
+html:not(#_h1):not(#_h2) .mon-plot {
+  display:grid; place-items:center; min-width:0; overflow:hidden; border-radius:11px; padding:4px;
+  background:var(--glass, rgba(90,94,110,.12)); color:var(--hk-accent);
+}
+html:not(#_h1):not(#_h2) .mon-resource[data-resource="backup"] .mon-plot { color:var(--hk-green); }
+html:not(#_h1):not(#_h2) .mon-plot svg { width:100%; height:100%; min-height:0; overflow:hidden; }
+html:not(#_h1):not(#_h2) .mon-bar-old { color:#ba8014; }
+html:not(#_h1):not(#_h2) .mon-bar-error { color:var(--hk-danger); }
+html:not(#_h1):not(#_h2) .mon-plot [hidden] { display:none; }
+html:not(#_h1):not(#_h2) .mon-no-data { text-align:center; font-size:11px; }
+html:not(#_h1):not(#_h2) .mon-reading { display:flex; justify-content:space-between; align-items:baseline; flex-wrap:wrap; gap:2px 6px; font-size:12px; }
+html:not(#_h1):not(#_h2) .mon-value { font-size:16px; overflow-wrap:anywhere; }
+html:not(#_h1):not(#_h2) .mon-resource time, html:not(#_h1):not(#_h2) .mon-resource details { font-size:11px; }
+html:not(#_h1):not(#_h2) .mon-resource summary { cursor:pointer; overflow-wrap:anywhere; }
+html:not(#_h1):not(#_h2) .mon-description { white-space:pre-line; overflow-wrap:anywhere; margin-top:5px; }
+@media (min-width:768px) {
+  html:not(#_h1):not(#_h2) .mon-grid { grid-template-columns:repeat(3,minmax(0,1fr)); }
+}
+@media (min-width:1150px) {
+  html:not(#_h1):not(#_h2) .mon-grid { grid-template-columns:repeat(4,minmax(0,1fr)); }
+}
 html:not(#_h1):not(#_h2) .mon-upd { margin:2px 4px 12px; font-size:13px; }
 
 /* Резервные копии в S3: кнопка «Откатить» рядом со «Скачать», ключ для отката */
@@ -1542,8 +1563,6 @@ html:not(#_x1):not(#_x2) .st-grid .row.sp { gap:8px; }
 }
 html:lang(hy):not(#_x1):not(#_x2) .reg-line { grid-template-columns:minmax(146px,36%) minmax(0,1fr); }
 /* Плитки «Мониторинга»: число видно всегда, сокращается подпись */
-html:not(#_x1):not(#_x2):not(#_x3) .mon-tile-foot b { flex:none; }
-html:not(#_x1):not(#_x2):not(#_x3) .mon-tile-foot > :first-child { min-width:0; overflow:hidden; text-overflow:ellipsis; }
 /* HealKoin: приглашение внутри блока со своими полями */
 html:not(#_x1):not(#_x2) .blk .card.coin-inv { padding:14px 18px; }
 html:not(#_x1):not(#_x2) .blk .card.coin-inv .acts { margin-top:10px; }
